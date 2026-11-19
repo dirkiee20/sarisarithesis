@@ -9,6 +9,33 @@ const {
   getAdminSummaryInsights,
   getTenantSummaryInsights,
 } = require('../services/summary-insights.service');
+const { getPlan, planMatrix } = require('../config/plans');
+const {
+  BILLING_POLICY,
+  PENALTY_ACTIONS,
+  VIOLATION_RULES,
+  TAX_TYPES,
+} = require('../config/policies');
+const {
+  DAYS_OVERDUE_SQL,
+  describeBilling,
+  logStatusEvent,
+  recordPayment,
+  recordViolation,
+  resolveViolation,
+  runEnforcement,
+} = require('../services/enforcement.service');
+const {
+  getTaxSettings,
+  saveTaxSettings,
+  validateTaxProfile,
+} = require('../services/tax.service');
+const {
+  buildReport,
+  getTenantProducts,
+  listReports,
+  taxEstimates,
+} = require('../services/admin-reports.service');
 
 const router = express.Router();
 
@@ -84,7 +111,10 @@ router.get(
     const tenantsResult = await pool.query(
       `SELECT
          t.*,
+         ${DAYS_OVERDUE_SQL} AS days_overdue,
          (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id) AS user_count,
+         (SELECT COUNT(*) FROM tenant_violations v
+           WHERE v.tenant_id = t.id AND v.status = 'open') AS open_violations,
          COALESCE(summary.transaction_count, 0) AS transaction_count,
          COALESCE(summary.total_revenue, 0) AS total_revenue,
          COALESCE(summary.gross_profit, 0) AS gross_profit,
@@ -110,7 +140,10 @@ router.get(
     );
 
     res.json({
-      tenants: tenantsResult.rows,
+      tenants: tenantsResult.rows.map((row) => ({
+        ...row,
+        billing: describeBilling(row),
+      })),
       pagination: {
         total: parseInt(countResult.rows[0].count),
         page: parseInt(page),
@@ -215,11 +248,30 @@ router.get(
   '/tenants/:id',
   asyncHandler(async (req, res) => {
     const tenantResult = await pool.query(
-      'SELECT * FROM tenants WHERE id = $1', [req.params.id]
+      `SELECT t.*, ${DAYS_OVERDUE_SQL} AS days_overdue FROM tenants t WHERE t.id = $1`,
+      [req.params.id]
     );
     if (tenantResult.rows.length === 0) {
       return res.status(404).json({ error: 'Tenant not found' });
     }
+
+    const [paymentsResult, violationsResult, eventsResult] = await Promise.all([
+      pool.query(
+        `SELECT * FROM subscription_payments WHERE tenant_id = $1
+         ORDER BY paid_at DESC LIMIT 24`,
+        [req.params.id]
+      ),
+      pool.query(
+        `SELECT * FROM tenant_violations WHERE tenant_id = $1
+         ORDER BY created_at DESC`,
+        [req.params.id]
+      ),
+      pool.query(
+        `SELECT * FROM tenant_status_events WHERE tenant_id = $1
+         ORDER BY created_at DESC LIMIT 30`,
+        [req.params.id]
+      ),
+    ]);
 
     const usersResult = await pool.query(
       `SELECT id, email, full_name, role, is_active, last_login_at
@@ -251,10 +303,27 @@ router.get(
       [req.params.id]
     );
 
+    const tenant = tenantResult.rows[0];
+    const plan = getPlan(tenant.subscription_tier);
     res.json({
-      tenant: tenantResult.rows[0],
+      tenant,
       users: usersResult.rows,
       stats: statsResult.rows[0],
+      plan: {
+        tier: plan.tier,
+        name: plan.name,
+        monthlyPrice: plan.monthlyPrice,
+        limits: plan.limits,
+        features: plan.features,
+      },
+      billing: describeBilling(tenant),
+      payments: paymentsResult.rows,
+      violations: violationsResult.rows.map((v) => ({
+        ...v,
+        actionLabel: PENALTY_ACTIONS[v.action]?.label || v.action,
+        rule: VIOLATION_RULES.find((rule) => rule.code === v.rule_code) || null,
+      })),
+      events: eventsResult.rows,
     });
   })
 );
@@ -281,10 +350,13 @@ router.get(
 );
 
 // ── PATCH /api/admin/tenants/:id/subscription ──────────────────────────────
+// Manual plan or status change. Billing dates follow the plan: moving to a
+// paid plan starts a billing cycle due today (the grace period applies),
+// moving to Free stops billing.
 router.patch(
   '/tenants/:id/subscription',
   asyncHandler(async (req, res) => {
-    const { tier, status } = req.body;
+    const { tier, status, reason } = req.body;
 
     const allowed_tiers = ['free', 'pro', 'enterprise'];
     const allowed_statuses = ['active', 'inactive', 'suspended', 'cancelled'];
@@ -295,22 +367,203 @@ router.patch(
     if (status && !allowed_statuses.includes(status)) {
       return res.status(400).json({ error: 'Invalid status' });
     }
+    if (!tier && !status) {
+      return res.status(400).json({ error: 'Provide a tier and/or status to change' });
+    }
 
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const current = await client.query(
+        'SELECT * FROM tenants WHERE id = $1 FOR UPDATE',
+        [req.params.id]
+      );
+      if (current.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Tenant not found' });
+      }
+      const before = current.rows[0];
+      const nextTier = tier || before.subscription_tier;
+      const nextStatus = status || before.subscription_status;
+
+      const result = await client.query(
+        `UPDATE tenants SET
+           subscription_tier = $2::text,
+           subscription_status = $3::text,
+           next_due_date = CASE
+             WHEN $2::text = 'free' THEN NULL
+             WHEN next_due_date IS NULL OR subscription_tier = 'free' THEN CURRENT_DATE
+             ELSE next_due_date END,
+           subscription_started_at = CASE
+             WHEN $2::text <> 'free' THEN COALESCE(subscription_started_at, NOW())
+             ELSE subscription_started_at END,
+           suspension_reason = CASE
+             WHEN $3::text = 'active' THEN NULL
+             WHEN $3::text <> subscription_status THEN 'manual'
+             ELSE suspension_reason END,
+           suspended_until = CASE WHEN $3::text = 'active' THEN NULL ELSE suspended_until END,
+           updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, business_name, subscription_tier, subscription_status, next_due_date`,
+        [req.params.id, nextTier, nextStatus]
+      );
+
+      await logStatusEvent(client, {
+        tenantId: req.params.id,
+        eventType: 'manual_change',
+        fromTier: before.subscription_tier,
+        toTier: nextTier,
+        fromStatus: before.subscription_status,
+        toStatus: nextStatus,
+        reason: reason ? String(reason).slice(0, 500) : 'Changed by platform admin.',
+        actor: req.admin.email,
+      });
+
+      await client.query('COMMIT');
+      res.json({ tenant: result.rows[0], message: 'Subscription updated' });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// ── GET /api/admin/tenants/:id/products ────────────────────────────────────
+// The store's products as last synced by its cashier app.
+router.get(
+  '/tenants/:id/products',
+  asyncHandler(async (req, res) => {
+    const exists = await pool.query('SELECT 1 FROM tenants WHERE id = $1', [req.params.id]);
+    if (exists.rows.length === 0) {
+      return res.status(404).json({ error: 'Tenant not found' });
+    }
+    const { search, category, stock } = req.query;
+    res.json(await getTenantProducts(req.params.id, { search, category, stock }));
+  })
+);
+
+// ── PATCH /api/admin/tenants/:id/tax ───────────────────────────────────────
+router.patch(
+  '/tenants/:id/tax',
+  asyncHandler(async (req, res) => {
+    const profile = validateTaxProfile(req.body || {});
+    const columns = Object.keys(profile);
+    if (columns.length === 0) {
+      return res.status(400).json({ error: 'No tax details provided' });
+    }
+    const assignments = columns.map((column, i) => `${column} = $${i + 2}`);
     const result = await pool.query(
-      `UPDATE tenants SET
-         subscription_tier = COALESCE($1, subscription_tier),
-         subscription_status = COALESCE($2, subscription_status),
-         updated_at = NOW()
-       WHERE id = $3
-       RETURNING id, business_name, subscription_tier, subscription_status`,
-      [tier, status, req.params.id]
+      `UPDATE tenants SET ${assignments.join(', ')}, updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, business_name, tin, tax_type, rdo_code, bir_cor_number, business_permit_number`,
+      [req.params.id, ...columns.map((column) => profile[column])]
     );
-
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Tenant not found' });
     }
+    res.json({ tenant: result.rows[0], message: 'Tax details updated' });
+  })
+);
 
-    res.json({ tenant: result.rows[0], message: 'Subscription updated' });
+// ── GET /api/admin/tenants/:id/tax-summary ─────────────────────────────────
+router.get(
+  '/tenants/:id/tax-summary',
+  asyncHandler(async (req, res) => {
+    const now = new Date();
+    const startDate =
+      req.query.startDate ||
+      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const endDate = req.query.endDate || now.toISOString().slice(0, 10);
+    const { rows, settings } = await taxEstimates(startDate, endDate, req.params.id);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Tenant not found' });
+    }
+    res.json({
+      period: { startDate, endDate },
+      ...rows[0].tax,
+      taxTypes: TAX_TYPES,
+      settings,
+    });
+  })
+);
+
+// ── POST /api/admin/tenants/:id/payments ───────────────────────────────────
+router.post(
+  '/tenants/:id/payments',
+  asyncHandler(async (req, res) => {
+    const result = await recordPayment(req.params.id, req.body || {}, req.admin.id);
+    res.status(201).json({ ...result, message: 'Payment recorded' });
+  })
+);
+
+// ── POST /api/admin/tenants/:id/violations ─────────────────────────────────
+router.post(
+  '/tenants/:id/violations',
+  asyncHandler(async (req, res) => {
+    const result = await recordViolation(req.params.id, req.body || {}, req.admin.id);
+    res.status(201).json({ ...result, message: 'Violation recorded' });
+  })
+);
+
+// ── PATCH /api/admin/violations/:id ────────────────────────────────────────
+router.patch(
+  '/violations/:id',
+  asyncHandler(async (req, res) => {
+    const violation = await resolveViolation(req.params.id, req.body || {});
+    res.json({ violation, message: 'Violation resolved' });
+  })
+);
+
+// ── GET /api/admin/policies ────────────────────────────────────────────────
+// Rules and guidelines, plan matrix and tax types in one payload.
+router.get(
+  '/policies',
+  asyncHandler(async (_req, res) => {
+    res.json({
+      billing: BILLING_POLICY,
+      penalties: PENALTY_ACTIONS,
+      violations: VIOLATION_RULES,
+      plans: planMatrix(),
+      taxTypes: TAX_TYPES,
+    });
+  })
+);
+
+// ── GET/PUT /api/admin/settings/tax ────────────────────────────────────────
+router.get(
+  '/settings/tax',
+  asyncHandler(async (_req, res) => {
+    res.json({ settings: await getTaxSettings(), taxTypes: TAX_TYPES });
+  })
+);
+
+router.put(
+  '/settings/tax',
+  asyncHandler(async (req, res) => {
+    res.json({ settings: await saveTaxSettings(req.body || {}), message: 'Tax settings saved' });
+  })
+);
+
+// ── POST /api/admin/enforcement/run ────────────────────────────────────────
+// Applies the billing rules now instead of waiting for the hourly run.
+router.post(
+  '/enforcement/run',
+  asyncHandler(async (_req, res) => {
+    res.json(await runEnforcement());
+  })
+);
+
+// ── GET /api/admin/reports ─────────────────────────────────────────────────
+router.get('/reports', (_req, res) => {
+  res.json({ reports: listReports() });
+});
+
+router.get(
+  '/reports/:type',
+  asyncHandler(async (req, res) => {
+    res.json(await buildReport(req.params.type, req.query));
   })
 );
 
@@ -331,7 +584,12 @@ router.get(
         (SELECT COALESCE(SUM(net_revenue), 0) FROM cashier_daily_summaries) AS platform_total_revenue,
         (SELECT COALESCE(SUM(gross_profit), 0) FROM cashier_daily_summaries) AS platform_gross_profit,
         (SELECT COUNT(DISTINCT tenant_id) FROM cashier_daily_summaries) AS tenants_reporting,
-        (SELECT COUNT(*) FROM tenants WHERE created_at >= NOW() - INTERVAL '30 days') AS new_tenants_30d
+        (SELECT COUNT(*) FROM tenants WHERE created_at >= NOW() - INTERVAL '30 days') AS new_tenants_30d,
+        (SELECT COUNT(*) FROM tenants WHERE subscription_tier <> 'free'
+           AND next_due_date < CURRENT_DATE AND subscription_status = 'active') AS past_due_tenants,
+        (SELECT COUNT(*) FROM tenant_violations WHERE status = 'open') AS open_violations,
+        (SELECT COALESCE(SUM(amount), 0) FROM subscription_payments
+           WHERE paid_at >= date_trunc('month', NOW())) AS subscription_revenue_this_month
     `);
 
     // New signups per day (last 30 days)

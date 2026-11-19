@@ -8,6 +8,7 @@ const {
   latestInventorySelect,
 } = require('../services/summary.service');
 const { getTenantAiInsights } = require('../services/ai-insights.service');
+const { requireFeature } = require('../middleware/plan.middleware');
 
 const router = express.Router();
 router.use(authenticate);
@@ -47,7 +48,7 @@ router.get(
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
     const { period = 'today' } = req.query;
-    const { startDate, endDate } = getSummaryDateRange(req.query);
+    const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
     const [summaryResult, latestInventoryResult, manualExpensesResult] =
       await Promise.all([
@@ -107,7 +108,7 @@ router.get(
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
     const { period = 'week' } = req.query;
-    const { startDate, endDate } = getSummaryDateRange(req.query);
+    const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
     let dateFormat;
     switch (period.toLowerCase()) {
@@ -141,7 +142,7 @@ router.get(
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
     const { period = 'month', limit = 10 } = req.query;
-    const { startDate, endDate } = getSummaryDateRange(req.query);
+    const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
     const result = await pool.query(
       `SELECT
@@ -176,7 +177,7 @@ router.get(
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
     const { period = 'month' } = req.query;
-    const { startDate, endDate } = getSummaryDateRange(req.query);
+    const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
     const result = await pool.query(
       `SELECT payment_method, transaction_count, total_amount
@@ -212,7 +213,7 @@ router.get(
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
     const { period = 'month' } = req.query;
-    const { startDate, endDate } = getSummaryDateRange(req.query);
+    const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
     const result = await pool.query(
       `WITH expense_rows AS (
@@ -334,6 +335,7 @@ router.get(
 router.get(
   '/ai-insights',
   requireRole('owner', 'manager'),
+  requireFeature('ai_insights'),
   asyncHandler(async (req, res) => {
     const insights = await getTenantAiInsights(req.tenantId);
     res.json(insights);

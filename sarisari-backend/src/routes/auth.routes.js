@@ -97,9 +97,13 @@ router.post(
            subscription_tier,
            subscription_status,
            subscription_started_at,
+           next_due_date,
            settings
          )
-         VALUES ($1, $2, $3, $4, $5, 'active', NOW(), $6::jsonb)
+         VALUES ($1, $2, $3, $4, $5, 'active', NOW(),
+                 CASE WHEN $5 = 'free' THEN NULL
+                      ELSE (CURRENT_DATE + INTERVAL '1 month')::date END,
+                 $6::jsonb)
          RETURNING *`,
         [
           businessName,

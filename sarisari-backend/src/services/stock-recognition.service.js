@@ -1,0 +1,254 @@
+const Anthropic = require('@anthropic-ai/sdk');
+const { z } = require('zod');
+const { betaZodOutputFormat } = require('@anthropic-ai/sdk/helpers/beta/zod');
+
+/**
+ * Photo restock: identifies the products in a photo and counts the units of
+ * each, matched against the store's own product catalog.
+ *
+ * The photo and catalog are sent to Claude for this one request and are not
+ * stored by the backend.
+ */
+
+const MODEL = process.env.RECOGNITION_MODEL || 'claude-opus-5-5';
+const EFFORT = process.env.RECOGNITION_EFFORT || 'medium';
+const MAX_CATALOG_ITEMS = 1000;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+const RecognitionSchema = z.object({
+  items: z.array(
+    z.object({
+      catalog_ref: z
+        .string()
+        .nullable()
+        .describe('The ref of the matching catalog product, or null if no catalog product matches.'),
+      label: z
+        .string()
+        .describe('What the product is, as seen on the packaging: brand, variant and size.'),
+      quantity: z
+        .number()
+        .int()
+        .describe('Number of individual units of this product visible in the photo.'),
+      confidence: z.enum(['high', 'medium', 'low']),
+      note: z
+        .string()
+        .nullable()
+        .describe('Short note when the count or match is uncertain, otherwise null.'),
+    })
+  ),
+  photo_issue: z
+    .string()
+    .nullable()
+    .describe('If the photo is too blurry, dark or cropped to count reliably, say so briefly; otherwise null.'),
+});
+
+const SYSTEM_PROMPT = `You help a Philippine sari-sari store restock its inventory from a photo.
+
+The cashier photographs products they just received. Identify every product in the photo and count how many individual units of each one are visible, the way they would be added to stock. Two cans of sardines are 2 units. A sealed box or shrink-wrapped pack whose individual items cannot be seen counts as 1 unit of that pack, and say so in the note.
+
+Match each product to the store's catalog by brand, variant and size. Only use a catalog_ref when you are confident it is the same product; if the size or variant differs, or the product is not in the catalog, set catalog_ref to null and describe it in label. Never invent a catalog_ref that is not in the list.
+
+Return one entry per distinct product; do not split the same product across entries. Count only units you can actually see; if items overlap or are partly hidden, give your best count and lower the confidence.`;
+
+let client = null;
+function getClient() {
+  if (!client) client = new Anthropic();
+  return client;
+}
+
+function isConfigured() {
+  return Boolean(
+    process.env.ANTHROPIC_API_KEY ||
+      process.env.ANTHROPIC_AUTH_TOKEN ||
+      process.env.ANTHROPIC_BASE_URL
+  );
+}
+
+function httpError(status, message) {
+  const error = new Error(message);
+  error.statusCode = status;
+  return error;
+}
+
+function cleanBase64(image) {
+  const value = String(image || '');
+  const match = value.match(/^data:(image\/[a-z+]+);base64,(.*)$/s);
+  return match
+    ? { data: match[2].replace(/\s/g, ''), mediaType: match[1] }
+    : { data: value.replace(/\s/g, ''), mediaType: null };
+}
+
+function validateRequest(body) {
+  const { data, mediaType: dataUrlType } = cleanBase64(body.image);
+  const mediaType = body.mediaType || dataUrlType || 'image/jpeg';
+  if (!data) throw httpError(400, 'A photo is required.');
+  if (!ALLOWED_MEDIA_TYPES.has(mediaType)) {
+    throw httpError(400, 'Photo must be a JPEG, PNG or WebP image.');
+  }
+  if (!/^[A-Za-z0-9+/]+=*$/.test(data)) {
+    throw httpError(400, 'Photo must be base64-encoded.');
+  }
+  if (Math.floor((data.length * 3) / 4) > MAX_IMAGE_BYTES) {
+    throw httpError(413, 'Photo is too large. Please retake it at a lower resolution.');
+  }
+
+  if (!Array.isArray(body.catalog)) {
+    throw httpError(400, 'catalog must be a list of the store products.');
+  }
+  if (body.catalog.length > MAX_CATALOG_ITEMS) {
+    throw httpError(400, `catalog cannot have more than ${MAX_CATALOG_ITEMS} products.`);
+  }
+
+  const catalog = [];
+  const seen = new Set();
+  for (const entry of body.catalog) {
+    const ref = String(entry?.ref ?? '').trim().slice(0, 64);
+    const name = String(entry?.name ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, 160);
+    if (!ref || !name || seen.has(ref)) continue;
+    seen.add(ref);
+    catalog.push({
+      ref,
+      name,
+      category: String(entry?.category ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, 80),
+    });
+  }
+
+  return { data, mediaType, catalog };
+}
+
+function buildCatalogText(catalog) {
+  if (catalog.length === 0) {
+    return 'The store catalog is empty, so set catalog_ref to null for every product.';
+  }
+  const lines = catalog.map((p) => `${p.ref} | ${p.name}${p.category ? ` | ${p.category}` : ''}`);
+  return `Store catalog (ref | product name | category):\n${lines.join('\n')}`;
+}
+
+/**
+ * Merges duplicate entries and drops refs the model was not given, so the app
+ * only ever receives products that exist in its catalog.
+ */
+function normalizeResult(parsed, catalog) {
+  const byRef = new Map(catalog.map((p) => [p.ref, p]));
+  const matched = new Map();
+  const unmatched = [];
+  const confidenceRank = { low: 0, medium: 1, high: 2 };
+
+  for (const item of parsed.items || []) {
+    const quantity = Math.min(Math.max(Math.trunc(Number(item.quantity) || 0), 0), 999);
+    if (quantity === 0) continue;
+    const product = item.catalog_ref ? byRef.get(item.catalog_ref) : null;
+
+    if (!product) {
+      unmatched.push({
+        label: item.label,
+        quantity,
+        confidence: item.confidence,
+        note: item.note || null,
+      });
+      continue;
+    }
+
+    const existing = matched.get(product.ref);
+    if (existing) {
+      existing.quantity = Math.min(existing.quantity + quantity, 999);
+      if (confidenceRank[item.confidence] < confidenceRank[existing.confidence]) {
+        existing.confidence = item.confidence;
+      }
+      if (item.note) existing.note = [existing.note, item.note].filter(Boolean).join(' ');
+    } else {
+      matched.set(product.ref, {
+        ref: product.ref,
+        productName: product.name,
+        label: item.label,
+        quantity,
+        confidence: item.confidence,
+        note: item.note || null,
+      });
+    }
+  }
+
+  return {
+    items: [...matched.values()],
+    unmatched,
+    photoIssue: parsed.photo_issue || null,
+  };
+}
+
+async function recognizeStockPhoto(body) {
+  if (!isConfigured()) {
+    throw httpError(
+      503,
+      'Photo restock is not set up on the server yet. Ask the administrator to add an ANTHROPIC_API_KEY.'
+    );
+  }
+
+  const { data, mediaType, catalog } = validateRequest(body);
+
+  let response;
+  try {
+    response = await getClient().beta.messages.parse({
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: {
+        effort: EFFORT,
+        format: betaZodOutputFormat(RecognitionSchema),
+      },
+      system: SYSTEM_PROMPT,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: mediaType, data },
+            },
+            {
+              type: 'text',
+              text: `${buildCatalogText(catalog)}\n\nIdentify and count the products in this photo.`,
+            },
+          ],
+        },
+      ],
+    });
+  } catch (err) {
+    if (err instanceof Anthropic.BadRequestError) {
+      console.error('Photo restock request rejected:', err.message);
+      throw httpError(400, 'The photo could not be processed. Please retake it and try again.');
+    }
+    if (err instanceof Anthropic.AuthenticationError) {
+      console.error('Photo restock API key rejected:', err.message);
+      throw httpError(503, 'Photo restock is not configured correctly on the server.');
+    }
+    if (err instanceof Anthropic.RateLimitError) {
+      throw httpError(503, 'Photo restock is busy right now. Please try again in a minute.');
+    }
+    if (err instanceof Anthropic.APIError) {
+      console.error(`Photo restock API error ${err.status}:`, err.message);
+      throw httpError(502, 'Photo restock is temporarily unavailable. Please try again.');
+    }
+    throw err;
+  }
+
+  if (response.stop_reason === 'refusal') {
+    throw httpError(422, 'This photo could not be analyzed. Please photograph only the products.');
+  }
+  if (response.stop_reason === 'max_tokens' || !response.parsed_output) {
+    throw httpError(502, 'Could not read the products in this photo. Please try again.');
+  }
+
+  return {
+    ...normalizeResult(response.parsed_output, catalog),
+    model: response.model,
+  };
+}
+
+module.exports = {
+  recognizeStockPhoto,
+  isConfigured,
+  normalizeResult,
+  validateRequest,
+};

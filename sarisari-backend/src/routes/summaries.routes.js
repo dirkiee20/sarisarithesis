@@ -224,7 +224,7 @@ router.get(
   '/store',
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
-    const { startDate, endDate } = getDateRange(req.query);
+    const { startDate, endDate } = getDateRange(req.query, req.user);
 
     const [
       totalsResult,
@@ -362,7 +362,7 @@ router.get(
   '/cashiers',
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
-    const { startDate, endDate } = getDateRange(req.query);
+    const { startDate, endDate } = getDateRange(req.query, req.user);
 
     const result = await pool.query(
       `SELECT
@@ -394,7 +394,7 @@ router.get(
   '/expenses',
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
-    const { startDate, endDate } = getDateRange(req.query);
+    const { startDate, endDate } = getDateRange(req.query, req.user);
     const limit = Math.min(parseInt(req.query.limit) || 30, 100);
     const todayDate = req.query.todayDate ? toDateKey(req.query.todayDate) : null;
     const weekStartDate = req.query.weekStartDate
@@ -540,7 +540,7 @@ router.get(
   '/products',
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
-    const { startDate, endDate } = getDateRange(req.query);
+    const { startDate, endDate } = getDateRange(req.query, req.user);
     const limit = Math.min(parseInt(req.query.limit) || 100, 500);
 
     const result = await pool.query(

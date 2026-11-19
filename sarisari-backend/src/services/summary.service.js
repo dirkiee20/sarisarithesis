@@ -1,3 +1,5 @@
+const { getLimit } = require('../config/plans');
+
 const DETAIL_KEYS = new Set([
   'barcode',
   'barcodes',
@@ -325,7 +327,26 @@ function normalizeSummaryPayload(payload, user) {
   };
 }
 
-function getDateRange(query = {}) {
+/**
+ * Resolves the requested period to inclusive YYYY-MM-DD dates. When `user` is
+ * given, the start date is clamped to the plan's report history limit.
+ */
+function getDateRange(query = {}, user = null) {
+  const range = resolveDateRange(query);
+  const lookbackDays = user ? getLimit(user.subscription_tier, 'reportHistoryDays') : null;
+  if (lookbackDays) {
+    const earliest = toDateOnly(
+      new Date(Date.now() - (lookbackDays - 1) * 24 * 60 * 60 * 1000)
+    );
+    if (range.startDate < earliest) {
+      range.startDate = earliest;
+      range.limitedByPlan = true;
+    }
+  }
+  return range;
+}
+
+function resolveDateRange(query = {}) {
   if (query.startDate || query.endDate) {
     const start = query.startDate ? toDateOnly(query.startDate) : '1970-01-01';
     const end = query.endDate ? toDateOnly(query.endDate) : toDateOnly(new Date());

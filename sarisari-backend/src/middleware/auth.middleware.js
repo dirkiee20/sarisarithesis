@@ -18,7 +18,8 @@ const authenticate = async (req, res, next) => {
     // Fetch fresh user data
     const result = await pool.query(
       `SELECT u.id, u.tenant_id, u.email, u.full_name, u.role, u.is_active,
-              t.subscription_tier, t.subscription_status, t.business_name
+              t.subscription_tier, t.subscription_status, t.business_name,
+              t.suspension_reason, t.suspended_until
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
        WHERE u.id = $1`,
@@ -36,8 +37,28 @@ const authenticate = async (req, res, next) => {
     }
 
     if (user.subscription_status === 'suspended') {
+      const messages = {
+        non_payment:
+          'Your store is suspended because the subscription payment is overdue. Pay the balance to reactivate it right away. Sales recorded offline are kept.',
+        violation: `Your store is suspended for violating the terms of use${
+          user.suspended_until
+            ? ` until ${new Date(user.suspended_until).toISOString().slice(0, 10)}`
+            : ''
+        }. Please contact support.`,
+      };
       return res.status(403).json({
-        error: 'Your subscription has been suspended. Please contact support.',
+        error:
+          messages[user.suspension_reason] ||
+          'Your subscription has been suspended. Please contact support.',
+        code: 'STORE_SUSPENDED',
+        reason: user.suspension_reason || 'manual',
+      });
+    }
+
+    if (user.subscription_status === 'cancelled') {
+      return res.status(403).json({
+        error: 'This store account has been closed. Please contact support.',
+        code: 'STORE_CANCELLED',
       });
     }
 

@@ -5,6 +5,9 @@ const pool = require('../config/database');
 const { authenticate, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 
+const { getLimit, getPlan, hasFeature } = require('../config/plans');
+const { upgradeError } = require('../middleware/plan.middleware');
+
 const router = express.Router();
 router.use(authenticate);
 
@@ -45,6 +48,29 @@ router.post(
     }
 
     const { email, fullName, password, role } = req.body;
+
+    const tier = req.user.subscription_tier;
+    if (!hasFeature(tier, 'staff_accounts')) {
+      return upgradeError(res, {
+        feature: 'staff_accounts',
+        tier,
+        message: `The ${getPlan(tier).name} plan does not include staff accounts. Upgrade to Pro to add staff and cashiers.`,
+      });
+    }
+    const maxUsers = getLimit(tier, 'maxUsers');
+    if (maxUsers !== null) {
+      const countResult = await pool.query(
+        'SELECT COUNT(*)::int AS count FROM users WHERE tenant_id = $1',
+        [req.tenantId]
+      );
+      if (countResult.rows[0].count >= maxUsers) {
+        return upgradeError(res, {
+          feature: 'staff_accounts',
+          tier,
+          message: `The ${getPlan(tier).name} plan allows up to ${maxUsers} user accounts, including the owner. Upgrade to add more.`,
+        });
+      }
+    }
 
     // Check email not already in use
     const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email]);

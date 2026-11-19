@@ -1,0 +1,132 @@
+const pool = require('../config/database');
+
+/**
+ * Billing, rules enforcement, tax and usage tables. Idempotent: safe to run
+ * on every server start against new and existing databases.
+ */
+async function ensurePlatformSchema() {
+  await pool.query(`
+    ALTER TABLE tenants
+      ADD COLUMN IF NOT EXISTS next_due_date DATE,
+      ADD COLUMN IF NOT EXISTS last_payment_at TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS suspension_reason TEXT,
+      ADD COLUMN IF NOT EXISTS suspended_until TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS tin TEXT,
+      ADD COLUMN IF NOT EXISTS tax_type TEXT NOT NULL DEFAULT 'non_vat',
+      ADD COLUMN IF NOT EXISTS rdo_code TEXT,
+      ADD COLUMN IF NOT EXISTS bir_cor_number TEXT,
+      ADD COLUMN IF NOT EXISTS business_permit_number TEXT
+  `);
+
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'tenants_tax_type_check'
+      ) THEN
+        ALTER TABLE tenants ADD CONSTRAINT tenants_tax_type_check
+          CHECK (tax_type IN ('non_vat', 'eight_percent', 'vat'));
+      END IF;
+    END $$;
+  `);
+
+  // Paid stores that predate billing tracking start a fresh cycle instead of
+  // being treated as overdue the moment this runs.
+  await pool.query(`
+    UPDATE tenants
+    SET next_due_date = (CURRENT_DATE + INTERVAL '1 month')::date
+    WHERE subscription_tier <> 'free' AND next_due_date IS NULL
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS subscription_payments (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL,
+      months INTEGER NOT NULL DEFAULT 1 CHECK (months > 0),
+      amount DECIMAL(12,2) NOT NULL CHECK (amount >= 0),
+      vat_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      net_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      period_start DATE NOT NULL,
+      period_end DATE NOT NULL,
+      method TEXT NOT NULL DEFAULT 'cash',
+      reference TEXT,
+      notes TEXT,
+      recorded_by UUID REFERENCES platform_admins(id) ON DELETE SET NULL,
+      paid_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS tenant_violations (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      rule_code TEXT NOT NULL,
+      offense_number INTEGER NOT NULL DEFAULT 1,
+      action TEXT NOT NULL,
+      action_applied BOOLEAN NOT NULL DEFAULT FALSE,
+      action_ends_at TIMESTAMPTZ,
+      details TEXT,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+      resolution_notes TEXT,
+      created_by UUID REFERENCES platform_admins(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS tenant_status_events (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      event_type TEXT NOT NULL,
+      from_tier TEXT,
+      to_tier TEXT,
+      from_status TEXT,
+      to_status TEXT,
+      reason TEXT,
+      actor TEXT NOT NULL DEFAULT 'system',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS platform_settings (
+      key TEXT PRIMARY KEY,
+      value JSONB NOT NULL DEFAULT '{}',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS ai_usage_events (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      feature TEXT NOT NULL,
+      units INTEGER NOT NULL DEFAULT 1,
+      metadata JSONB NOT NULL DEFAULT '{}',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_subscription_payments_tenant
+    ON subscription_payments(tenant_id, paid_at)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_tenant_violations_tenant
+    ON tenant_violations(tenant_id, rule_code, created_at)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_tenant_status_events_tenant
+    ON tenant_status_events(tenant_id, created_at)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_ai_usage_events_tenant
+    ON ai_usage_events(tenant_id, feature, created_at)
+  `);
+}
+
+module.exports = ensurePlatformSchema;

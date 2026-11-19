@@ -14,11 +14,18 @@ const analyticsRoutes = require('./routes/analytics.routes');
 const usersRoutes = require('./routes/users.routes');
 const adminRoutes = require('./routes/admin.routes');
 const summariesRoutes = require('./routes/summaries.routes');
+const subscriptionRoutes = require('./routes/subscription.routes');
+const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
+const ensurePlatformSchema = require('./database/ensure-platform-schema');
+const { startEnforcementSchedule } = require('./services/enforcement.service');
 
 const { errorHandler } = require('./middleware/error.middleware');
 
 const app = express();
+// Behind Railway's (or any) reverse proxy, use the client's real IP so the
+// rate limits apply per client instead of to all users at once.
+app.set('trust proxy', parseInt(process.env.TRUST_PROXY_HOPS || '1', 10));
 const PORT = process.env.PORT || 3000;
 const SUMMARY_ONLY_MODE = process.env.SUMMARY_ONLY_MODE !== 'false';
 
@@ -110,6 +117,8 @@ app.get('/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/summaries', summariesRoutes);
+app.use('/api/subscription', subscriptionRoutes);
+app.use('/api/stock-recognition', stockRecognitionRoutes);
 
 function summaryOnlyBlocker(resourceName) {
   return (_req, res) => {
@@ -145,6 +154,8 @@ app.use(errorHandler);
 
 async function startServer() {
   await ensureSummarySchema();
+  await ensurePlatformSchema();
+  startEnforcementSchedule();
 
   app.listen(PORT, () => {
   console.log('');
