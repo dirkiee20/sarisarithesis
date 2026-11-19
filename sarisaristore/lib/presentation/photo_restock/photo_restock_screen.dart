@@ -8,6 +8,7 @@ import 'package:sizer/sizer.dart';
 import '../../core/app_export.dart';
 import '../../services/plan_service.dart';
 import '../../services/product_service.dart';
+import '../../services/on_device/on_device_stock_recognizer.dart';
 import '../../services/stock_recognition_service.dart';
 
 enum _Stage { capturing, processing, review, error, saving }
@@ -23,7 +24,7 @@ class PhotoRestockScreen extends StatefulWidget {
   final Future<XFile?> Function(ImageSource source)? pickImage;
   final Future<bool> Function()? requestCameraPermission;
   final ProductService? productService;
-  final StockRecognitionService? recognitionService;
+  final StockRecognizer? recognitionService;
 
   const PhotoRestockScreen({
     super.key,
@@ -52,8 +53,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
   final ImagePicker _picker = ImagePicker();
   late final ProductService _productService =
       widget.productService ?? ProductService();
-  late final StockRecognitionService _recognitionService =
-      widget.recognitionService ?? StockRecognitionService();
+  StockRecognizer? _recognizer;
 
   _Stage _stage = _Stage.capturing;
   Uint8List? _photo;
@@ -145,7 +145,10 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
   Future<void> _recognize(Uint8List bytes, String mediaType) async {
     try {
       final products = await _productService.getAllProducts();
-      final result = await _recognitionService.recognize(
+      // On-phone model when bundled (free, offline), otherwise the cloud.
+      final recognizer = _recognizer ??=
+          widget.recognitionService ?? await resolveStockRecognizer();
+      final result = await recognizer.recognize(
         imageBytes: bytes,
         mediaType: mediaType,
         catalog: products,
@@ -333,6 +336,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
         SizedBox(height: 0.5.h),
         Text(
           'Check the counts, then add them to stock.'
+          '${result.onDevice ? ' Counted on this phone, no internet needed.' : ''}'
           '${result.scanLimit != null ? ' Scan ${result.scansUsed} of ${result.scanLimit} this month.' : ''}',
           style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
             color: AppTheme.textSecondaryLight,

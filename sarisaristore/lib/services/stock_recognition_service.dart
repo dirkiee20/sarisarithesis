@@ -48,12 +48,25 @@ class StockRecognitionResult {
   final int scansUsed;
   final int? scanLimit;
 
+  /// True when recognized by the model on the phone (offline, no scan used).
+  final bool onDevice;
+
   const StockRecognitionResult({
     required this.items,
     required this.unmatched,
     required this.photoIssue,
     required this.scansUsed,
     required this.scanLimit,
+    this.onDevice = false,
+  });
+}
+
+/// Identifies and counts products in a restock photo.
+abstract class StockRecognizer {
+  Future<StockRecognitionResult> recognize({
+    required Uint8List imageBytes,
+    required String mediaType,
+    required List<ProductModel> catalog,
   });
 }
 
@@ -68,11 +81,12 @@ class StockRecognitionException implements Exception {
   String toString() => message;
 }
 
-/// Sends a restock photo and the store's product list to the backend, which
-/// identifies the products in the photo and counts them.
-class StockRecognitionService {
+/// Cloud recognition: sends a restock photo and the store's product list to
+/// the backend, which identifies the products in the photo and counts them.
+class StockRecognitionService implements StockRecognizer {
   static const Duration _timeout = Duration(seconds: 90);
 
+  @override
   Future<StockRecognitionResult> recognize({
     required Uint8List imageBytes,
     required String mediaType,
