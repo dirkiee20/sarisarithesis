@@ -1,0 +1,626 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:sizer/sizer.dart';
+
+import '../../core/app_export.dart';
+import '../../services/plan_service.dart';
+import '../../services/product_service.dart';
+import '../../services/stock_recognition_service.dart';
+
+enum _Stage { capturing, processing, review, error, saving }
+
+/// Restock by photo: the cashier photographs the delivered products, the
+/// server identifies and counts them, and the cashier confirms the counts
+/// before they are added to stock.
+///
+/// Pops with `true` when stock was added.
+class PhotoRestockScreen extends StatefulWidget {
+  /// Optional overrides, used by tests. Defaults use the real camera,
+  /// local database and backend.
+  final Future<XFile?> Function(ImageSource source)? pickImage;
+  final Future<bool> Function()? requestCameraPermission;
+  final ProductService? productService;
+  final StockRecognitionService? recognitionService;
+
+  const PhotoRestockScreen({
+    super.key,
+    this.pickImage,
+    this.requestCameraPermission,
+    this.productService,
+    this.recognitionService,
+  });
+
+  @override
+  State<PhotoRestockScreen> createState() => _PhotoRestockScreenState();
+}
+
+class _ReviewLine {
+  final RecognizedStockItem item;
+  final int currentStock;
+  int quantity;
+  bool selected;
+
+  _ReviewLine(this.item, this.currentStock)
+      : quantity = item.quantity,
+        selected = true;
+}
+
+class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
+  final ImagePicker _picker = ImagePicker();
+  late final ProductService _productService =
+      widget.productService ?? ProductService();
+  late final StockRecognitionService _recognitionService =
+      widget.recognitionService ?? StockRecognitionService();
+
+  _Stage _stage = _Stage.capturing;
+  Uint8List? _photo;
+  String? _errorMessage;
+  bool _upgradeRequired = false;
+  StockRecognitionResult? _result;
+  List<_ReviewLine> _lines = [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  Future<void> _start() async {
+    final plan = await PlanService().cached();
+    if (plan != null && !plan.photoRestock) {
+      _showError(
+        'Restock by photo is not included in the ${plan.name} plan. '
+        'Upgrade to Pro to add stock by taking a picture.',
+        upgradeRequired: true,
+      );
+      return;
+    }
+    await _capture(ImageSource.camera);
+  }
+
+  Future<void> _capture(ImageSource source) async {
+    setState(() {
+      _stage = _Stage.capturing;
+      _errorMessage = null;
+      _upgradeRequired = false;
+    });
+
+    if (source == ImageSource.camera && !kIsWeb) {
+      final granted = await (widget.requestCameraPermission?.call() ??
+          Permission.camera.request().then((status) => status.isGranted));
+      if (!granted) {
+        _showError(
+          'Camera access is needed to take a restock photo. '
+          'Allow it in your phone settings, or choose a photo from the gallery.',
+        );
+        return;
+      }
+    }
+
+    XFile? file;
+    try {
+      file = widget.pickImage != null
+          ? await widget.pickImage!(source)
+          : await _picker.pickImage(
+              source: source,
+              maxWidth: 1600,
+              maxHeight: 1600,
+              imageQuality: 80,
+            );
+    } catch (e) {
+      _showError('Could not open the ${source == ImageSource.camera ? 'camera' : 'gallery'}: $e');
+      return;
+    }
+
+    if (file == null) {
+      // Cancelled before any photo was taken: leave the screen.
+      if (_photo == null && mounted) {
+        Navigator.of(context).pop(false);
+      } else if (mounted) {
+        setState(() => _stage = _result == null ? _Stage.error : _Stage.review);
+      }
+      return;
+    }
+
+    final bytes = await file.readAsBytes();
+    setState(() {
+      _photo = bytes;
+      _stage = _Stage.processing;
+    });
+    await _recognize(bytes, _mediaTypeFor(file));
+  }
+
+  String _mediaTypeFor(XFile file) {
+    final mime = file.mimeType;
+    if (mime != null && mime.startsWith('image/')) return mime;
+    final name = file.name.toLowerCase();
+    if (name.endsWith('.png')) return 'image/png';
+    if (name.endsWith('.webp')) return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  Future<void> _recognize(Uint8List bytes, String mediaType) async {
+    try {
+      final products = await _productService.getAllProducts();
+      final result = await _recognitionService.recognize(
+        imageBytes: bytes,
+        mediaType: mediaType,
+        catalog: products,
+      );
+      final stockById = {for (final p in products) p.id!: p.stock};
+      if (!mounted) return;
+      setState(() {
+        _result = result;
+        _lines = result.items
+            .map((item) => _ReviewLine(item, stockById[item.productId] ?? 0))
+            .toList();
+        _stage = _Stage.review;
+      });
+    } on StockRecognitionException catch (e) {
+      _showError(e.message, upgradeRequired: e.upgradeRequired);
+    } catch (e) {
+      _showError('Could not read the photo: $e');
+    }
+  }
+
+  void _showError(String message, {bool upgradeRequired = false}) {
+    if (!mounted) return;
+    setState(() {
+      _errorMessage = message;
+      _upgradeRequired = upgradeRequired;
+      _stage = _Stage.error;
+    });
+  }
+
+  int get _selectedUnits => _lines
+      .where((l) => l.selected)
+      .fold(0, (sum, l) => sum + l.quantity);
+
+  int get _selectedProducts =>
+      _lines.where((l) => l.selected && l.quantity > 0).length;
+
+  Future<void> _addToStock() async {
+    final quantities = {
+      for (final line in _lines)
+        if (line.selected && line.quantity > 0) line.item.productId: line.quantity,
+    };
+    if (quantities.isEmpty) return;
+
+    setState(() => _stage = _Stage.saving);
+    try {
+      final units = await _productService.addStockBatch(
+        quantities,
+        reason: 'Restock (photo scan)',
+        notes: 'Counted from a photo; confirmed by cashier.',
+      );
+      HapticFeedback.mediumImpact();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Added $units unit${units == 1 ? '' : 's'} across '
+            '${quantities.length} product${quantities.length == 1 ? '' : 's'}.',
+          ),
+          backgroundColor: AppTheme.successLight,
+        ),
+      );
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _stage = _Stage.review);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not update stock: $e'),
+          backgroundColor: AppTheme.errorLight,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundLight,
+      appBar: AppBar(
+        backgroundColor: AppTheme.lightTheme.colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          'Restock by photo',
+          style: AppTheme.lightTheme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      body: SafeArea(child: _buildBody()),
+      bottomNavigationBar: _stage == _Stage.review || _stage == _Stage.saving
+          ? _buildBottomBar()
+          : null,
+    );
+  }
+
+  Widget _buildBody() {
+    switch (_stage) {
+      case _Stage.capturing:
+        return _centered(
+          icon: Icons.photo_camera_outlined,
+          title: 'Opening the camera...',
+          body: 'Lay the products out so each one is visible, then take the photo.',
+        );
+      case _Stage.processing:
+        return ListView(
+          padding: EdgeInsets.all(4.w),
+          children: [
+            if (_photo != null) _photoPreview(),
+            SizedBox(height: 3.h),
+            const Center(child: CircularProgressIndicator()),
+            SizedBox(height: 2.h),
+            Center(
+              child: Text(
+                'Recognizing and counting products...',
+                style: AppTheme.lightTheme.textTheme.titleMedium,
+              ),
+            ),
+            SizedBox(height: 0.5.h),
+            Center(
+              child: Text(
+                'This usually takes a few seconds.',
+                style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+                  color: AppTheme.textSecondaryLight,
+                ),
+              ),
+            ),
+          ],
+        );
+      case _Stage.error:
+        return ListView(
+          padding: EdgeInsets.all(4.w),
+          children: [
+            if (_photo != null) _photoPreview(),
+            SizedBox(height: 2.h),
+            _banner(
+              icon: _upgradeRequired ? Icons.workspace_premium_outlined : Icons.error_outline,
+              color: _upgradeRequired ? AppTheme.primaryLight : AppTheme.errorLight,
+              text: _errorMessage ?? 'Something went wrong.',
+            ),
+            SizedBox(height: 2.h),
+            if (!_upgradeRequired) ...[
+              ElevatedButton.icon(
+                onPressed: () => _capture(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera),
+                label: const Text('Take another photo'),
+              ),
+              SizedBox(height: 1.h),
+              OutlinedButton.icon(
+                onPressed: () => _capture(ImageSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Choose from gallery'),
+              ),
+              SizedBox(height: 1.h),
+            ],
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Add stock manually instead'),
+            ),
+          ],
+        );
+      case _Stage.review:
+      case _Stage.saving:
+        return _buildReview();
+    }
+  }
+
+  Widget _buildReview() {
+    final result = _result!;
+    final totalUnits = _lines.fold<int>(0, (sum, l) => sum + l.item.quantity);
+
+    return ListView(
+      padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 2.h),
+      children: [
+        _photoPreview(),
+        SizedBox(height: 2.h),
+        Text(
+          _lines.isEmpty
+              ? 'No products from your list were found'
+              : 'Found ${_lines.length} product${_lines.length == 1 ? '' : 's'} · $totalUnits unit${totalUnits == 1 ? '' : 's'}',
+          style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        SizedBox(height: 0.5.h),
+        Text(
+          'Check the counts, then add them to stock.'
+          '${result.scanLimit != null ? ' Scan ${result.scansUsed} of ${result.scanLimit} this month.' : ''}',
+          style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+            color: AppTheme.textSecondaryLight,
+          ),
+        ),
+        if (result.photoIssue != null) ...[
+          SizedBox(height: 1.5.h),
+          _banner(
+            icon: Icons.warning_amber_rounded,
+            color: AppTheme.warningLight,
+            text: result.photoIssue!,
+          ),
+        ],
+        SizedBox(height: 1.5.h),
+        ..._lines.map(_buildLine),
+        if (_lines.isEmpty && result.unmatched.isEmpty)
+          _banner(
+            icon: Icons.search_off,
+            color: AppTheme.textSecondaryLight,
+            text: 'No products were recognized. Try a closer, well-lit photo with the labels facing the camera.',
+          ),
+        if (result.unmatched.isNotEmpty) ...[
+          SizedBox(height: 2.h),
+          Text(
+            'Not in your products',
+            style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          SizedBox(height: 0.5.h),
+          Text(
+            'Add these as new products first, then scan again to count them.',
+            style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+              color: AppTheme.textSecondaryLight,
+            ),
+          ),
+          SizedBox(height: 1.h),
+          ...result.unmatched.map(
+            (item) => Card(
+              margin: EdgeInsets.only(bottom: 1.h),
+              child: ListTile(
+                leading: const Icon(Icons.help_outline),
+                title: Text(item.label),
+                subtitle: item.note != null ? Text(item.note!) : null,
+                trailing: Text(
+                  '× ${item.quantity}',
+                  style: AppTheme.lightTheme.textTheme.titleMedium,
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => Navigator.pushNamed(context, AppRoutes.addProduct),
+              icon: const Icon(Icons.add),
+              label: const Text('Add a new product'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLine(_ReviewLine line) {
+    final needsCheck = line.item.confidence != 'high';
+    final newStock = line.currentStock + (line.selected ? line.quantity : 0);
+
+    return Card(
+      margin: EdgeInsets.only(bottom: 1.2.h),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: needsCheck && line.selected
+              ? AppTheme.warningLight.withValues(alpha: 0.6)
+              : AppTheme.dividerLight,
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 2.w, vertical: 1.h),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Checkbox(
+              value: line.selected,
+              onChanged: _stage == _Stage.saving
+                  ? null
+                  : (v) => setState(() => line.selected = v ?? false),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    line.item.productName,
+                    style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(height: 0.3.h),
+                  Text(
+                    'Stock ${line.currentStock} → $newStock',
+                    style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+                      color: AppTheme.textSecondaryLight,
+                    ),
+                  ),
+                  if (needsCheck) ...[
+                    SizedBox(height: 0.5.h),
+                    Row(
+                      children: [
+                        Icon(Icons.visibility_outlined,
+                            size: 14, color: AppTheme.warningLight),
+                        SizedBox(width: 1.w),
+                        Flexible(
+                          child: Text(
+                            line.item.note ?? 'Please check this count',
+                            style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+                              color: AppTheme.warningLight,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else if (line.item.note != null) ...[
+                    SizedBox(height: 0.5.h),
+                    Text(
+                      line.item.note!,
+                      style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+                        color: AppTheme.textSecondaryLight,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            _stepper(line),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _stepper(_ReviewLine line) {
+    final disabled = _stage == _Stage.saving || !line.selected;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'One less',
+          onPressed: disabled || line.quantity <= 1
+              ? null
+              : () => setState(() => line.quantity--),
+          icon: const Icon(Icons.remove_circle_outline),
+        ),
+        SizedBox(
+          width: 9.w,
+          child: Text(
+            '+${line.quantity}',
+            textAlign: TextAlign.center,
+            style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: line.selected ? AppTheme.successLight : AppTheme.textSecondaryLight,
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'One more',
+          onPressed: disabled || line.quantity >= 999
+              ? null
+              : () => setState(() => line.quantity++),
+          icon: const Icon(Icons.add_circle_outline),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBottomBar() {
+    final saving = _stage == _Stage.saving;
+    final units = _selectedUnits;
+    return SafeArea(
+      child: Container(
+        padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 1.5.h),
+        decoration: BoxDecoration(
+          color: AppTheme.lightTheme.colorScheme.surface,
+          border: Border(top: BorderSide(color: AppTheme.dividerLight)),
+        ),
+        child: Row(
+          children: [
+            OutlinedButton.icon(
+              onPressed: saving ? null : () => _capture(ImageSource.camera),
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: const Text('Retake'),
+            ),
+            SizedBox(width: 3.w),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: saving || units == 0 ? null : _addToStock,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryLight,
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.symmetric(vertical: 1.6.h),
+                ),
+                child: saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(
+                        units == 0
+                            ? 'Nothing selected'
+                            : 'Add $units to stock ($_selectedProducts item${_selectedProducts == 1 ? '' : 's'})',
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _photoPreview() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.memory(
+        _photo!,
+        height: 24.h,
+        width: double.infinity,
+        fit: BoxFit.cover,
+        semanticLabel: 'Restock photo',
+      ),
+    );
+  }
+
+  Widget _banner({required IconData icon, required Color color, required String text}) {
+    return Container(
+      padding: EdgeInsets.all(3.w),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color),
+          SizedBox(width: 3.w),
+          Expanded(
+            child: Text(
+              text,
+              style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
+                color: AppTheme.textPrimaryLight,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _centered({required IconData icon, required String title, required String body}) {
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(8.w),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: AppTheme.primaryLight),
+            SizedBox(height: 2.h),
+            Text(title, style: AppTheme.lightTheme.textTheme.titleMedium),
+            SizedBox(height: 1.h),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+                color: AppTheme.textSecondaryLight,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Exposed for the stock tab so it can be opened with a single call.
+Future<bool> openPhotoRestock(BuildContext context) async {
+  final added = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(builder: (_) => const PhotoRestockScreen()),
+  );
+  return added == true;
+}

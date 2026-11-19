@@ -9,6 +9,7 @@ import '../../data/models/product_model.dart';
 import '../../services/product_service.dart';
 import '../../services/file_service.dart';
 import '../../services/barcode_scanner_service.dart';
+import '../photo_restock/photo_restock_screen.dart';
 import './widgets/stock_adjustment_modal.dart';
 import './widgets/stock_filter_chips.dart';
 import './widgets/stock_item_card.dart';
@@ -47,6 +48,11 @@ class _StockManagementTabState extends State<StockManagementTab>
     );
     _fabAnimationController.forward();
     _loadProducts();
+  }
+
+  Future<void> _openPhotoRestock() async {
+    final added = await openPhotoRestock(context);
+    if (added && mounted) await _loadProducts();
   }
 
   Future<void> _loadProducts() async {
@@ -326,6 +332,19 @@ class _StockManagementTabState extends State<StockManagementTab>
                 ),
               ),
             ),
+            const Spacer(),
+            ScaleTransition(
+              scale: _fabAnimation,
+              child: FloatingActionButton(
+                heroTag: 'stock-photo-restock',
+                onPressed: _openPhotoRestock,
+                tooltip: 'Restock by photo',
+                backgroundColor: AppTheme.accentLight,
+                foregroundColor: Colors.white,
+                child: const Icon(Icons.photo_camera),
+              ),
+            ),
+            SizedBox(width: 3.w),
             const CashierAssistantBubble(small: true),
           ],
         ),

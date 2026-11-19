@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'plan_service.dart';
 
 /// Manages local auth state for the SaaS app.
 /// Stores JWT tokens and user/tenant info in SharedPreferences.
@@ -79,6 +83,8 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_keyTenantId, tenantId);
     await prefs.setString(_keyTenantName, tenantName);
     await prefs.setBool(_keyOnboarded, true);
+    // Cache the store's plan so plan limits work offline.
+    unawaited(PlanService().refresh());
 
     notifyListeners();
   }
@@ -103,6 +109,7 @@ class AuthService extends ChangeNotifier {
     await prefs.remove(_keyTenantId);
     await prefs.remove(_keyTenantName);
     await prefs.setBool(_keyOnboarded, false);
+    await PlanService().clear();
 
     notifyListeners();
   }

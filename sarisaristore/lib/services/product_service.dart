@@ -4,7 +4,17 @@ import '../data/repositories/product_repository.dart';
 import '../data/repositories/stock_adjustment_repository.dart';
 import '../data/models/product_model.dart';
 import '../data/models/stock_adjustment_model.dart';
+import 'plan_service.dart';
 import 'summary_sync_service.dart';
+
+/// Thrown when an action is outside the store's subscription plan.
+class PlanLimitException implements Exception {
+  final String message;
+  const PlanLimitException(this.message);
+
+  @override
+  String toString() => message;
+}
 
 /// Service for Product business logic
 class ProductService {
@@ -30,6 +40,16 @@ class ProductService {
     }
     if (product.stock < 0) {
       throw Exception('Stock cannot be negative');
+    }
+
+    final plan = await PlanService().cached();
+    final maxProducts = plan?.maxProducts;
+    if (maxProducts != null &&
+        await _productRepository.getProductCount() >= maxProducts) {
+      throw PlanLimitException(
+        'The ${plan!.name} plan allows up to $maxProducts products. '
+        'Upgrade to Pro for unlimited products.',
+      );
     }
 
     final result = await _productRepository.createProduct(product);
@@ -92,6 +112,37 @@ class ProductService {
       ),
     );
     unawaited(_summarySyncService.syncToday());
+  }
+
+  /// Adds stock to several products at once (e.g. from a restock photo) and
+  /// records a stock adjustment for each. Syncs to the cloud once at the end.
+  Future<int> addStockBatch(
+    Map<int, int> quantities, {
+    required String reason,
+    String? notes,
+  }) async {
+    var unitsAdded = 0;
+    for (final entry in quantities.entries) {
+      if (entry.value <= 0) continue;
+      final product = await _productRepository.getProductById(entry.key);
+      if (product == null) continue;
+
+      final newStock = product.stock + entry.value;
+      await _productRepository.updateProductStock(entry.key, newStock);
+      await _stockAdjustmentRepository.createStockAdjustment(
+        StockAdjustmentModel(
+          productId: entry.key,
+          productName: product.name,
+          previousStock: product.stock,
+          newStock: newStock,
+          reason: reason,
+          notes: notes,
+        ),
+      );
+      unitsAdded += entry.value;
+    }
+    if (unitsAdded > 0) unawaited(_summarySyncService.syncToday());
+    return unitsAdded;
   }
 
   /// Get all products
