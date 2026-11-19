@@ -15,27 +15,29 @@ router.get(
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
     const params = [req.tenantId];
-    let whereClause = 'WHERE tenant_id = $1';
+    // Columns are qualified with the `e` alias: users (joined below) also
+    // has tenant_id, so unqualified names are ambiguous.
+    let whereClause = 'WHERE e.tenant_id = $1';
     let paramIndex = 2;
 
     if (startDate) {
-      whereClause += ` AND expense_date >= $${paramIndex}`;
+      whereClause += ` AND e.expense_date >= $${paramIndex}`;
       params.push(new Date(startDate));
       paramIndex++;
     }
     if (endDate) {
-      whereClause += ` AND expense_date <= $${paramIndex}`;
+      whereClause += ` AND e.expense_date <= $${paramIndex}`;
       params.push(new Date(endDate + 'T23:59:59'));
       paramIndex++;
     }
     if (category) {
-      whereClause += ` AND category = $${paramIndex}`;
+      whereClause += ` AND e.category = $${paramIndex}`;
       params.push(category);
       paramIndex++;
     }
 
     const countResult = await pool.query(
-      `SELECT COUNT(*) FROM expenses ${whereClause}`, params
+      `SELECT COUNT(*) FROM expenses e ${whereClause}`, params
     );
     const expResult = await pool.query(
       `SELECT e.*, u.full_name AS recorded_by_name

@@ -1,6 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { asyncHandler } = require('../middleware/error.middleware');
@@ -10,16 +11,25 @@ const router = express.Router();
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
+// Each token gets a unique ID (jti). Without it, two logins or refreshes for
+// the same user within one second produce identical tokens, which collide on
+// refresh_tokens.token_hash and make refresh-token rotation ineffective.
 const generateTokens = (userId, tenantId, role) => {
   const accessToken = jwt.sign(
     { userId, tenantId, role, type: 'user' },
     process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '15m' }
+    {
+      expiresIn: process.env.JWT_EXPIRES_IN || '15m',
+      jwtid: crypto.randomUUID(),
+    }
   );
   const refreshToken = jwt.sign(
     { userId, tenantId, type: 'refresh' },
     process.env.JWT_REFRESH_SECRET,
-    { expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d' }
+    {
+      expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+      jwtid: crypto.randomUUID(),
+    }
   );
   return { accessToken, refreshToken };
 };
