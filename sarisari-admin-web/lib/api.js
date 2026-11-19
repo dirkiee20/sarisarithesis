@@ -22,6 +22,13 @@ const request = async (path, options = {}) => {
 
   const data = await response.json();
 
+  if (response.status === 401 && token && typeof window !== 'undefined') {
+    // Session expired or revoked: return to sign-in instead of showing errors.
+    localStorage.removeItem('admin_token');
+    localStorage.removeItem('admin_data');
+    window.location.href = '/login';
+  }
+
   if (!response.ok) {
     throw new Error(data.error || `HTTP ${response.status}`);
   }
@@ -71,6 +78,56 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),
+
+  // Products synced by the store's cashier app
+  getTenantProducts: (id, params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, value]) => value)
+    ).toString();
+    return request(`/api/admin/tenants/${id}/products${qs ? `?${qs}` : ''}`);
+  },
+
+  // Tax
+  updateTenantTax: (id, data) =>
+    request(`/api/admin/tenants/${id}/tax`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  getTenantTaxSummary: (id, params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/api/admin/tenants/${id}/tax-summary${qs ? `?${qs}` : ''}`);
+  },
+  getTaxSettings: () => request('/api/admin/settings/tax'),
+  saveTaxSettings: (data) =>
+    request('/api/admin/settings/tax', { method: 'PUT', body: JSON.stringify(data) }),
+
+  // Billing and rules
+  getPolicies: () => request('/api/admin/policies'),
+  recordPayment: (id, data) =>
+    request(`/api/admin/tenants/${id}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  recordViolation: (id, data) =>
+    request(`/api/admin/tenants/${id}/violations`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  resolveViolation: (violationId, data) =>
+    request(`/api/admin/violations/${violationId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  runEnforcement: () => request('/api/admin/enforcement/run', { method: 'POST' }),
+
+  // Reports
+  getReportTypes: () => request('/api/admin/reports'),
+  getReport: (type, params = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, value]) => value)
+    ).toString();
+    return request(`/api/admin/reports/${type}${qs ? `?${qs}` : ''}`);
+  },
 };
 
 export default api;

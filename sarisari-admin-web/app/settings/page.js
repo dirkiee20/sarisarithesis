@@ -1,6 +1,9 @@
 'use client';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import { useAuth } from '@/lib/auth-context';
+import api from '@/lib/api';
 
 export default function SettingsPage() {
   const { admin } = useAuth();
@@ -61,11 +64,13 @@ export default function SettingsPage() {
         </div>
 
         <div className="settings-column">
+          <TaxSettingsCard />
+
           {/* Subscription Tier Pricing */}
           <div className="card">
             <div className="card-header">
               <div className="card-title">Subscription Tier Pricing</div>
-              <span className="badge badge-amber">Reference Only</span>
+              <Link href="/policies" className="btn btn-ghost btn-xs">Full plan rules</Link>
             </div>
             <div className="settings-tier-list">
               {[
@@ -103,5 +108,87 @@ export default function SettingsPage() {
         </div>
       </div>
     </AppShell>
+  );
+}
+
+function TaxSettingsCard() {
+  const [settings, setSettings] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api.getTaxSettings().then((r) => setSettings(r.settings)).catch((err) => setError(err.message));
+  }, []);
+
+  if (!settings) {
+    return (
+      <div className="card">
+        <div className="card-header"><div className="card-title">Tax settings</div></div>
+        {error ? <div className="error-banner">{error}</div> : <div className="spinner" />}
+      </div>
+    );
+  }
+
+  const field = (key, label, props = {}) => (
+    <div className="form-group">
+      <label className="form-label" htmlFor={`tax-${key}`}>{label}</label>
+      <input
+        id={`tax-${key}`}
+        className="form-input"
+        value={settings[key] ?? ''}
+        onChange={(e) => setSettings((s) => ({ ...s, [key]: e.target.value }))}
+        {...props}
+      />
+    </div>
+  );
+
+  const save = async () => {
+    setSaving(true);
+    setMessage('');
+    setError('');
+    try {
+      const result = await api.saveTaxSettings(settings);
+      setSettings(result.settings);
+      setMessage('Tax settings saved.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <div>
+          <div className="card-title">Tax settings</div>
+          <div className="card-subtitle">Used for subscription receipts and store tax estimates</div>
+        </div>
+      </div>
+      {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
+      {message && <div className="note-panel" style={{ marginBottom: 12 }}>{message}</div>}
+      {field('platformBusinessName', 'Registered business name')}
+      <div className="grid-2" style={{ gap: 12 }}>
+        {field('platformTin', 'Platform TIN', { placeholder: '123-456-789-000' })}
+        {field('platformAddress', 'Registered address')}
+        {field('vatRate', 'VAT rate (%)', { type: 'number', step: '0.01' })}
+        {field('percentageTaxRate', 'Percentage tax rate (%)', { type: 'number', step: '0.01' })}
+        {field('eightPercentRate', '8% option rate (%)', { type: 'number', step: '0.01' })}
+        {field('eightPercentExemption', '8% option yearly exemption (₱)', { type: 'number' })}
+        {field('vatThreshold', 'VAT registration threshold (₱)', { type: 'number' })}
+      </div>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginBottom: 14 }}>
+        <input
+          type="checkbox"
+          checked={Boolean(settings.subscriptionPricesIncludeVat)}
+          onChange={(e) => setSettings((s) => ({ ...s, subscriptionPricesIncludeVat: e.target.checked }))}
+        />
+        Subscription prices include VAT
+      </label>
+      <button className="btn btn-primary" disabled={saving} onClick={save}>
+        {saving ? 'Saving...' : 'Save tax settings'}
+      </button>
+    </div>
   );
 }

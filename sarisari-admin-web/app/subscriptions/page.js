@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
+import { BILLING_BADGES } from '@/lib/format';
 
 const TIER_COLORS   = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
 const STATUS_COLORS = { active: 'badge-green', inactive: 'badge-gray', suspended: 'badge-red', cancelled: 'badge-amber' };
@@ -82,6 +83,7 @@ export default function SubscriptionsPage() {
                 <th>Tier</th>
                 <th>Status</th>
                 <th>Monthly Value</th>
+                <th>Billing</th>
                 <th>Since</th>
                 <th>Actions</th>
               </tr>
@@ -89,7 +91,7 @@ export default function SubscriptionsPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 48 }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 48 }}>
                     <div className="spinner" style={{ margin: '0 auto' }} />
                   </td>
                 </tr>
@@ -112,6 +114,11 @@ export default function SubscriptionsPage() {
                       <td><span className={`badge ${STATUS_COLORS[t.subscription_status]}`}>{t.subscription_status}</span></td>
                       <td style={{ fontWeight: 600, color: price > 0 ? 'var(--success)' : 'var(--text-muted)' }}>
                         {price > 0 ? `₱${price}/mo` : 'Free'}
+                      </td>
+                      <td>
+                        {t.billing ? (
+                          <span className={`badge ${BILLING_BADGES[t.billing.state] || 'badge-gray'}`}>{t.billing.label}</span>
+                        ) : '—'}
                       </td>
                       <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{formatDate(t.created_at)}</td>
                       <td>

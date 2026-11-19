@@ -5,7 +5,18 @@ import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import AiForecastPanel from '@/components/AiForecastPanel';
 import RestockRecommendationsPanel from '@/components/RestockRecommendationsPanel';
+import TenantProducts from '@/components/tenant/TenantProducts';
+import TenantBilling from '@/components/tenant/TenantBilling';
+import TenantTax from '@/components/tenant/TenantTax';
 import api from '@/lib/api';
+import { BILLING_BADGES } from '@/lib/format';
+
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'products', label: 'Products' },
+  { key: 'billing', label: 'Billing & rules' },
+  { key: 'tax', label: 'Tax' },
+];
 
 const TIER_COLORS = {
   free: 'badge-gray',
@@ -83,6 +94,20 @@ export default function TenantDetailPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [error, setError] = useState('');
+  const [tab, setTab] = useState('overview');
+  const [policies, setPolicies] = useState(null);
+
+  useEffect(() => {
+    api.getPolicies().then(setPolicies).catch(console.error);
+  }, []);
+
+  const reloadTenant = async () => {
+    try {
+      setData(await api.getTenantById(id));
+    } catch (err) {
+      alert(err.message);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -160,7 +185,8 @@ export default function TenantDetailPage() {
     );
   }
 
-  const { tenant, users, stats } = data;
+  const { tenant, users, stats, billing } = data;
+  const openViolations = (data.violations || []).filter((v) => v.status === 'open').length;
   const forecastSummary = aiInsights?.forecast?.summary || {};
   const restockSummary = aiInsights?.restock?.summary || {};
 
@@ -170,6 +196,27 @@ export default function TenantDetailPage() {
         Back to Tenants
       </button>
 
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={tab === t.key}
+            className={`tab ${tab === t.key ? 'active' : ''}`}
+            onClick={() => setTab(t.key)}
+          >
+            {t.label}
+            {t.key === 'products' && stats?.products ? <span className="tab-count">{stats.products}</span> : null}
+            {t.key === 'billing' && openViolations > 0 ? <span className="tab-count" style={{ color: 'var(--danger)' }}>{openViolations}</span> : null}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'products' && <TenantProducts tenantId={tenant.id} />}
+      {tab === 'billing' && <TenantBilling data={data} policies={policies} onChanged={reloadTenant} />}
+      {tab === 'tax' && <TenantTax tenant={tenant} onChanged={reloadTenant} />}
+
+      {tab === 'overview' && (<>
       <div className="grid-2" style={{ marginBottom: 20 }}>
         <div className="card">
           <div className="card-header">
@@ -203,6 +250,9 @@ export default function TenantDetailPage() {
                 <span className={`badge ${STATUS_COLORS[tenant.subscription_status] || 'badge-gray'}`}>
                   {tenant.subscription_status}
                 </span>
+                {billing && billing.state !== 'free' && (
+                  <span className={`badge ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>
+                )}
               </div>
             </div>
           </div>
@@ -231,7 +281,7 @@ export default function TenantDetailPage() {
               { label: 'Products', value: stats?.products || 0, icon: 'PR', color: 'blue' },
               { label: 'Transactions', value: Number(stats?.transactions || 0).toLocaleString(), icon: 'TX', color: 'amber' },
               { label: 'Total Revenue', value: formatCurrency(stats?.total_revenue), icon: 'RV', color: 'green' },
-              { label: 'Expenses', value: Number(stats?.expenses || 0).toLocaleString(), icon: 'EX', color: 'purple' },
+              { label: 'Expenses', value: formatCurrency(stats?.expenses), icon: 'EX', color: 'purple' },
             ].map((item) => (
               <div
                 key={item.label}
@@ -361,6 +411,8 @@ export default function TenantDetailPage() {
           </table>
         </div>
       </div>
+
+      </>)}
 
       {showModal && (
         <SubscriptionModal
