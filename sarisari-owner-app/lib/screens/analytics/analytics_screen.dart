@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/branch_switcher.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
 
@@ -160,6 +161,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         title: const Text('Analytics'),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
+        actions: [
+          BranchSwitcher(onChanged: _loadAnalytics),
+          const SizedBox(width: 12),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: OwnerTheme.border),

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/api_client.dart';
+import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
 
 class AddExpenseScreen extends StatefulWidget {
@@ -22,6 +23,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
   final _descriptionCtrl = TextEditingController();
 
   String _category = 'Restocking';
+
+  /// A branch id, or 'shared' for a cost shared by all branches.
+  String? _branch;
   DateTime _expenseDate = DateTime.now();
   bool _loading = false;
   String? _error;
@@ -39,6 +43,23 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     'Marketing',
     'General',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _initBranch();
+  }
+
+  /// Default to the branch being viewed, else the main branch.
+  Future<void> _initBranch() async {
+    await BranchScope.instance.ensureLoaded();
+    if (!mounted) return;
+    final branches = BranchScope.instance.activeBranches;
+    setState(() {
+      _branch = BranchScope.instance.selectedId ??
+          branches.where((b) => b.isMain).map((b) => b.id).firstOrNull;
+    });
+  }
 
   static const List<_ExpenseTemplate> _templates = [
     _ExpenseTemplate(
@@ -147,6 +168,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
         'amount': amount,
         'category': _category,
         'expenseDate': DateFormat('yyyy-MM-dd').format(_expenseDate),
+        if (_branch != null) 'branchId': _branch,
       });
 
       if (!mounted) return;
@@ -258,6 +280,40 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                     return null;
                   },
                 ),
+                if (BranchScope.instance.activeBranches.length > 1) ...[
+                  const SizedBox(height: 16),
+                  _Label('Branch'),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ...BranchScope.instance.activeBranches.map((b) => (b.id, b.name)),
+                      ('shared', 'Shared by all branches'),
+                    ].map((option) {
+                      final selected = option.$1 == _branch;
+                      return ChoiceChip(
+                        label: Text(option.$2),
+                        selected: selected,
+                        avatar: Icon(
+                          option.$1 == 'shared' ? Icons.hub_outlined : Icons.storefront_outlined,
+                          size: 16,
+                          color: selected ? OwnerTheme.primary : OwnerTheme.textSecondary,
+                        ),
+                        selectedColor: OwnerTheme.primary.withValues(alpha: 0.12),
+                        side: BorderSide(
+                          color: selected ? OwnerTheme.primary : OwnerTheme.border,
+                        ),
+                        labelStyle: GoogleFonts.inter(
+                          color: selected ? OwnerTheme.primary : OwnerTheme.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        onSelected: (_) => setState(() => _branch = option.$1),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 _Label('Category'),
                 const SizedBox(height: 8),

@@ -4,6 +4,7 @@ import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../routes/app_routes.dart';
+import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
 import '../../core/api_client.dart';
 import 'package:dio/dio.dart';
@@ -75,6 +76,7 @@ class _LoginScreenState extends State<LoginScreen>
         }
 
         final prefs = await SharedPreferences.getInstance();
+        await BranchScope.instance.reset();
         await prefs.setString('owner_token', data['accessToken']);
         await prefs.setString('owner_refresh_token', data['refreshToken']);
         await prefs.setString(

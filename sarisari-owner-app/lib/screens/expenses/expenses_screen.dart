@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/owner_data_service.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/branch_switcher.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
 
@@ -95,6 +96,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           child: Container(height: 1, color: OwnerTheme.border),
         ),
         actions: [
+          BranchSwitcher(onChanged: _loadExpenses),
           TextButton.icon(
             onPressed: _openAddExpense,
             icon: const Icon(Icons.add_rounded,

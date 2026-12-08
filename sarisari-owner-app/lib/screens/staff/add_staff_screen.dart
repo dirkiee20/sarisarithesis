@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/api_client.dart';
+import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
 
 class AddStaffScreen extends StatefulWidget {
@@ -21,6 +22,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
   final _confirmPasswordCtrl = TextEditingController();
 
   String _role = 'cashier';
+  String? _branchId;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   bool _loading = false;
@@ -48,6 +50,26 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    _initBranch();
+  }
+
+  /// Default: the branch the owner came from, else the selected one, else main.
+  Future<void> _initBranch() async {
+    await BranchScope.instance.ensureLoaded();
+    if (!mounted) return;
+    final fromRoute = ModalRoute.of(context)?.settings.arguments as String?;
+    final branches = BranchScope.instance.activeBranches;
+    String? pick = fromRoute ?? BranchScope.instance.selectedId;
+    if (pick == null || !branches.any((b) => b.id == pick)) {
+      pick = branches.where((b) => b.isMain).map((b) => b.id).firstOrNull ??
+          branches.map((b) => b.id).firstOrNull;
+    }
+    setState(() => _branchId = pick);
+  }
+
+  @override
   void dispose() {
     _nameCtrl.dispose();
     _emailCtrl.dispose();
@@ -70,6 +92,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
         'email': _emailCtrl.text.trim(),
         'password': _passwordCtrl.text,
         'role': _role,
+        if (_branchId != null) 'branchId': _branchId,
       });
 
       if (!mounted) return;
@@ -220,6 +243,41 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                 ),
               ],
             ),
+            if (BranchScope.instance.activeBranches.length > 1) ...[
+              SizedBox(height: 2.h),
+              Text(
+                'Branch',
+                style: GoogleFonts.inter(
+                  color: OwnerTheme.textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              SizedBox(height: 1.h),
+              _FormCard(children: [
+                DropdownButtonFormField<String>(
+                  initialValue: _branchId,
+                  isExpanded: true,
+                  decoration: _inputDecoration(
+                    hint: 'Choose a branch',
+                    icon: Icons.storefront_outlined,
+                  ),
+                  items: BranchScope.instance.activeBranches
+                      .map((b) => DropdownMenuItem(
+                            value: b.id,
+                            child: Text(b.isMain ? '${b.name} (main)' : b.name),
+                          ))
+                      .toList(),
+                  onChanged: (v) => setState(() => _branchId = v),
+                  validator: (v) => v == null ? 'Choose a branch' : null,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Their cashier app records sales for this branch. You can move them later.',
+                  style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
+                ),
+              ]),
+            ],
             SizedBox(height: 2.h),
             Text(
               'Role',

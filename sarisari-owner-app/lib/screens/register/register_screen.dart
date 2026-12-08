@@ -7,6 +7,7 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/api_client.dart';
 import '../../routes/app_routes.dart';
+import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -199,6 +200,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         final data = response.data;
         final prefs = await SharedPreferences.getInstance();
 
+        await BranchScope.instance.reset();
         await prefs.setString('owner_token', data['accessToken']);
         await prefs.setString('owner_refresh_token', data['refreshToken']);
         await prefs.setString(

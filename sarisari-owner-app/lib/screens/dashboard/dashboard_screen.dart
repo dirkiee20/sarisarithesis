@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
+import '../../widgets/branch_switcher.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -32,6 +34,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
 
     try {
+      // Fresh per-branch numbers for the "Branches today" card.
+      await BranchScope.instance.refresh().catchError((_) => BranchList(
+            branches: BranchScope.instance.branches, maxBranches: null, canAddMore: false));
       final data = await _dataService.loadDashboard();
       if (!mounted) return;
       setState(() {
@@ -180,10 +185,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ],
                   ),
                   SizedBox(height: 0.5.h),
-                  Text(_storeName,
-                      style: GoogleFonts.inter(
-                          color: Colors.white.withValues(alpha: 0.45),
-                          fontSize: 12)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(_storeName,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                                color: Colors.white.withValues(alpha: 0.45),
+                                fontSize: 12)),
+                      ),
+                      BranchSwitcher(onChanged: _loadDashboard, onDark: true),
+                    ],
+                  ),
                   SizedBox(height: 2.h),
 
                   // Today's summary card
@@ -243,6 +256,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
 
+          // ── Branches today (all-branches view only) ───
+          if (BranchScope.instance.hasMultipleBranches &&
+              BranchScope.instance.selectedId == null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(4.w, 2.5.h, 4.w, 0),
+                child: _BranchesTodayCard(
+                  branches: BranchScope.instance.activeBranches,
+                  money: _money,
+                  onSelect: (branch) async {
+                    await BranchScope.instance.select(branch);
+                    await _loadDashboard();
+                  },
+                  onManage: () => Navigator.pushNamed(context, AppRoutes.branches),
+                ),
+              ),
+            ),
+
           // ── Revenue Chart ─────────────────────────────
           SliverToBoxAdapter(
             child: Padding(
@@ -281,6 +312,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           bottomTitles: AxisTitles(
                             sideTitles: SideTitles(
                               showTitles: true,
+                              interval: 1,
                               getTitlesWidget: (v, _) {
                                 const days = [
                                   'Mon',
@@ -291,11 +323,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   'Sat',
                                   'Sun'
                                 ];
+                                // One label per data point, named after the
+                                // day that point is for.
+                                final daily = _data?.weeklyTrend ?? const [];
                                 final idx = v.toInt();
-                                if (idx < 0 || idx >= days.length) {
+                                if (v != idx.toDouble() || idx < 0 || idx >= daily.length) {
                                   return const SizedBox.shrink();
                                 }
-                                return Text(days[idx],
+                                final date = DateTime.tryParse('${daily[idx]['date']}');
+                                if (date == null) return const SizedBox.shrink();
+                                return Text(days[date.weekday - 1],
                                     style: GoogleFonts.inter(
                                         fontSize: 10,
                                         color: OwnerTheme.textMuted));
@@ -433,6 +470,86 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 // ── Helper widgets ───────────────────────────────────
+
+class _BranchesTodayCard extends StatelessWidget {
+  const _BranchesTodayCard({
+    required this.branches,
+    required this.money,
+    required this.onSelect,
+    required this.onManage,
+  });
+
+  final List<OwnerBranch> branches;
+  final String Function(num) money;
+  final ValueChanged<OwnerBranch> onSelect;
+  final VoidCallback onManage;
+
+  @override
+  Widget build(BuildContext context) {
+    final sorted = [...branches]..sort((a, b) => b.todaySales.compareTo(a.todaySales));
+    final top = sorted.isEmpty ? 0.0 : sorted.first.todaySales;
+    return Container(
+      padding: EdgeInsets.all(4.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: OwnerTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: _SectionTitle('Branches Today')),
+              TextButton(onPressed: onManage, child: const Text('Manage')),
+            ],
+          ),
+          ...sorted.map((b) {
+            final share = top <= 0 ? 0.0 : b.todaySales / top;
+            return InkWell(
+              onTap: () => onSelect(b),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(b.name,
+                              style: GoogleFonts.inter(
+                                  fontSize: 13, fontWeight: FontWeight.w600, color: OwnerTheme.textPrimary)),
+                        ),
+                        Text(money(b.todaySales),
+                            style: GoogleFonts.inter(
+                                fontSize: 13, fontWeight: FontWeight.w800, color: OwnerTheme.textPrimary)),
+                        const Icon(Icons.chevron_right_rounded, size: 18, color: OwnerTheme.textMuted),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: share.clamp(0.0, 1.0),
+                        minHeight: 6,
+                        backgroundColor: OwnerTheme.surfaceVariant,
+                        color: OwnerTheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text('${b.todayTransactions} sales · ${b.activeStaff} staff · ${b.lastSyncLabel}',
+                        style: GoogleFonts.inter(fontSize: 11, color: OwnerTheme.textMuted)),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
 
 class _SectionTitle extends StatelessWidget {
   final String text;

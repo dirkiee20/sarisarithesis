@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
@@ -62,6 +63,7 @@ class _AccountScreenState extends State<AccountScreen> {
     if (ok == true && mounted) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
+      await BranchScope.instance.reset();
       if (mounted) Navigator.of(context).pushReplacementNamed(AppRoutes.login);
     }
   }
@@ -181,6 +183,10 @@ class _AccountScreenState extends State<AccountScreen> {
             child: Padding(
               padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
               child: _SectionCard(title: 'Navigation', children: [
+                _ActionRow(
+                    icon: Icons.storefront_outlined,
+                    label: 'Branches',
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.branches)),
                 _ActionRow(
                     icon: Icons.receipt_long_outlined,
                     label: 'Expenses',

@@ -3,6 +3,7 @@ import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/branch_switcher.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
 import 'product_details_screen.dart';
@@ -78,6 +79,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
         title: Text('Products (${_products.length})'),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
+        actions: [
+          BranchSwitcher(onChanged: _loadProducts),
+          const SizedBox(width: 12),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: OwnerTheme.border),

@@ -12,6 +12,7 @@ import '../screens/expenses/expenses_screen.dart';
 import '../screens/expenses/add_expense_screen.dart';
 import '../screens/reports/reports_screen.dart';
 import '../screens/account/account_screen.dart';
+import '../screens/branches/branches_screen.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -27,6 +28,7 @@ class AppRoutes {
   static const String addExpense = '/expenses/add';
   static const String reports = '/reports';
   static const String account = '/account';
+  static const String branches = '/branches';
 
   static Map<String, WidgetBuilder> routes = {
     initial: (_) => const SplashScreen(),
@@ -42,5 +44,6 @@ class AppRoutes {
     addExpense: (_) => const AddExpenseScreen(),
     reports: (_) => const ReportsScreen(),
     account: (_) => const AccountScreen(),
+    branches: (_) => const BranchesScreen(),
   };
 }

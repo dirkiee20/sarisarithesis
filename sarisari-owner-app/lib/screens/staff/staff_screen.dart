@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/owner_theme.dart';
@@ -20,9 +21,13 @@ class _StaffScreenState extends State<StaffScreen> {
   bool _loading = true;
   String? _error;
 
+  /// Branch filter for this screen; null shows every branch.
+  String? _branchFilter;
+
   @override
   void initState() {
     super.initState();
+    _branchFilter = BranchScope.instance.selectedId;
     _loadStaff();
   }
 
@@ -33,10 +38,13 @@ class _StaffScreenState extends State<StaffScreen> {
     });
 
     try {
-      final data = await _dataService.loadStaff();
+      final results = await Future.wait([
+        _dataService.loadStaff(),
+        BranchScope.instance.refresh().then<Object?>((v) => v).catchError((_) => null),
+      ]);
       if (!mounted) return;
       setState(() {
-        _data = data;
+        _data = results[0] as OwnerStaffData;
         _loading = false;
       });
     } catch (_) {
@@ -49,7 +57,8 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
   Future<void> _openAddStaff() async {
-    final created = await Navigator.of(context).pushNamed(AppRoutes.addStaff);
+    final created = await Navigator.of(context)
+        .pushNamed(AppRoutes.addStaff, arguments: _branchFilter);
     if (created == true) {
       await _loadStaff();
       if (!mounted) return;
@@ -59,8 +68,68 @@ class _StaffScreenState extends State<StaffScreen> {
     }
   }
 
+  List<Map<String, dynamic>> get _visibleStaff {
+    final staff = _data?.staff ?? const <Map<String, dynamic>>[];
+    if (_branchFilter == null) return staff;
+    return staff.where((s) => s['branchId'] == _branchFilter).toList();
+  }
+
+  Future<void> _openStaffActions(Map<String, dynamic> staff) async {
+    final branches = BranchScope.instance.activeBranches;
+    final action = await showModalBottomSheet<_StaffAction>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (context) => _StaffActionsSheet(staff: staff, branches: branches),
+    );
+    if (action == null) return;
+    try {
+      await _dataService.updateStaff(
+        staff['id'] as String,
+        branchId: action.branch?.id,
+        isActive: action.setActive,
+      );
+      await _loadStaff();
+      if (!mounted) return;
+      final name = staff['name'];
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(action.branch != null
+            ? '$name now works at ${action.branch!.name}'
+            : action.setActive == true
+                ? '$name can sign in again'
+                : '$name can no longer sign in'),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(OwnerDataService.errorMessage(e))),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final visible = _visibleStaff;
+    final active = visible.where((s) => s['active'] == true).length;
+    final branches = BranchScope.instance.branches;
+    final multiBranch = branches.length > 1;
+
+    // Group by branch, in the branch list's order (main branch first).
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final b in branches) {
+      groups[b.id] = [];
+    }
+    for (final s in visible) {
+      groups.putIfAbsent(s['branchId'] as String, () => []).add(s);
+    }
+    String branchName(String id) => branches
+        .firstWhere((b) => b.id == id,
+            orElse: () => const OwnerBranch(
+                id: '', name: 'Other', address: '', phone: '', isMain: false, isActive: true,
+                staffCount: 0, activeStaff: 0, todaySales: 0, todayTransactions: 0, weekSales: 0,
+                weekProfit: 0, lastSyncAt: null, productCount: 0, lowStockCount: 0, outOfStockCount: 0))
+        .name;
+
     return Scaffold(
       backgroundColor: OwnerTheme.background,
       appBar: AppBar(
@@ -88,55 +157,189 @@ class _StaffScreenState extends State<StaffScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _error != null
               ? _StaffMessage(message: _error!, onRetry: _loadStaff)
-              : ListView(
-                  padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
-                  children: [
-                    // Summary row
-                    Row(
-                      children: [
-                        _StatTile(
-                            label: 'Total Staff',
-                            value: '${_data?.totalStaff ?? 0}',
-                            icon: Icons.people_rounded,
-                            color: OwnerTheme.primary),
-                        SizedBox(width: 3.w),
-                        _StatTile(
-                            label: 'Active',
-                            value: '${_data?.activeStaff ?? 0}',
-                            icon: Icons.check_circle_rounded,
-                            color: OwnerTheme.accent),
-                        SizedBox(width: 3.w),
-                        _StatTile(
-                            label: 'Inactive',
-                            value: '${_data?.inactiveStaff ?? 0}',
-                            icon: Icons.free_breakfast_rounded,
-                            color: OwnerTheme.warning),
+              : RefreshIndicator(
+                  onRefresh: _loadStaff,
+                  child: ListView(
+                    padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+                    children: [
+                      if (multiBranch) ...[
+                        SizedBox(
+                          height: 38,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              _BranchChip(
+                                label: 'All branches',
+                                count: _data?.staff.length ?? 0,
+                                selected: _branchFilter == null,
+                                onTap: () => setState(() => _branchFilter = null),
+                              ),
+                              ...branches.where((b) => b.isActive).map((b) => _BranchChip(
+                                    label: b.name,
+                                    count: (_data?.staff ?? const [])
+                                        .where((s) => s['branchId'] == b.id)
+                                        .length,
+                                    selected: _branchFilter == b.id,
+                                    onTap: () => setState(() => _branchFilter = b.id),
+                                  )),
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: 2.h),
                       ],
-                    ),
-                    SizedBox(height: 2.5.h),
-
-                    Text('All Staff Members',
-                        style: GoogleFonts.inter(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: OwnerTheme.textPrimary)),
-                    SizedBox(height: 1.h),
-
-                    if ((_data?.staff ?? const []).isEmpty)
-                      const _StaffEmptyCard(
-                        message: 'No staff accounts found for this store.',
-                      )
-                    else
-                      ...(_data?.staff ?? const [])
-                          .map((s) => _StaffCard(staff: s)),
-                    SizedBox(height: 10.h),
-                  ],
+                      Row(
+                        children: [
+                          _StatTile(
+                              label: 'Total Staff',
+                              value: '${visible.length}',
+                              icon: Icons.people_rounded,
+                              color: OwnerTheme.primary),
+                          SizedBox(width: 3.w),
+                          _StatTile(
+                              label: 'Active',
+                              value: '$active',
+                              icon: Icons.check_circle_rounded,
+                              color: OwnerTheme.accent),
+                          SizedBox(width: 3.w),
+                          _StatTile(
+                              label: 'Inactive',
+                              value: '${visible.length - active}',
+                              icon: Icons.free_breakfast_rounded,
+                              color: OwnerTheme.warning),
+                        ],
+                      ),
+                      SizedBox(height: 2.5.h),
+                      if (visible.isEmpty)
+                        const _StaffEmptyCard(
+                          message: 'No staff in this branch yet. Tap Add to create a staff account.',
+                        )
+                      else if (!multiBranch)
+                        ...visible.map((s) => _StaffCard(staff: s, onTap: () => _openStaffActions(s)))
+                      else
+                        ...groups.entries.where((g) => g.value.isNotEmpty).expand((g) => [
+                              _GroupHeader(name: branchName(g.key), count: g.value.length),
+                              ...g.value.map((s) => _StaffCard(
+                                    staff: s,
+                                    showBranch: _branchFilter == null,
+                                    onTap: () => _openStaffActions(s),
+                                  )),
+                              SizedBox(height: 1.h),
+                            ]),
+                      SizedBox(height: 10.h),
+                    ],
+                  ),
                 ),
       floatingActionButton: const OwnerAssistantBubble(),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: const OwnerBottomBar(currentIndex: 3),
     );
   }
+}
+
+class _StaffAction {
+  const _StaffAction({this.branch, this.setActive});
+  final OwnerBranch? branch;
+  final bool? setActive;
+}
+
+class _StaffActionsSheet extends StatelessWidget {
+  const _StaffActionsSheet({required this.staff, required this.branches});
+  final Map<String, dynamic> staff;
+  final List<OwnerBranch> branches;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = staff['active'] == true;
+    final others = branches.where((b) => b.id != staff['branchId']).toList();
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          Text(staff['name'] as String,
+              style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w800)),
+          Text('${staff['role']} · ${staff['branchName']}',
+              style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary)),
+          const SizedBox(height: 14),
+          if (others.isNotEmpty) ...[
+            Text('Move to another branch',
+                style: GoogleFonts.inter(
+                    fontSize: 12, fontWeight: FontWeight.w700, color: OwnerTheme.textSecondary)),
+            const SizedBox(height: 6),
+            ...others.map((b) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.swap_horiz_rounded, color: OwnerTheme.primary),
+                  title: Text(b.name, style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
+                  subtitle: b.address.isEmpty ? null : Text(b.address),
+                  onTap: () => Navigator.pop(context, _StaffAction(branch: b)),
+                )),
+            const Divider(),
+          ],
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(active ? Icons.block_rounded : Icons.check_circle_outline,
+                color: active ? OwnerTheme.error : OwnerTheme.accent),
+            title: Text(active ? 'Deactivate account' : 'Reactivate account',
+                style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w600, color: active ? OwnerTheme.error : OwnerTheme.accent)),
+            subtitle: Text(active
+                ? 'They will no longer be able to sign in.'
+                : 'They will be able to sign in again.'),
+            onTap: () => Navigator.pop(context, _StaffAction(setActive: !active)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BranchChip extends StatelessWidget {
+  const _BranchChip({required this.label, required this.count, required this.selected, required this.onTap});
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          selected: selected,
+          onSelected: (_) => onTap(),
+          showCheckmark: false,
+          label: Text('$label  $count'),
+          labelStyle: GoogleFonts.inter(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : OwnerTheme.textPrimary),
+          selectedColor: OwnerTheme.primary,
+          backgroundColor: Colors.white,
+          side: BorderSide(color: selected ? OwnerTheme.primary : OwnerTheme.border),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
+      );
+}
+
+class _GroupHeader extends StatelessWidget {
+  const _GroupHeader({required this.name, required this.count});
+  final String name;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8, top: 4),
+        child: Row(
+          children: [
+            const Icon(Icons.storefront_outlined, size: 16, color: OwnerTheme.textSecondary),
+            const SizedBox(width: 6),
+            Text(name,
+                style: GoogleFonts.inter(
+                    fontSize: 14, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary)),
+            const SizedBox(width: 6),
+            Text('$count', style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textMuted)),
+          ],
+        ),
+      );
 }
 
 class _StaffMessage extends StatelessWidget {
@@ -236,101 +439,123 @@ class _StatTile extends StatelessWidget {
 
 class _StaffCard extends StatelessWidget {
   final Map<String, dynamic> staff;
-  const _StaffCard({required this.staff});
+  final bool showBranch;
+  final VoidCallback onTap;
+  const _StaffCard({required this.staff, required this.onTap, this.showBranch = false});
 
   @override
   Widget build(BuildContext context) {
     final active = staff['status'] == 'Active';
     final email = staff['email'] as String? ?? '';
-    final initials =
-        (staff['name'] as String).split(' ').map((n) => n[0]).take(2).join();
+    final initials = (staff['name'] as String)
+        .split(' ')
+        .where((n) => n.isNotEmpty)
+        .map((n) => n[0])
+        .take(2)
+        .join();
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
+      child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: OwnerTheme.border),
-      ),
-      child: Row(
-        children: [
-          // Avatar
-          Container(
-            width: 44,
-            height: 44,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                  colors: [Color(0xFF4F46E5), Color(0xFF7C3AED)]),
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: OwnerTheme.border),
             ),
-            child: Center(
-              child: Text(initials,
-                  style: GoogleFonts.inter(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14)),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Row(
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                        colors: active
+                            ? const [Color(0xFF4F46E5), Color(0xFF7C3AED)]
+                            : const [Color(0xFF94A3B8), Color(0xFFCBD5E1)]),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: Text(initials,
+                        style: GoogleFonts.inter(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(staff['name'] as String,
+                              style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: OwnerTheme.textPrimary)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: active
+                                  ? const Color(0xFFECFDF5)
+                                  : const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(staff['status'] as String,
+                                style: GoogleFonts.inter(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: active
+                                        ? OwnerTheme.accent
+                                        : OwnerTheme.warning)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                          showBranch
+                              ? '${staff['role']} · ${staff['branchName']}'
+                              : staff['role'] as String,
+                          style: GoogleFonts.inter(
+                              fontSize: 11, color: OwnerTheme.textSecondary)),
+                      if (email.isNotEmpty)
+                        Text(email,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.inter(
+                                fontSize: 11, color: OwnerTheme.textMuted)),
+                      Text(staff['shift'] as String,
+                          style: GoogleFonts.inter(
+                              fontSize: 11, color: OwnerTheme.textMuted)),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(staff['name'] as String,
+                    Text(staff['sales'] as String,
                         style: GoogleFonts.inter(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
-                            color: OwnerTheme.textPrimary)),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: active
-                            ? const Color(0xFFECFDF5)
-                            : const Color(0xFFFEF3C7),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Text(staff['status'] as String,
-                          style: GoogleFonts.inter(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: active
-                                  ? OwnerTheme.accent
-                                  : OwnerTheme.warning)),
-                    ),
+                            color: OwnerTheme.primary)),
+                    Text('this week',
+                        style: GoogleFonts.inter(
+                            fontSize: 10, color: OwnerTheme.textMuted)),
                   ],
                 ),
-                const SizedBox(height: 3),
-                Text(staff['role'] as String,
-                    style: GoogleFonts.inter(
-                        fontSize: 11, color: OwnerTheme.textMuted)),
-                if (email.isNotEmpty)
-                  Text(email,
-                      style: GoogleFonts.inter(
-                          fontSize: 11, color: OwnerTheme.textMuted)),
-                Text(staff['shift'] as String,
-                    style: GoogleFonts.inter(
-                        fontSize: 11, color: OwnerTheme.textMuted)),
               ],
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(staff['sales'] as String,
-                  style: GoogleFonts.inter(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: OwnerTheme.primary)),
-              Text('this week',
-                  style: GoogleFonts.inter(
-                      fontSize: 10, color: OwnerTheme.textMuted)),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

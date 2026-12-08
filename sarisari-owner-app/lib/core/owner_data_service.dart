@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
+import 'branch_scope.dart';
 import 'owner_assistant.dart';
 
 class OwnerDashboardData {
@@ -85,16 +86,18 @@ class OwnerDataService {
   const OwnerDataService();
 
   Future<OwnerDashboardData> loadDashboard() async {
+    await BranchScope.instance.ensureLoaded();
+    final scope = BranchScope.instance.queryParams;
     final prefs = await SharedPreferences.getInstance();
     final todayParams = _periodDateParams('today');
     final weekParams = _periodDateParams('week');
     final results = await Future.wait<Response<dynamic>>([
       apiClient.get('/summaries/store',
-          queryParameters: {'period': 'today', ...todayParams}),
+          queryParameters: {...scope, 'period': 'today', ...todayParams}),
       apiClient.get('/summaries/store',
-          queryParameters: {'period': 'week', ...weekParams}),
+          queryParameters: {...scope, 'period': 'week', ...weekParams}),
       apiClient.get('/summaries/products',
-          queryParameters: {'period': 'today', ...todayParams, 'limit': 4}),
+          queryParameters: {...scope, 'period': 'today', ...todayParams, 'limit': 4}),
     ]);
 
     final today = _asMap(results[0].data);
@@ -156,17 +159,19 @@ class OwnerDataService {
   }
 
   Future<OwnerAnalyticsData> loadAnalytics(String period) async {
+    await BranchScope.instance.ensureLoaded();
+    final scope = BranchScope.instance.queryParams;
     final periodKey = period.toLowerCase();
     final periodParams = _periodDateParams(periodKey);
     final results = await Future.wait<Response<dynamic>>([
       apiClient.get('/analytics/overview',
-          queryParameters: {'period': periodKey, ...periodParams}),
+          queryParameters: {...scope, 'period': periodKey, ...periodParams}),
       apiClient.get('/analytics/sales-trend',
-          queryParameters: {'period': periodKey, ...periodParams}),
+          queryParameters: {...scope, 'period': periodKey, ...periodParams}),
       apiClient.get('/analytics/top-products',
-          queryParameters: {'period': periodKey, ...periodParams, 'limit': 5}),
+          queryParameters: {...scope, 'period': periodKey, ...periodParams, 'limit': 5}),
       apiClient.get('/analytics/expenses-by-category',
-          queryParameters: {'period': periodKey, ...periodParams}),
+          queryParameters: {...scope, 'period': periodKey, ...periodParams}),
     ]);
 
     final overview = _asMap(results[0].data);
@@ -201,21 +206,25 @@ class OwnerDataService {
   }
 
   Future<List<Map<String, dynamic>>> loadProducts() async {
+    await BranchScope.instance.ensureLoaded();
+    final scope = BranchScope.instance.queryParams;
     final response = await apiClient.get(
       '/summaries/products',
-      queryParameters: {'period': 'all', 'limit': 500},
+      queryParameters: {...scope, 'period': 'all', 'limit': 500},
     );
     final payload = _asMap(response.data);
     return _list(payload['products']).map(_productSummaryToProduct).toList();
   }
 
   Future<OwnerExpensesData> loadExpenses() async {
+    await BranchScope.instance.ensureLoaded();
+    final scope = BranchScope.instance.queryParams;
     final todayParams = _periodDateParams('today');
     final weekParams = _periodDateParams('week');
     final monthParams = _periodDateParams('month');
     final response = await apiClient.get(
       '/summaries/expenses',
-      queryParameters: {
+      queryParameters: {...scope, 
         'period': 'month',
         ...monthParams,
         'todayDate': todayParams['endDate'],
@@ -275,6 +284,10 @@ class OwnerDataService {
       final isActive = user['is_active'] == true;
       final role = _string(user['role'], fallback: 'staff');
       return {
+        'id': id,
+        'active': isActive,
+        'branchId': _string(user['branch_id']),
+        'branchName': _string(user['branch_name'], fallback: 'Main Branch'),
         'name': _string(user['full_name'], fallback: 'Staff member'),
         'email': _string(user['email']),
         'role': _roleLabel(role),
@@ -294,20 +307,62 @@ class OwnerDataService {
     );
   }
 
+  /// Moves a staff member to another branch and/or (de)activates them.
+  Future<void> updateStaff(String userId, {String? branchId, bool? isActive}) async {
+    await apiClient.put('/users/$userId', data: {
+      if (branchId != null) 'branchId': branchId,
+      if (isActive != null) 'isActive': isActive,
+    });
+  }
+
+  Future<void> createBranch({required String name, String? address, String? phone}) async {
+    await apiClient.post('/branches', data: {
+      'name': name,
+      if (address != null && address.isNotEmpty) 'address': address,
+      if (phone != null && phone.isNotEmpty) 'phone': phone,
+    });
+  }
+
+  Future<void> updateBranch(String id,
+      {String? name, String? address, String? phone, bool? isActive}) async {
+    await apiClient.put('/branches/$id', data: {
+      if (name != null) 'name': name,
+      if (address != null) 'address': address,
+      if (phone != null) 'phone': phone,
+      if (isActive != null) 'isActive': isActive,
+    });
+  }
+
+  /// The server's message for a failed request, for showing to the owner.
+  static String errorMessage(Object error, {String fallback = 'Something went wrong. Please try again.'}) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map && data['error'] != null) return data['error'].toString();
+      if (data is Map && data['errors'] is List && (data['errors'] as List).isNotEmpty) {
+        final first = (data['errors'] as List).first;
+        if (first is Map && first['msg'] != null) return first['msg'].toString();
+      }
+      if (error.response == null) return 'No internet connection. Please try again.';
+    }
+    return fallback;
+  }
+
   Future<BusinessSnapshot> loadAssistantSnapshot() async {
+    await BranchScope.instance.ensureLoaded();
+    final scope = BranchScope.instance.queryParams;
     final prefs = await SharedPreferences.getInstance();
     final todayParams = _periodDateParams('today');
     final weekParams = _periodDateParams('week');
     final monthParams = _periodDateParams('month');
     final results = await Future.wait<Response<dynamic>>([
       apiClient.get('/summaries/store',
-          queryParameters: {'period': 'today', ...todayParams}),
+          queryParameters: {...scope, 'period': 'today', ...todayParams}),
       apiClient.get('/summaries/store',
-          queryParameters: {'period': 'week', ...weekParams}),
+          queryParameters: {...scope, 'period': 'week', ...weekParams}),
       apiClient.get('/summaries/products',
-          queryParameters: {'period': 'all', 'limit': 50}),
+          queryParameters: {...scope, 'period': 'all', 'limit': 50}),
       apiClient.get('/summaries/expenses',
-          queryParameters: {'period': 'month', ...monthParams, 'limit': 1}),
+          queryParameters: {...scope, 'period': 'month', ...monthParams, 'limit': 1}),
     ]);
 
     final todaySummary = _asMap(_asMap(results[0].data)['summary']);
