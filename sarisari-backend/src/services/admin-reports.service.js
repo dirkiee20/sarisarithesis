@@ -1,7 +1,8 @@
 const pool = require('../config/database');
 const { getPlan } = require('../config/plans');
 const { PENALTY_ACTIONS, getViolationRule } = require('../config/policies');
-const { getDateRange, latestInventorySelect } = require('./summary.service');
+const { getDateRange } = require('./summary.service');
+const { latestInventoryAggregateSql } = require('./branch-scope');
 const { DAYS_OVERDUE_SQL, describeBilling } = require('./enforcement.service');
 const { estimateTax, getTaxSettings, round2 } = require('./tax.service');
 
@@ -16,8 +17,13 @@ function httpError(status, message) {
  * the last 30 days. Built from cashier product summaries (the backend never
  * stores raw transactions).
  */
-async function getTenantProducts(tenantId, { search, category, stock } = {}) {
+async function getTenantProducts(tenantId, { search, category, stock, branchId } = {}) {
   const params = [tenantId];
+  let branchFilter = '';
+  if (branchId) {
+    params.push(branchId);
+    branchFilter = `AND branch_id = $${params.length}`;
+  }
   const filters = [];
   if (search) {
     params.push(`%${search}%`);
@@ -34,14 +40,28 @@ async function getTenantProducts(tenantId, { search, category, stock } = {}) {
   }
 
   const result = await pool.query(
-    `WITH latest AS (
-       SELECT DISTINCT ON (product_key)
+    `WITH latest_per_branch AS (
+       SELECT DISTINCT ON (branch_id, product_key)
          product_key, product_name, category, stock_on_hand,
-         low_stock_threshold, selling_price,
-         summary_date AS last_reported_date, updated_at AS last_reported_at
+         low_stock_threshold, selling_price, summary_date, updated_at
        FROM cashier_product_summaries
-       WHERE tenant_id = $1
-       ORDER BY product_key, summary_date DESC, updated_at DESC
+       WHERE tenant_id = $1 ${branchFilter}
+       ORDER BY branch_id, product_key, summary_date DESC, updated_at DESC
+     ),
+     -- Each branch reports its own stock; the store total is their sum.
+     latest AS (
+       SELECT
+         product_key,
+         MAX(product_name) AS product_name,
+         MAX(category) AS category,
+         SUM(stock_on_hand)::int AS stock_on_hand,
+         SUM(low_stock_threshold)::int AS low_stock_threshold,
+         MAX(selling_price) AS selling_price,
+         MAX(summary_date) AS last_reported_date,
+         MAX(updated_at) AS last_reported_at,
+         COUNT(*)::int AS branch_count
+       FROM latest_per_branch
+       GROUP BY product_key
      ),
      recent_sales AS (
        SELECT product_key,
@@ -50,7 +70,7 @@ async function getTenantProducts(tenantId, { search, category, stock } = {}) {
               SUM(gross_profit)::float AS gross_profit_30d,
               MAX(last_sold_at) AS last_sold_at
        FROM cashier_product_summaries
-       WHERE tenant_id = $1 AND summary_date >= CURRENT_DATE - 29
+       WHERE tenant_id = $1 ${branchFilter} AND summary_date >= CURRENT_DATE - 29
        GROUP BY product_key
      )
      SELECT
@@ -205,6 +225,66 @@ const REPORTS = {
         rows,
         totals: Object.fromEntries(
           ['transactions', 'revenue', 'gross_profit', 'expenses', 'net_income'].map((k) => [k, sumColumn(rows, k)])
+        ),
+      };
+    },
+  },
+
+  branches: {
+    title: 'Branch sales',
+    description: 'Sales, profit and expenses for each branch of each store in the period. Expenses shared by all branches are not assigned to a branch and appear only in the store sales summary.',
+    usesPeriod: true,
+    async build({ startDate, endDate, tenantId }) {
+      const result = await pool.query(
+        `SELECT
+           t.business_name, b.name AS branch_name, b.is_main, b.is_active,
+           (SELECT COUNT(*) FROM users u WHERE u.branch_id = b.id AND u.is_active)::int AS staff,
+           COALESCE(s.transactions, 0)::int AS transactions,
+           COALESCE(s.revenue, 0)::float AS revenue,
+           COALESCE(s.gross_profit, 0)::float AS gross_profit,
+           (COALESCE(s.cashier_expenses, 0) + COALESCE(e.manual_expenses, 0))::float AS expenses
+         FROM branches b
+         JOIN tenants t ON t.id = b.tenant_id
+         LEFT JOIN (
+           SELECT branch_id,
+                  SUM(transaction_count) AS transactions,
+                  SUM(net_revenue) AS revenue,
+                  SUM(gross_profit) AS gross_profit,
+                  SUM(expense_total) AS cashier_expenses
+           FROM cashier_daily_summaries
+           WHERE summary_date BETWEEN $1 AND $2
+           GROUP BY branch_id
+         ) s ON s.branch_id = b.id
+         LEFT JOIN (
+           SELECT branch_id, SUM(amount) AS manual_expenses
+           FROM expenses
+           WHERE expense_date::date BETWEEN $1 AND $2 AND branch_id IS NOT NULL
+           GROUP BY branch_id
+         ) e ON e.branch_id = b.id
+         WHERE ($3::uuid IS NULL OR t.id = $3::uuid)
+         ORDER BY t.business_name, b.is_main DESC, b.name`,
+        [startDate, endDate, tenantId]
+      );
+      const rows = result.rows.map((r) => ({
+        store: r.business_name,
+        branch: `${r.branch_name}${r.is_main ? ' (main)' : ''}${r.is_active ? '' : ' (closed)'}`,
+        staff: r.staff,
+        transactions: r.transactions,
+        revenue: round2(r.revenue),
+        gross_profit: round2(r.gross_profit),
+        expenses: round2(r.expenses),
+        net_income: round2(r.gross_profit - r.expenses),
+      }));
+      return {
+        columns: [
+          text('store', 'Store'), text('branch', 'Branch'), number('staff', 'Active staff'),
+          number('transactions', 'Transactions'), money('revenue', 'Gross sales'),
+          money('gross_profit', 'Gross profit'), money('expenses', 'Branch expenses'),
+          money('net_income', 'Net income'),
+        ],
+        rows,
+        totals: Object.fromEntries(
+          ['staff', 'transactions', 'revenue', 'gross_profit', 'expenses', 'net_income'].map((k) => [k, sumColumn(rows, k)])
         ),
       };
     },
@@ -426,14 +506,7 @@ const REPORTS = {
       const result = await pool.query(
         `SELECT t.business_name, t.subscription_tier, inv.*
          FROM tenants t
-         LEFT JOIN LATERAL (
-           SELECT ${latestInventorySelect('latest_summary')}, latest_summary.received_at
-           FROM cashier_daily_summaries latest_summary
-           WHERE latest_summary.tenant_id = t.id
-             AND latest_summary.inventory_summary <> '{}'::jsonb
-           ORDER BY latest_summary.summary_date DESC, latest_summary.received_at DESC
-           LIMIT 1
-         ) inv ON TRUE
+         LEFT JOIN LATERAL (${latestInventoryAggregateSql('t.id')}) inv ON TRUE
          ORDER BY t.business_name ASC`
       );
       const rows = result.rows.map((r) => ({

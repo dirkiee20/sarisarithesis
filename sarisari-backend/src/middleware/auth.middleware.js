@@ -18,10 +18,12 @@ const authenticate = async (req, res, next) => {
     // Fetch fresh user data
     const result = await pool.query(
       `SELECT u.id, u.tenant_id, u.email, u.full_name, u.role, u.is_active,
+              u.branch_id, b.name AS branch_name, b.is_active AS branch_active,
               t.subscription_tier, t.subscription_status, t.business_name,
               t.suspension_reason, t.suspended_until
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
+       LEFT JOIN branches b ON b.id = u.branch_id
        WHERE u.id = $1`,
       [decoded.userId]
     );
@@ -34,6 +36,13 @@ const authenticate = async (req, res, next) => {
 
     if (!user.is_active) {
       return res.status(403).json({ error: 'Account is deactivated' });
+    }
+
+    if (user.role !== 'owner' && user.branch_id && user.branch_active === false) {
+      return res.status(403).json({
+        error: `The ${user.branch_name} branch is closed. Ask the owner to move your account to another branch.`,
+        code: 'BRANCH_CLOSED',
+      });
     }
 
     if (user.subscription_status === 'suspended') {

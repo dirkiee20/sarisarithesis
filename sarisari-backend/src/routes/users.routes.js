@@ -7,22 +7,41 @@ const { asyncHandler } = require('../middleware/error.middleware');
 
 const { getLimit, getPlan, hasFeature } = require('../config/plans');
 const { upgradeError } = require('../middleware/plan.middleware');
+const { findBranch, getMainBranchId, resolveBranchScope } = require('../services/branch-scope');
+
+/** An active branch of this store, or an error to send back. */
+async function activeBranchOrError(tenantId, branchId) {
+  const branch = await findBranch(tenantId, branchId);
+  if (!branch) return { error: 'Branch not found', status: 404 };
+  if (!branch.is_active) return { error: `The ${branch.name} branch is closed.`, status: 409 };
+  return { branch };
+}
 
 const router = express.Router();
 router.use(authenticate);
 
 // ── GET /api/users ─────────────────────────────────────────────────────────
 // Owner/manager: list staff on this tenant
+// Optional ?branchId= (owners); managers only see their own branch.
 router.get(
   '/',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
+    const params = [req.tenantId];
+    let branchFilter = '';
+    if (req.branchScope) {
+      params.push(req.branchScope);
+      branchFilter = `AND u.branch_id = $${params.length}`;
+    }
     const result = await pool.query(
-      `SELECT id, email, full_name, role, is_active, last_login_at, created_at
-       FROM users
-       WHERE tenant_id = $1
-       ORDER BY role, full_name`,
-      [req.tenantId]
+      `SELECT u.id, u.email, u.full_name, u.role, u.is_active, u.last_login_at, u.created_at,
+              u.branch_id, b.name AS branch_name
+       FROM users u
+       LEFT JOIN branches b ON b.id = u.branch_id
+       WHERE u.tenant_id = $1 ${branchFilter}
+       ORDER BY b.is_main DESC NULLS FIRST, b.name, u.role, u.full_name`,
+      params
     );
     res.json({ users: result.rows });
   })
@@ -47,7 +66,7 @@ router.post(
       return res.status(422).json({ errors: errors.array() });
     }
 
-    const { email, fullName, password, role } = req.body;
+    const { email, fullName, password, role, branchId } = req.body;
 
     const tier = req.user.subscription_tier;
     if (!hasFeature(tier, 'staff_accounts')) {
@@ -78,13 +97,21 @@ router.post(
       return res.status(409).json({ error: 'Email already registered' });
     }
 
+    // Staff work in one branch; the main branch when none is given.
+    let staffBranchId = await getMainBranchId(req.tenantId);
+    if (branchId) {
+      const found = await activeBranchOrError(req.tenantId, branchId);
+      if (found.error) return res.status(found.status).json({ error: found.error });
+      staffBranchId = found.branch.id;
+    }
+
     const passwordHash = await bcrypt.hash(password, 12);
 
     const result = await pool.query(
-      `INSERT INTO users (tenant_id, email, password_hash, full_name, role)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, email, full_name, role, is_active, created_at`,
-      [req.tenantId, email, passwordHash, fullName, role]
+      `INSERT INTO users (tenant_id, email, password_hash, full_name, role, branch_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, email, full_name, role, is_active, created_at, branch_id`,
+      [req.tenantId, email, passwordHash, fullName, role, staffBranchId]
     );
 
     res.status(201).json({ user: result.rows[0] });
@@ -96,11 +123,22 @@ router.put(
   '/:id',
   requireRole('owner'),
   asyncHandler(async (req, res) => {
-    const { fullName, role, isActive } = req.body;
+    const { fullName, role, isActive, branchId } = req.body;
 
     // Can't modify yourself through this endpoint (use /me)
     if (req.params.id === req.user.id) {
       return res.status(400).json({ error: 'Use /me endpoint to update your own profile' });
+    }
+    if (role === 'owner') {
+      return res.status(400).json({ error: 'Staff cannot be made owners.' });
+    }
+
+    // Move staff to another branch.
+    let newBranchId = null;
+    if (branchId) {
+      const found = await activeBranchOrError(req.tenantId, branchId);
+      if (found.error) return res.status(found.status).json({ error: found.error });
+      newBranchId = found.branch.id;
     }
 
     const result = await pool.query(
@@ -108,10 +146,11 @@ router.put(
          full_name = COALESCE($1, full_name),
          role = COALESCE($2, role),
          is_active = COALESCE($3, is_active),
+         branch_id = COALESCE($6, branch_id),
          updated_at = NOW()
-       WHERE id = $4 AND tenant_id = $5
-       RETURNING id, email, full_name, role, is_active`,
-      [fullName, role, isActive, req.params.id, req.tenantId]
+       WHERE id = $4 AND tenant_id = $5 AND role <> 'owner'
+       RETURNING id, email, full_name, role, is_active, branch_id`,
+      [fullName, role, isActive, req.params.id, req.tenantId, newBranchId]
     );
 
     if (result.rows.length === 0) {

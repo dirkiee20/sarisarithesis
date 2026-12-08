@@ -15,9 +15,11 @@ const usersRoutes = require('./routes/users.routes');
 const adminRoutes = require('./routes/admin.routes');
 const summariesRoutes = require('./routes/summaries.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
+const branchesRoutes = require('./routes/branches.routes');
 const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
 const ensurePlatformSchema = require('./database/ensure-platform-schema');
+const ensureBranchSchema = require('./database/ensure-branch-schema');
 const { startEnforcementSchedule } = require('./services/enforcement.service');
 const { PHOTO_RESTOCK_ENABLED } = require('./config/plans');
 
@@ -119,6 +121,7 @@ app.get('/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/summaries', summariesRoutes);
 app.use('/api/subscription', subscriptionRoutes);
+app.use('/api/branches', branchesRoutes);
 if (PHOTO_RESTOCK_ENABLED) {
   app.use('/api/stock-recognition', stockRecognitionRoutes);
 } else {
@@ -166,6 +169,7 @@ app.use(errorHandler);
 async function startServer() {
   await ensureSummarySchema();
   await ensurePlatformSchema();
+  await ensureBranchSchema();
   startEnforcementSchedule();
 
   app.listen(PORT, () => {

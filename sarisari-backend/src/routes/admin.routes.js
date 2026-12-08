@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
 const { authenticateAdmin } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
-const { latestInventorySelect } = require('../services/summary.service');
+const { latestInventoryAggregateSql, findBranch } = require('../services/branch-scope');
 const {
   getAdminSummaryInsights,
   getTenantSummaryInsights,
@@ -113,6 +113,7 @@ router.get(
          t.*,
          ${DAYS_OVERDUE_SQL} AS days_overdue,
          (SELECT COUNT(*) FROM users u WHERE u.tenant_id = t.id) AS user_count,
+         (SELECT COUNT(*) FROM branches br WHERE br.tenant_id = t.id AND br.is_active) AS branch_count,
          (SELECT COUNT(*) FROM tenant_violations v
            WHERE v.tenant_id = t.id AND v.status = 'open') AS open_violations,
          COALESCE(summary.transaction_count, 0) AS transaction_count,
@@ -125,14 +126,7 @@ router.get(
          COALESCE(inventory.low_stock_count, 0) AS low_stock_count
        FROM tenants t
        LEFT JOIN v_store_summary_totals summary ON summary.tenant_id = t.id
-       LEFT JOIN LATERAL (
-         SELECT ${latestInventorySelect('latest_summary')}
-         FROM cashier_daily_summaries latest_summary
-         WHERE latest_summary.tenant_id = t.id
-           AND latest_summary.inventory_summary <> '{}'::jsonb
-         ORDER BY latest_summary.summary_date DESC, latest_summary.received_at DESC
-         LIMIT 1
-       ) inventory ON TRUE
+       LEFT JOIN LATERAL (${latestInventoryAggregateSql('t.id')}) inventory ON TRUE
        ${whereClause}
        ORDER BY t.created_at DESC
        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
@@ -274,8 +268,27 @@ router.get(
     ]);
 
     const usersResult = await pool.query(
-      `SELECT id, email, full_name, role, is_active, last_login_at
-       FROM users WHERE tenant_id = $1 ORDER BY role`, [req.params.id]
+      `SELECT u.id, u.email, u.full_name, u.role, u.is_active, u.last_login_at,
+              u.created_at, b.name AS branch_name
+       FROM users u
+       LEFT JOIN branches b ON b.id = u.branch_id
+       WHERE u.tenant_id = $1
+       ORDER BY b.is_main DESC NULLS FIRST, b.name, u.role`, [req.params.id]
+    );
+
+    const branchesResult = await pool.query(
+      `SELECT b.id, b.name, b.address, b.phone, b.is_main, b.is_active, b.created_at,
+              (SELECT COUNT(*) FROM users u WHERE u.branch_id = b.id)::int AS staff_count,
+              COALESCE(SUM(s.transaction_count), 0)::int AS transactions,
+              COALESCE(SUM(s.net_revenue), 0)::float AS total_revenue,
+              COALESCE(SUM(s.net_revenue) FILTER (WHERE s.summary_date >= CURRENT_DATE - 29), 0)::float AS revenue_30d,
+              MAX(s.received_at) AS last_sync_at
+       FROM branches b
+       LEFT JOIN cashier_daily_summaries s ON s.branch_id = b.id
+       WHERE b.tenant_id = $1
+       GROUP BY b.id
+       ORDER BY b.is_main DESC, b.is_active DESC, b.name`,
+      [req.params.id]
     );
 
     const statsResult = await pool.query(
@@ -291,14 +304,7 @@ router.get(
          COALESCE(inventory.out_of_stock_count, 0) AS out_of_stock_count
        FROM tenants t
        LEFT JOIN v_store_summary_totals summary ON summary.tenant_id = t.id
-       LEFT JOIN LATERAL (
-         SELECT ${latestInventorySelect('latest_summary')}
-         FROM cashier_daily_summaries latest_summary
-         WHERE latest_summary.tenant_id = t.id
-           AND latest_summary.inventory_summary <> '{}'::jsonb
-         ORDER BY latest_summary.summary_date DESC, latest_summary.received_at DESC
-         LIMIT 1
-       ) inventory ON TRUE
+       LEFT JOIN LATERAL (${latestInventoryAggregateSql('t.id')}) inventory ON TRUE
        WHERE t.id = $1`,
       [req.params.id]
     );
@@ -308,6 +314,7 @@ router.get(
     res.json({
       tenant,
       users: usersResult.rows,
+      branches: branchesResult.rows,
       stats: statsResult.rows[0],
       plan: {
         tier: plan.tier,
@@ -439,8 +446,11 @@ router.get(
     if (exists.rows.length === 0) {
       return res.status(404).json({ error: 'Tenant not found' });
     }
-    const { search, category, stock } = req.query;
-    res.json(await getTenantProducts(req.params.id, { search, category, stock }));
+    const { search, category, stock, branchId } = req.query;
+    if (branchId && !(await findBranch(req.params.id, branchId))) {
+      return res.status(404).json({ error: 'Branch not found' });
+    }
+    res.json(await getTenantProducts(req.params.id, { search, category, stock, branchId }));
   })
 );
 

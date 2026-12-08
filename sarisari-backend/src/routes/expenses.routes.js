@@ -3,13 +3,32 @@ const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { authenticate, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
+const { findBranch, resolveBranchScope } = require('../services/branch-scope');
 
 const router = express.Router();
 router.use(authenticate);
 
+/**
+ * The branch an expense is recorded against. Staff and managers record for
+ * their own branch. Owners pick a branch, or "shared" / nothing for costs
+ * shared by all branches (stored without a branch).
+ */
+async function expenseBranchId(req, requested) {
+  if (req.user.role !== 'owner') return req.user.branch_id || null;
+  if (!requested || requested === 'shared') return null;
+  const branch = await findBranch(req.tenantId, String(requested));
+  if (!branch) {
+    const error = new Error('Branch not found');
+    error.statusCode = 404;
+    throw error;
+  }
+  return branch.id;
+}
+
 // ── GET /api/expenses ──────────────────────────────────────────────────────
 router.get(
   '/',
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { page = 1, limit = 20, startDate, endDate, category } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
@@ -35,14 +54,20 @@ router.get(
       params.push(category);
       paramIndex++;
     }
+    if (req.branchScope) {
+      whereClause += ` AND e.branch_id = $${paramIndex}`;
+      params.push(req.branchScope);
+      paramIndex++;
+    }
 
     const countResult = await pool.query(
       `SELECT COUNT(*) FROM expenses e ${whereClause}`, params
     );
     const expResult = await pool.query(
-      `SELECT e.*, u.full_name AS recorded_by_name
+      `SELECT e.*, u.full_name AS recorded_by_name, b.name AS branch_name
        FROM expenses e
        LEFT JOIN users u ON u.id = e.recorded_by
+       LEFT JOIN branches b ON b.id = e.branch_id
        ${whereClause}
        ORDER BY e.expense_date DESC
        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
@@ -76,16 +101,18 @@ router.post(
       return res.status(422).json({ errors: errors.array() });
     }
 
-    const { title, description, amount, category, expenseDate } = req.body;
+    const { title, description, amount, category, expenseDate, branchId } = req.body;
+    const expenseBranch = await expenseBranchId(req, branchId);
 
     const result = await pool.query(
-      `INSERT INTO expenses (tenant_id, title, description, amount, category, expense_date, recorded_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      `INSERT INTO expenses (tenant_id, title, description, amount, category, expense_date, recorded_by, branch_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
       [
         req.tenantId, title, description || null, amount,
         category || 'General',
         expenseDate ? new Date(expenseDate) : new Date(),
         req.user.id,
+        expenseBranch,
       ]
     );
 
@@ -98,7 +125,9 @@ router.put(
   '/:id',
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
-    const { title, description, amount, category, expenseDate } = req.body;
+    const { title, description, amount, category, expenseDate, branchId } = req.body;
+    const changeBranch = req.user.role === 'owner' && branchId !== undefined;
+    const newBranch = changeBranch ? await expenseBranchId(req, branchId) : null;
 
     const result = await pool.query(
       `UPDATE expenses SET
@@ -106,12 +135,16 @@ router.put(
          description = COALESCE($2, description),
          amount = COALESCE($3, amount),
          category = COALESCE($4, category),
-         expense_date = COALESCE($5, expense_date)
+         expense_date = COALESCE($5, expense_date),
+         branch_id = CASE WHEN $8::boolean THEN $9::uuid ELSE branch_id END
        WHERE id = $6 AND tenant_id = $7
+         AND ($10::uuid IS NULL OR branch_id = $10::uuid)
        RETURNING *`,
       [title, description, amount, category,
        expenseDate ? new Date(expenseDate) : null,
-       req.params.id, req.tenantId]
+       req.params.id, req.tenantId,
+       changeBranch, newBranch,
+       req.user.role === 'owner' ? null : req.user.branch_id]
     );
 
     if (result.rows.length === 0) {
@@ -128,8 +161,11 @@ router.delete(
   requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
     const result = await pool.query(
-      `DELETE FROM expenses WHERE id = $1 AND tenant_id = $2 RETURNING id`,
-      [req.params.id, req.tenantId]
+      `DELETE FROM expenses
+       WHERE id = $1 AND tenant_id = $2
+         AND ($3::uuid IS NULL OR branch_id = $3::uuid)
+       RETURNING id`,
+      [req.params.id, req.tenantId, req.user.role === 'owner' ? null : req.user.branch_id]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Expense not found' });

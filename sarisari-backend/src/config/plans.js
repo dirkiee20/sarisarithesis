@@ -25,6 +25,7 @@ const PLANS = {
     limits: {
       maxProducts: 50,
       maxUsers: 1, // the owner only
+      maxBranches: 1,
       reportHistoryDays: 30,
       photoScansPerMonth: 0,
     },
@@ -47,6 +48,7 @@ const PLANS = {
     limits: {
       maxProducts: UNLIMITED,
       maxUsers: 5,
+      maxBranches: 3,
       reportHistoryDays: 365,
       photoScansPerMonth: 100,
     },
@@ -69,6 +71,7 @@ const PLANS = {
     limits: {
       maxProducts: UNLIMITED,
       maxUsers: UNLIMITED,
+      maxBranches: UNLIMITED,
       reportHistoryDays: UNLIMITED,
       photoScansPerMonth: UNLIMITED,
     },
@@ -117,6 +120,7 @@ const ACTION_CATALOG = [
       { key: 'summary_sync', type: 'feature', label: 'Sync daily sales summaries to the cloud' },
       { key: 'owner_dashboard', type: 'feature', label: 'Owner app dashboard' },
       { key: 'expense_tracking', type: 'feature', label: 'Record operating expenses' },
+      { key: 'maxBranches', type: 'limit', label: 'Branches', unit: 'branches' },
       { key: 'staff_accounts', type: 'feature', label: 'Add staff and cashier accounts' },
       { key: 'maxUsers', type: 'limit', label: 'User accounts (including the owner)', unit: 'users' },
     ],

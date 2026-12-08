@@ -10,7 +10,16 @@ const {
 const { getTenantAiInsights } = require('../services/ai-insights.service');
 const { requireFeature } = require('../middleware/plan.middleware');
 
+const {
+  latestInventoryAggregateSql,
+  resolveBranchScope,
+  scoped,
+} = require('../services/branch-scope');
+
 const router = express.Router();
+// Read queries are scoped to the request's branch (all branches when null).
+const query = (req, sql, params) => pool.query(...scoped(sql, params, req.branchScope));
+
 router.use(authenticate);
 
 // Helper: get date range
@@ -46,31 +55,27 @@ const getDateRange = (period) => {
 router.get(
   '/overview',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'today' } = req.query;
     const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
     const [summaryResult, latestInventoryResult, manualExpensesResult] =
       await Promise.all([
-      pool.query(
+      query(req, 
         `${SUMMARY_TOTALS_SQL}
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3`,
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3`,
         [req.tenantId, startDate, endDate]
       ),
-      pool.query(
-        `SELECT ${latestInventorySelect('latest_summary')}
-         FROM cashier_daily_summaries latest_summary
-         WHERE latest_summary.tenant_id = $1
-           AND latest_summary.inventory_summary <> '{}'::jsonb
-         ORDER BY latest_summary.summary_date DESC, latest_summary.received_at DESC
-         LIMIT 1`,
+      query(req, 
+        latestInventoryAggregateSql('$1', '{{branch:s}}'),
         [req.tenantId]
       ),
-      pool.query(
+      query(req, 
         `SELECT COALESCE(SUM(amount), 0)::float AS total_expenses
          FROM expenses
-         WHERE tenant_id = $1 AND expense_date::date BETWEEN $2 AND $3`,
+         WHERE tenant_id = $1 {{branch}} AND expense_date::date BETWEEN $2 AND $3`,
         [req.tenantId, startDate, endDate]
       ),
     ]);
@@ -106,6 +111,7 @@ router.get(
 router.get(
   '/sales-trend',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'week' } = req.query;
     const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
@@ -119,14 +125,14 @@ router.get(
       default:         dateFormat = 'DD Mon';
     }
 
-    const result = await pool.query(
+    const result = await query(req, 
       `SELECT
          TO_CHAR(summary_date::date, $1) AS label,
          COALESCE(SUM(net_revenue), 0) AS revenue,
          COALESCE(SUM(gross_profit), 0) AS profit,
          COALESCE(SUM(transaction_count), 0) AS transactions
        FROM cashier_daily_summaries
-       WHERE tenant_id = $2 AND summary_date BETWEEN $3 AND $4
+       WHERE tenant_id = $2 {{branch}} AND summary_date BETWEEN $3 AND $4
        GROUP BY TO_CHAR(summary_date::date, $1)
        ORDER BY MIN(summary_date)`,
       [dateFormat, req.tenantId, startDate, endDate]
@@ -140,11 +146,12 @@ router.get(
 router.get(
   '/top-products',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'month', limit = 10 } = req.query;
     const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
-    const result = await pool.query(
+    const result = await query(req, 
       `SELECT
          product_key AS product_id,
          MAX(product_name) AS product_name,
@@ -153,7 +160,7 @@ router.get(
          COALESCE(SUM(sales_revenue), 0)::float AS total_revenue,
          COALESCE(SUM(gross_profit), 0)::float AS total_profit
        FROM cashier_product_summaries
-       WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+       WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
        GROUP BY product_key
        ORDER BY total_revenue DESC, total_quantity DESC
        LIMIT $4`,
@@ -175,28 +182,29 @@ router.get(
 router.get(
   '/payment-methods',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'month' } = req.query;
     const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
-    const result = await pool.query(
+    const result = await query(req, 
       `SELECT payment_method, transaction_count, total_amount
        FROM (
          SELECT 'cash' AS payment_method, 0::int AS transaction_count, COALESCE(SUM(cash_sales), 0)::float AS total_amount
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
          UNION ALL
          SELECT 'gcash', 0::int, COALESCE(SUM(gcash_sales), 0)::float
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
          UNION ALL
          SELECT 'credit', 0::int, COALESCE(SUM(credit_sales), 0)::float
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
          UNION ALL
          SELECT 'other', 0::int, COALESCE(SUM(other_payment_sales), 0)::float
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
        ) payment_totals
        WHERE total_amount > 0
        ORDER BY total_amount DESC`,
@@ -211,11 +219,12 @@ router.get(
 router.get(
   '/expenses-by-category',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'month' } = req.query;
     const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
 
-    const result = await pool.query(
+    const result = await query(req, 
       `WITH expense_rows AS (
          SELECT
            entry.key AS category,
@@ -223,7 +232,7 @@ router.get(
            1::int AS count
          FROM cashier_daily_summaries summaries
          CROSS JOIN LATERAL jsonb_each_text(summaries.expense_breakdown) entry
-         WHERE summaries.tenant_id = $1
+         WHERE summaries.tenant_id = $1 {{branch:summaries}}
            AND summaries.summary_date BETWEEN $2 AND $3
 
          UNION ALL
@@ -233,7 +242,7 @@ router.get(
            expense_total::numeric AS total,
            GREATEST(expense_count, 1)::int AS count
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1
+         WHERE tenant_id = $1 {{branch}}
            AND summary_date BETWEEN $2 AND $3
            AND expense_total > 0
            AND expense_breakdown = '{}'::jsonb
@@ -245,7 +254,7 @@ router.get(
            amount::numeric AS total,
            1::int AS count
          FROM expenses
-         WHERE tenant_id = $1
+         WHERE tenant_id = $1 {{branch}}
            AND expense_date::date BETWEEN $2 AND $3
        )
        SELECT
@@ -270,17 +279,10 @@ router.get(
 router.get(
   '/inventory-value',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
-    const result = await pool.query(
-      `SELECT
-         ${latestInventorySelect('latest_summary')},
-         latest_summary.inventory_summary,
-         latest_summary.received_at
-       FROM cashier_daily_summaries latest_summary
-       WHERE latest_summary.tenant_id = $1
-         AND latest_summary.inventory_summary <> '{}'::jsonb
-       ORDER BY latest_summary.summary_date DESC, latest_summary.received_at DESC
-       LIMIT 1`,
+    const result = await query(req, 
+      latestInventoryAggregateSql('$1', '{{branch:s}}'),
       [req.tenantId]
     );
 
@@ -309,17 +311,18 @@ router.get(
 router.get(
   '/daily-breakdown',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const days = Math.min(parseInt(req.query.days) || 30, 90);
 
-    const result = await pool.query(
+    const result = await query(req, 
       `SELECT
          summary_date AS date,
          COALESCE(SUM(net_revenue), 0) AS revenue,
          COALESCE(SUM(gross_profit), 0) AS profit,
          COALESCE(SUM(transaction_count), 0) AS transactions
        FROM cashier_daily_summaries
-       WHERE tenant_id = $1
+       WHERE tenant_id = $1 {{branch}}
          AND summary_date >= (CURRENT_DATE - INTERVAL '${days} days')
        GROUP BY summary_date
        ORDER BY date ASC`,
@@ -335,6 +338,7 @@ router.get(
 router.get(
   '/ai-insights',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   requireFeature('ai_insights'),
   asyncHandler(async (req, res) => {
     const insights = await getTenantAiInsights(req.tenantId);

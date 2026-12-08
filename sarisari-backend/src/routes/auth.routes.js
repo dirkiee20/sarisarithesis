@@ -137,6 +137,13 @@ router.post(
       );
       const user = userResult.rows[0];
 
+      // Every store starts with one branch; owners can add more later.
+      await client.query(
+        `INSERT INTO branches (tenant_id, name, address, phone, is_main)
+         VALUES ($1, 'Main Branch', $2, $3, TRUE)`,
+        [tenant.id, address || null, phone || null]
+      );
+
       // Seed default categories for this tenant
       await client.query(
         `INSERT INTO categories (tenant_id, name) VALUES
@@ -196,10 +203,11 @@ router.post(
 
     const result = await pool.query(
       `SELECT u.id, u.tenant_id, u.email, u.password_hash, u.full_name,
-              u.role, u.is_active,
+              u.role, u.is_active, u.branch_id, b.name AS branch_name,
               t.business_name, t.subscription_tier, t.subscription_status
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
+       LEFT JOIN branches b ON b.id = u.branch_id
        WHERE u.email = $1`,
       [email]
     );
@@ -233,6 +241,8 @@ router.post(
         email: user.email,
         fullName: user.full_name,
         role: user.role,
+        branchId: user.branch_id,
+        branchName: user.branch_name,
       },
       tenant: {
         id: user.tenant_id,

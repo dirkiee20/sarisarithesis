@@ -9,8 +9,41 @@ const {
   normalizeSummaryPayload,
 } = require('../services/summary.service');
 
+const {
+  findBranch,
+  getMainBranchId,
+  latestInventoryAggregateSql,
+  resolveBranchScope,
+  scoped,
+} = require('../services/branch-scope');
+
 const router = express.Router();
+// Read queries are scoped to the request's branch (all branches when null).
+const query = (req, sql, params) => pool.query(...scoped(sql, params, req.branchScope));
+
 router.use(authenticate);
+
+/**
+ * The branch a cashier summary belongs to. Staff always sync to their own
+ * branch. An owner may say which branch the phone is in (body.branchId);
+ * otherwise the main branch.
+ */
+async function resolveSyncBranch(req) {
+  if (req.user.role !== 'owner' && req.user.branch_id) {
+    return req.user.branch_id;
+  }
+  const requested = req.body?.branchId;
+  if (requested) {
+    const branch = await findBranch(req.tenantId, String(requested));
+    if (!branch || !branch.is_active) {
+      const error = new Error('That branch does not exist or is closed. Choose another branch in the app.');
+      error.statusCode = 400;
+      throw error;
+    }
+    return branch.id;
+  }
+  return getMainBranchId(req.tenantId);
+}
 
 function toDateKey(value) {
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -22,6 +55,12 @@ router.post(
   requireRole('owner', 'manager', 'staff', 'cashier'),
   asyncHandler(async (req, res) => {
     const summary = normalizeSummaryPayload(req.body || {}, req.user);
+    const branchId = await resolveSyncBranch(req);
+    if (req.user.role === 'owner' && branchId !== (await getMainBranchId(req.tenantId))) {
+      // An owner can sync from phones in different branches on the same day.
+      // The main branch keeps the plain key so existing summaries still match.
+      summary.cashierKey = `${summary.cashierKey}:${branchId}`;
+    }
     const client = await pool.connect();
 
     let result;
@@ -58,13 +97,14 @@ router.post(
           inventory_summary,
           metadata,
           client_batch_id,
+          branch_id,
           received_at
         )
         VALUES (
           $1, $2, $3, $4, $5, $6, $7, $8,
           $9, $10, $11, $12, $13, $14, $15,
           $16, $17, $18, $19, $20, $21, $22,
-          $23, $24, $25, $26, $27, $28, NOW()
+          $23, $24, $25, $26, $27, $28, $29, NOW()
         )
         ON CONFLICT (tenant_id, cashier_key, summary_date)
         DO UPDATE SET
@@ -93,6 +133,9 @@ router.post(
           inventory_summary = EXCLUDED.inventory_summary,
           metadata = EXCLUDED.metadata,
           client_batch_id = EXCLUDED.client_batch_id,
+          -- A day's sales stay with the branch they were first recorded in,
+          -- so re-sent past days don't move when staff change branches.
+          branch_id = COALESCE(cashier_daily_summaries.branch_id, EXCLUDED.branch_id),
           received_at = NOW(),
           updated_at = NOW()
         RETURNING
@@ -111,6 +154,7 @@ router.post(
           gross_profit,
           expense_total,
           expense_count,
+          branch_id,
           received_at
         `,
         [
@@ -142,10 +186,12 @@ router.post(
           summary.inventorySummary,
           summary.metadata,
           summary.clientBatchId,
+          branchId,
         ]
       );
 
       const summaryId = result.rows[0].id;
+      const summaryBranchId = result.rows[0].branch_id;
       await client.query(
         'DELETE FROM cashier_product_summaries WHERE cashier_summary_id = $1',
         [summaryId]
@@ -168,11 +214,12 @@ router.post(
              sales_revenue,
              gross_profit,
              selling_price,
-             last_sold_at
+             last_sold_at,
+             branch_id
            )
            VALUES (
              $1, $2, $3, $4, $5, $6, $7, $8,
-             $9, $10, $11, $12, $13, $14, $15
+             $9, $10, $11, $12, $13, $14, $15, $16
            )`,
           [
             req.tenantId,
@@ -190,6 +237,7 @@ router.post(
             product.grossProfit,
             product.sellingPrice,
             product.lastSoldAt,
+            summaryBranchId,
           ]
         );
       }
@@ -205,6 +253,7 @@ router.post(
     res.status(201).json({
       message: 'Summary received',
       summary: result.rows[0],
+      branchId: result.rows[0].branch_id,
       productSummaryCount: summary.productSummaries.length,
       privacy: {
         stored: 'summary_and_owner_product_summaries',
@@ -223,6 +272,7 @@ router.post(
 router.get(
   '/store',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { startDate, endDate } = getDateRange(req.query, req.user);
 
@@ -233,13 +283,13 @@ router.get(
       manualDailyResult,
       latestInventoryResult,
     ] = await Promise.all([
-      pool.query(
+      query(req, 
         `${SUMMARY_TOTALS_SQL}
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3`,
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3`,
         [req.tenantId, startDate, endDate]
       ),
-      pool.query(
+      query(req, 
         `SELECT
            summary_date AS date,
            COALESCE(SUM(transaction_count), 0)::int AS transaction_count,
@@ -250,41 +300,33 @@ router.get(
            COALESCE(SUM(expense_count), 0)::int AS expense_count,
            MAX(received_at) AS latest_summary_at
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
          GROUP BY summary_date
          ORDER BY summary_date ASC`,
         [req.tenantId, startDate, endDate]
       ),
-      pool.query(
+      query(req, 
         `SELECT
            COALESCE(SUM(amount), 0)::float AS total_expenses,
            COUNT(*)::int AS expense_count
          FROM expenses
-         WHERE tenant_id = $1 AND expense_date::date BETWEEN $2 AND $3`,
+         WHERE tenant_id = $1 {{branch}} AND expense_date::date BETWEEN $2 AND $3`,
         [req.tenantId, startDate, endDate]
       ),
-      pool.query(
+      query(req, 
         `SELECT
            expense_date::date AS date,
            COALESCE(SUM(amount), 0)::float AS expenses,
            COUNT(*)::int AS expense_count,
            MAX(created_at) AS latest_summary_at
          FROM expenses
-         WHERE tenant_id = $1 AND expense_date::date BETWEEN $2 AND $3
+         WHERE tenant_id = $1 {{branch}} AND expense_date::date BETWEEN $2 AND $3
          GROUP BY expense_date::date
          ORDER BY date ASC`,
         [req.tenantId, startDate, endDate]
       ),
-      pool.query(
-        `SELECT
-           ${latestInventorySelect('latest_summary')},
-           latest_summary.inventory_summary,
-           latest_summary.received_at
-         FROM cashier_daily_summaries latest_summary
-         WHERE latest_summary.tenant_id = $1
-           AND latest_summary.inventory_summary <> '{}'::jsonb
-         ORDER BY latest_summary.summary_date DESC, latest_summary.received_at DESC
-         LIMIT 1`,
+      query(req, 
+        latestInventoryAggregateSql('$1', '{{branch:s}}'),
         [req.tenantId]
       ),
     ]);
@@ -361,10 +403,11 @@ router.get(
 router.get(
   '/cashiers',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { startDate, endDate } = getDateRange(req.query, req.user);
 
-    const result = await pool.query(
+    const result = await query(req, 
       `SELECT
          cashier_key,
          cashier_user_id,
@@ -377,7 +420,7 @@ router.get(
          COUNT(*)::int AS summary_count,
          MAX(received_at) AS latest_summary_at
        FROM cashier_daily_summaries
-       WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+       WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
        GROUP BY cashier_key, cashier_user_id
        ORDER BY total_revenue DESC, latest_summary_at DESC`,
       [req.tenantId, startDate, endDate]
@@ -393,6 +436,7 @@ router.get(
 router.get(
   '/expenses',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { startDate, endDate } = getDateRange(req.query, req.user);
     const limit = Math.min(parseInt(req.query.limit) || 30, 100);
@@ -405,7 +449,7 @@ router.get(
       : null;
 
     const [summaryTotalsResult, manualTotalsResult, expensesResult] = await Promise.all([
-      pool.query(
+      query(req, 
         `SELECT
            COALESCE(SUM(CASE
              WHEN summary_date = COALESCE($2::date, CURRENT_DATE)
@@ -427,10 +471,10 @@ router.get(
              THEN expense_total ELSE 0
            END), 0)::float AS month_total
          FROM cashier_daily_summaries
-         WHERE tenant_id = $1`,
+         WHERE tenant_id = $1 {{branch}}`,
         [req.tenantId, todayDate, weekStartDate, monthStartDate]
       ),
-      pool.query(
+      query(req, 
         `SELECT
            COALESCE(SUM(CASE
              WHEN expense_date::date = COALESCE($2::date, CURRENT_DATE)
@@ -452,10 +496,10 @@ router.get(
              THEN amount ELSE 0
            END), 0)::float AS month_total
          FROM expenses
-         WHERE tenant_id = $1`,
+         WHERE tenant_id = $1 {{branch}}`,
         [req.tenantId, todayDate, weekStartDate, monthStartDate]
       ),
-      pool.query(
+      query(req, 
         `WITH expense_rows AS (
            SELECT
              summaries.summary_date,
@@ -467,7 +511,7 @@ router.get(
              'cashier_summary'::text AS source
            FROM cashier_daily_summaries summaries
            CROSS JOIN LATERAL jsonb_each_text(summaries.expense_breakdown) entry
-           WHERE summaries.tenant_id = $1
+           WHERE summaries.tenant_id = $1 {{branch:summaries}}
              AND summaries.summary_date BETWEEN $2 AND $3
              AND COALESCE(NULLIF(entry.value, '')::numeric, 0) > 0
 
@@ -482,7 +526,7 @@ router.get(
              received_at,
              'cashier_summary'::text AS source
            FROM cashier_daily_summaries
-           WHERE tenant_id = $1
+           WHERE tenant_id = $1 {{branch}}
              AND summary_date BETWEEN $2 AND $3
              AND expense_total > 0
              AND expense_breakdown = '{}'::jsonb
@@ -498,7 +542,7 @@ router.get(
              created_at AS received_at,
              'manual_expense'::text AS source
            FROM expenses
-           WHERE tenant_id = $1
+           WHERE tenant_id = $1 {{branch}}
              AND expense_date::date BETWEEN $2 AND $3
          )
          SELECT
@@ -539,15 +583,16 @@ router.get(
 router.get(
   '/products',
   requireRole('owner', 'manager'),
+  resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { startDate, endDate } = getDateRange(req.query, req.user);
     const limit = Math.min(parseInt(req.query.limit) || 100, 500);
 
-    const result = await pool.query(
+    const result = await query(req, 
       `WITH filtered AS (
          SELECT *
          FROM cashier_product_summaries
-         WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
        ),
        totals AS (
          SELECT
@@ -561,18 +606,33 @@ router.get(
          FROM filtered
          GROUP BY product_key
        ),
-       latest AS (
-         SELECT DISTINCT ON (product_key)
+       latest_per_branch AS (
+         SELECT DISTINCT ON (branch_id, product_key)
            product_key,
            product_name,
            category,
            stock_on_hand,
            low_stock_threshold,
            selling_price,
-           summary_date AS latest_summary_date,
-           created_at AS latest_synced_at
+           summary_date,
+           created_at
          FROM filtered
-         ORDER BY product_key, summary_date DESC, created_at DESC
+         ORDER BY branch_id, product_key, summary_date DESC, created_at DESC
+       ),
+       -- Stock is summed across branches; each branch reports its own count.
+       latest AS (
+         SELECT
+           product_key,
+           MAX(product_name) AS product_name,
+           MAX(category) AS category,
+           SUM(stock_on_hand) AS stock_on_hand,
+           SUM(low_stock_threshold) AS low_stock_threshold,
+           MAX(selling_price) AS selling_price,
+           MAX(summary_date) AS latest_summary_date,
+           MAX(created_at) AS latest_synced_at,
+           COUNT(*)::int AS branch_count
+         FROM latest_per_branch
+         GROUP BY product_key
        )
        SELECT
          totals.product_key,
@@ -586,7 +646,8 @@ router.get(
          totals.gross_profit,
          totals.reporting_days,
          latest.latest_summary_date,
-         latest.latest_synced_at
+         latest.latest_synced_at,
+         COALESCE(latest.branch_count, 0) AS branch_count
        FROM totals
        LEFT JOIN latest ON latest.product_key = totals.product_key
        ORDER BY totals.sales_revenue DESC, totals.units_sold DESC, product_name ASC
