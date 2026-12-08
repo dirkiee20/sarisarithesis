@@ -9,6 +9,7 @@ import '../../core/app_export.dart';
 import '../../services/summary_sync_service.dart';
 import '../../services/seeder_service.dart';
 import '../../services/plan_service.dart';
+import '../../services/auth_service.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -85,6 +86,7 @@ class _SplashScreenState extends State<SplashScreen>
       await SeederService().seedCashierData();
       unawaited(SummarySyncService().syncToday(daysToSync: 7));
       unawaited(PlanService().refresh());
+      unawaited(AuthService().refreshBranch());
       // Already authenticated → go to main app
       Navigator.of(context).pushReplacementNamed(AppRoutes.productsTab);
     } else {

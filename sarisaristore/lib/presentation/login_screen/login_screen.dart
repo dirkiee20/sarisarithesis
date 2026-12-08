@@ -83,6 +83,8 @@ class _LoginScreenState extends State<LoginScreen>
           userRole: data['user']['role'] ?? 'owner',
           tenantId: data['tenant']['id'],
           tenantName: data['tenant']['businessName'] ?? 'SariSari Pro Store',
+          branchId: data['user']['branchId']?.toString(),
+          branchName: data['user']['branchName']?.toString(),
         );
 
         if (!mounted) return;

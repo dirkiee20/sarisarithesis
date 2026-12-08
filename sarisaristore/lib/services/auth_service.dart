@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/api_client.dart';
+import 'device_branch_service.dart';
 import 'plan_service.dart';
 
 /// Manages local auth state for the SaaS app.
@@ -16,6 +18,8 @@ class AuthService extends ChangeNotifier {
   static const _keyTenantId = 'auth_tenant_id';
   static const _keyTenantName = 'auth_tenant_name';
   static const _keyOnboarded = 'auth_onboarded';
+  static const _keyBranchId = 'auth_branch_id';
+  static const _keyBranchName = 'auth_branch_name';
 
   String? _token;
   String? _refreshToken;
@@ -64,6 +68,8 @@ class AuthService extends ChangeNotifier {
     required String userRole,
     required String tenantId,
     required String tenantName,
+    String? branchId,
+    String? branchName,
   }) async {
     _token = token;
     _refreshToken = refreshToken;
@@ -83,6 +89,7 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_keyTenantId, tenantId);
     await prefs.setString(_keyTenantName, tenantName);
     await prefs.setBool(_keyOnboarded, true);
+    await _saveBranch(prefs, branchId, branchName);
     // Cache the store's plan so plan limits work offline.
     unawaited(PlanService().refresh());
 
@@ -109,12 +116,38 @@ class AuthService extends ChangeNotifier {
     await prefs.remove(_keyTenantId);
     await prefs.remove(_keyTenantName);
     await prefs.setBool(_keyOnboarded, false);
+    await prefs.remove(_keyBranchId);
+    await prefs.remove(_keyBranchName);
+    await DeviceBranchService().clear();
     await PlanService().clear();
 
     notifyListeners();
   }
 
   // ─── Update token (on refresh) ────────────────
+  Future<void> _saveBranch(SharedPreferences prefs, String? id, String? name) async {
+    if (id == null || id.isEmpty) {
+      await prefs.remove(_keyBranchId);
+      await prefs.remove(_keyBranchName);
+    } else {
+      await prefs.setString(_keyBranchId, id);
+      await prefs.setString(_keyBranchName, name ?? 'Branch');
+    }
+  }
+
+  /// Re-reads the user's branch, in case the owner moved them. Ignores
+  /// failures (offline).
+  Future<void> refreshBranch() async {
+    try {
+      final response = await apiClient.get('/auth/me');
+      final user = Map<String, dynamic>.from((response.data as Map)['user'] as Map);
+      final prefs = await SharedPreferences.getInstance();
+      await _saveBranch(prefs, user['branch_id']?.toString(), user['branch_name']?.toString());
+    } catch (e) {
+      debugPrint('Branch refresh failed: $e');
+    }
+  }
+
   Future<void> updateToken(String newToken) async {
     _token = newToken;
     final prefs = await SharedPreferences.getInstance();

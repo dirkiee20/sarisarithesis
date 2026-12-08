@@ -3,6 +3,7 @@ import 'package:sizer/sizer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_export.dart';
+import '../../services/device_branch_service.dart';
 import '../../widgets/cashier_assistant_bubble.dart';
 import '../../widgets/custom_bottom_bar.dart';
 
@@ -21,6 +22,12 @@ class _AccountScreenState extends State<AccountScreen> {
   String _subscriptionTier = 'free';
   bool _isLoading = true;
 
+  /// Staff: the branch the owner assigned them to.
+  String? _assignedBranch;
+
+  /// Owner: the branch this phone records sales for.
+  String? _deviceBranch;
+
   @override
   void initState() {
     super.initState();
@@ -29,7 +36,11 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _loadUserData() async {
     final prefs = await SharedPreferences.getInstance();
+    final deviceBranch = await DeviceBranchService().current();
+    if (!mounted) return;
     setState(() {
+      _assignedBranch = prefs.getString('auth_branch_name');
+      _deviceBranch = deviceBranch?.name;
       _userName = prefs.getString('auth_user_name') ?? 'Store Owner';
       _userEmail = prefs.getString('auth_user_email') ?? '';
       _userRole = prefs.getString('auth_user_role') ?? 'owner';
@@ -37,6 +48,85 @@ class _AccountScreenState extends State<AccountScreen> {
       _subscriptionTier = prefs.getString('auth_subscription_tier') ?? 'free';
       _isLoading = false;
     });
+  }
+
+  bool get _isOwner => _userRole.isEmpty || _userRole == 'owner';
+
+  /// Lets an owner choose which branch this phone records sales for.
+  Future<void> _pickDeviceBranch() async {
+    final service = DeviceBranchService();
+    final messenger = ScaffoldMessenger.of(context);
+    List<BranchOption> branches;
+    try {
+      branches = await service.fetchBranches();
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Connect to the internet to change this phone\'s branch.')));
+      return;
+    }
+    if (!mounted) return;
+    if (branches.length < 2) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Your store has one branch. Add branches in the owner app.')));
+      return;
+    }
+
+    final currentName = _deviceBranch ?? branches.firstWhere((b) => b.isMain, orElse: () => branches.first).name;
+    final picked = await showModalBottomSheet<BranchOption>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            Text('This phone records sales for',
+                style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text('Choose the branch where this phone is used.',
+                style: GoogleFonts.inter(fontSize: 12.5, color: const Color(0xFF64748B))),
+            const SizedBox(height: 10),
+            ...branches.map((b) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(b.isMain ? Icons.store_rounded : Icons.storefront_outlined),
+                  title: Text(b.isMain ? '${b.name} (main)' : b.name,
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
+                  trailing: b.name == currentName
+                      ? Icon(Icons.check_circle_rounded, color: AppTheme.primaryLight)
+                      : null,
+                  onTap: () => Navigator.pop(context, b),
+                )),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked.name == currentName || !mounted) return;
+
+    if (await service.hasActivityToday()) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Change the branch tomorrow'),
+          content: Text(
+            'This phone already recorded sales or expenses today for $currentName. '
+            'Switching now would count today in both branches. '
+            'Change it tomorrow before the first sale.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+          ],
+        ),
+      );
+      return;
+    }
+
+    await service.setCurrent(picked);
+    if (!mounted) return;
+    setState(() => _deviceBranch = picked.name);
+    messenger.showSnackBar(
+        SnackBar(content: Text('Sales on this phone are now recorded for ${picked.name}.')));
   }
 
   Future<void> _logout() async {
@@ -243,6 +333,33 @@ class _AccountScreenState extends State<AccountScreen> {
                                     _userRole.substring(1)
                                 : 'Owner',
                           ),
+                          if (_isOwner)
+                            _ActionTile(
+                              icon: Icons.storefront_outlined,
+                              label: "This phone's branch",
+                              onTap: _pickDeviceBranch,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _deviceBranch ?? 'Main Branch',
+                                    style: GoogleFonts.inter(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.primaryLight,
+                                    ),
+                                  ),
+                                  const Icon(Icons.chevron_right_rounded,
+                                      size: 18, color: Color(0xFFCBD5E1)),
+                                ],
+                              ),
+                            )
+                          else
+                            _InfoTile(
+                              icon: Icons.storefront_outlined,
+                              label: 'Your Branch',
+                              value: _assignedBranch ?? 'Main Branch',
+                            ),
                         ],
                       ),
                     ),
@@ -500,12 +617,17 @@ class _InfoTile extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            value,
-            style: GoogleFonts.inter(
-              fontSize: 14,
-              color: valueColor ?? const Color(0xFF1E293B),
-              fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(
+                fontSize: 14,
+                color: valueColor ?? const Color(0xFF1E293B),
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

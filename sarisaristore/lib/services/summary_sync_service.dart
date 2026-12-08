@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
 import '../data/database/database_helper.dart';
+import 'device_branch_service.dart';
 
 class SummarySyncService {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
@@ -62,7 +63,14 @@ class SummarySyncService {
     final inventory = await _getInventorySummary();
     final productSummaries = await _getProductSummaries(start, end);
 
+    // Staff sales always go to their assigned branch on the server. An
+    // owner's phone says which branch it was in on this day.
+    final prefs = await SharedPreferences.getInstance();
+    final isOwner = (prefs.getString('auth_user_role') ?? 'owner') == 'owner';
+    final branchId = isOwner ? await DeviceBranchService().branchIdFor(start) : null;
+
     return {
+      if (branchId != null) 'branchId': branchId,
       'summaryDate': _dateOnly(start),
       'periodStart': start.toIso8601String(),
       'periodEnd': end.toIso8601String(),
