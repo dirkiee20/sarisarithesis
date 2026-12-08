@@ -212,7 +212,7 @@ export default function TenantDetailPage() {
         ))}
       </div>
 
-      {tab === 'products' && <TenantProducts tenantId={tenant.id} />}
+      {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={data.branches || []} />}
       {tab === 'billing' && <TenantBilling data={data} policies={policies} onChanged={reloadTenant} />}
       {tab === 'tax' && <TenantTax tenant={tenant} onChanged={reloadTenant} />}
 
@@ -368,6 +368,54 @@ export default function TenantDetailPage() {
       <div className="card" style={{ marginTop: 20 }}>
         <div className="card-header">
           <div>
+            <div className="card-title">Branches</div>
+            <div className="card-subtitle">
+              {(data.branches || []).filter((b) => b.is_active).length} open of {(data.branches || []).length}
+            </div>
+          </div>
+        </div>
+        <div className="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>Branch</th>
+                <th>Status</th>
+                <th className="num">Staff</th>
+                <th className="num">Sales (30 days)</th>
+                <th className="num">Sales (all time)</th>
+                <th>Last sync</th>
+                <th>Opened</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(data.branches || []).map((b) => (
+                <tr key={b.id}>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>
+                      {b.name} {b.is_main && <span className="badge badge-purple" style={{ marginLeft: 6 }}>main</span>}
+                    </div>
+                    {b.address && <div className="muted">{b.address}</div>}
+                  </td>
+                  <td>
+                    <span className={`badge ${b.is_active ? 'badge-green' : 'badge-gray'}`}>
+                      {b.is_active ? 'Open' : 'Closed'}
+                    </span>
+                  </td>
+                  <td className="num">{b.staff_count}</td>
+                  <td className="num">{formatCurrency(b.revenue_30d)}</td>
+                  <td className="num">{formatCurrency(b.total_revenue)}</td>
+                  <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{formatDateTime(b.last_sync_at)}</td>
+                  <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{formatDate(b.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 20 }}>
+        <div className="card-header">
+          <div>
             <div className="card-title">Staff Members</div>
             <div className="card-subtitle">{users?.length || 0} users on this account</div>
           </div>
@@ -380,6 +428,7 @@ export default function TenantDetailPage() {
                 <th>Name</th>
                 <th>Email</th>
                 <th>Role</th>
+                <th>Branch</th>
                 <th>Status</th>
                 <th>Last Login</th>
                 <th>Joined</th>
@@ -397,6 +446,9 @@ export default function TenantDetailPage() {
                   <td style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{user.email}</td>
                   <td>
                     <span className={`badge ${ROLE_COLORS[user.role] || 'badge-gray'}`}>{user.role}</span>
+                  </td>
+                  <td style={{ fontSize: 13 }}>
+                    {user.role === 'owner' ? <span className="muted">All branches</span> : user.branch_name || '—'}
                   </td>
                   <td>
                     <span className={`badge ${user.is_active ? 'badge-green' : 'badge-red'}`}>

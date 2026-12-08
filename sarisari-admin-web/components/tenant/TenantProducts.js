@@ -10,8 +10,8 @@ const STOCK_BADGES = {
   out: ['badge-red', 'Out of stock'],
 };
 
-export default function TenantProducts({ tenantId }) {
-  const [filters, setFilters] = useState({ search: '', category: '', stock: '' });
+export default function TenantProducts({ tenantId, branches = [] }) {
+  const [filters, setFilters] = useState({ search: '', category: '', stock: '', branchId: '' });
   const [search, setSearch] = useState('');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -65,6 +65,22 @@ export default function TenantProducts({ tenantId }) {
       </div>
 
       <div className="toolbar">
+        {branches.length > 1 && (
+          <div className="form-group">
+            <label className="form-label" htmlFor="product-branch">Branch</label>
+            <select
+              id="product-branch"
+              className="form-select"
+              value={filters.branchId}
+              onChange={(e) => setFilters((f) => ({ ...f, branchId: e.target.value }))}
+            >
+              <option value="">All branches (stock added up)</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}{b.is_active ? '' : ' (closed)'}</option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="form-group" style={{ flex: '1 1 220px' }}>
           <label className="form-label" htmlFor="product-search">Search</label>
           <input

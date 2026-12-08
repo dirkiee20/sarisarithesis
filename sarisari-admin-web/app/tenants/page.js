@@ -162,6 +162,7 @@ export default function TenantsPage() {
                           <div style={{ fontWeight: 600 }}>{t.business_name}</div>
                           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                             {t.user_count} user{t.user_count !== 1 ? 's' : ''}
+                            {Number(t.branch_count) > 1 ? ` · ${t.branch_count} branches` : ''}
                           </div>
                         </div>
                       </div>
