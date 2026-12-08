@@ -19,6 +19,7 @@ const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
 const ensurePlatformSchema = require('./database/ensure-platform-schema');
 const { startEnforcementSchedule } = require('./services/enforcement.service');
+const { PHOTO_RESTOCK_ENABLED } = require('./config/plans');
 
 const { errorHandler } = require('./middleware/error.middleware');
 
@@ -118,7 +119,17 @@ app.get('/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/summaries', summariesRoutes);
 app.use('/api/subscription', subscriptionRoutes);
-app.use('/api/stock-recognition', stockRecognitionRoutes);
+if (PHOTO_RESTOCK_ENABLED) {
+  app.use('/api/stock-recognition', stockRecognitionRoutes);
+} else {
+  // Switched off for now (see config/plans.js). Set PHOTO_RESTOCK_ENABLED=true to enable.
+  app.use('/api/stock-recognition', (_req, res) => {
+    res.status(404).json({
+      error: 'Restock by photo is not available.',
+      code: 'FEATURE_DISABLED',
+    });
+  });
+}
 
 function summaryOnlyBlocker(resourceName) {
   return (_req, res) => {
@@ -165,6 +176,7 @@ async function startServer() {
   console.log(`Running at: http://localhost:${PORT}`);
   console.log(`Health:     http://localhost:${PORT}/health`);
   console.log(`Data mode:  ${SUMMARY_ONLY_MODE ? 'summary-only' : 'legacy detail routes enabled'}`);
+  console.log(`Photo restock: ${PHOTO_RESTOCK_ENABLED ? 'on' : 'off'}`);
   console.log('Available endpoints:');
   console.log('  POST /api/auth/register');
   console.log('  POST /api/auth/login');

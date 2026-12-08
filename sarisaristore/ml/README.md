@@ -1,5 +1,7 @@
 # Training the product detector (Restock by photo, on the phone)
 
+> **Status: switched off for now.** On the thesis panel's recommendation, Restock by photo is not part of the current version. The code, this guide and the notebook are kept so it can be turned back on later: build the cashier app with `--dart-define=PHOTO_RESTOCK=true` and set `PHOTO_RESTOCK_ENABLED=true` on the backend.
+
 The cashier app can count delivered products from a photo **on the phone**: no internet, no API key, no cost per photo. It does this with a small object-detection model (YOLO) that you train on photos of your own products. This guide covers everything from taking photos to putting the trained model in the app.
 
 Everything here is free: a phone camera, a free labeling tool, and Google Colab's free GPU.

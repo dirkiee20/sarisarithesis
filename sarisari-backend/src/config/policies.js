@@ -33,7 +33,7 @@ const BILLING_POLICY = {
       title: 'Suspension for non-payment',
       when: '8 to 30 days after the due date',
       rule:
-        'Cloud features are locked: owner app, sales sync, AI insights and photo restock. The cashier app keeps recording sales offline so no sales are lost. Paying the balance reactivates the store immediately.',
+        'Cloud features are locked: owner app, sales sync and AI insights. The cashier app keeps recording sales offline so no sales are lost. Paying the balance reactivates the store immediately.',
       action: 'Status set to suspended (non-payment).',
     },
     {

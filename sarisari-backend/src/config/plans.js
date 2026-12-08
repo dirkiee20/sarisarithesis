@@ -9,6 +9,13 @@
 
 const UNLIMITED = null;
 
+/**
+ * Restock by photo (image recognition) is switched off for now, on the
+ * thesis panel's recommendation. The code stays in place; set
+ * PHOTO_RESTOCK_ENABLED=true to bring the feature back.
+ */
+const PHOTO_RESTOCK_ENABLED = process.env.PHOTO_RESTOCK_ENABLED === 'true';
+
 const PLANS = {
   free: {
     tier: 'free',
@@ -80,6 +87,15 @@ const PLANS = {
 
 const TIERS = Object.keys(PLANS);
 
+if (!PHOTO_RESTOCK_ENABLED) {
+  for (const plan of Object.values(PLANS)) {
+    plan.features.photo_restock = false;
+    plan.limits.photoScansPerMonth = 0;
+  }
+}
+
+const PHOTO_RESTOCK_KEYS = new Set(['photo_restock', 'photoScansPerMonth']);
+
 /**
  * Every action a store can take, grouped by area, with the plan rule that
  * governs it. `feature` rows are on/off per plan; `limit` rows carry a number
@@ -146,22 +162,25 @@ function planMatrix() {
     }),
     categories: ACTION_CATALOG.map((group) => ({
       category: group.category,
-      actions: group.actions.map((action) => ({
-        ...action,
-        values: Object.fromEntries(
-          TIERS.map((tier) => [
-            tier,
-            action.type === 'feature'
-              ? hasFeature(tier, action.key)
-              : getLimit(tier, action.key),
-          ])
-        ),
-      })),
+      actions: group.actions
+        .filter((action) => PHOTO_RESTOCK_ENABLED || !PHOTO_RESTOCK_KEYS.has(action.key))
+        .map((action) => ({
+          ...action,
+          values: Object.fromEntries(
+            TIERS.map((tier) => [
+              tier,
+              action.type === 'feature'
+                ? hasFeature(tier, action.key)
+                : getLimit(tier, action.key),
+            ])
+          ),
+        })),
     })),
   };
 }
 
 module.exports = {
+  PHOTO_RESTOCK_ENABLED,
   PLANS,
   TIERS,
   ACTION_CATALOG,
