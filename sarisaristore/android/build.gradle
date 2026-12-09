@@ -5,14 +5,38 @@ allprojects {
     }
 }
 
-rootProject.buildDir = '../build'
+def newBuildDir = rootProject.layout.buildDirectory.dir("../../build").get()
+rootProject.layout.buildDirectory.value(newBuildDir)
+
 subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
+    project.layout.buildDirectory.value(newBuildDir.dir(project.name))
+}
+// Some Flutter packages (for example tflite_flutter) compile their Java code
+// for an older Java than their Kotlin code, which Kotlin 2.4 refuses. Make
+// each package's Kotlin target match its own Java target.
+subprojects {
+    plugins.withId('org.jetbrains.kotlin.android') {
+        tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+            def javaTarget = project.android.compileOptions.targetCompatibility.toString()
+            compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(javaTarget))
+        }
+    }
+}
+// Older Flutter packages (for example fluttertoast) build against an older
+// Android API than the libraries they now pull in require. Build them
+// against the same Android API as the app.
+subprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin('com.android.library')) {
+            def current = project.android.compileSdk ?: 0
+            if (current < 36) project.android.compileSdk = 36
+        }
+    }
 }
 subprojects {
     project.evaluationDependsOn(':app')
 }
 
 tasks.register("clean", Delete) {
-    delete rootProject.buildDir
+    delete rootProject.layout.buildDirectory
 }
