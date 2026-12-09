@@ -1,0 +1,160 @@
+const pool = require('../config/database');
+
+/**
+ * Live store data shared by every phone in a branch: the product catalog,
+ * each branch's stock, customers who buy on credit (utang), and cashier
+ * shifts. Phones send changes with ids they generate themselves, so a retried
+ * request never applies twice. Every change gets a number from
+ * `live_change_seq`; phones ask for "everything after N" to stay current.
+ * Idempotent; safe on every server start.
+ */
+async function ensureLiveSchema() {
+  await pool.query('CREATE SEQUENCE IF NOT EXISTS live_change_seq');
+
+  // Catalog, shared by the store's branches. Stock is per branch.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS live_products (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'General',
+      barcode TEXT,
+      description TEXT,
+      cost_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      selling_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      seq BIGINT NOT NULL DEFAULT nextval('live_change_seq')
+    )
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_live_products_name
+    ON live_products(tenant_id, LOWER(name), LOWER(category)) WHERE NOT is_deleted
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_live_products_barcode
+    ON live_products(tenant_id, barcode) WHERE barcode IS NOT NULL AND NOT is_deleted
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_live_products_seq ON live_products(tenant_id, seq)');
+
+  // Two phones may create the same product before they hear of each other.
+  // The later id is kept as an alias of the first.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS live_product_aliases (
+      alias_id UUID PRIMARY KEY,
+      product_id UUID NOT NULL REFERENCES live_products(id) ON DELETE CASCADE
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS branch_stock (
+      branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      product_id UUID NOT NULL REFERENCES live_products(id) ON DELETE CASCADE,
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      stock INTEGER NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      seq BIGINT NOT NULL DEFAULT nextval('live_change_seq'),
+      PRIMARY KEY (branch_id, product_id)
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_branch_stock_seq ON branch_stock(branch_id, seq)');
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS shifts (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      cashier_name TEXT NOT NULL,
+      device_id TEXT,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+      opening_cash NUMERIC(12,2) NOT NULL DEFAULT 0,
+      started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      ended_at TIMESTAMPTZ,
+      transaction_count INTEGER,
+      sales_total NUMERIC(12,2),
+      cash_sales NUMERIC(12,2),
+      gcash_sales NUMERIC(12,2),
+      credit_sales NUMERIC(12,2),
+      credit_collected_cash NUMERIC(12,2),
+      cash_expenses NUMERIC(12,2),
+      expected_cash NUMERIC(12,2),
+      counted_cash NUMERIC(12,2),
+      cash_difference NUMERIC(12,2),
+      notes TEXT,
+      closed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      close_reason TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      seq BIGINT NOT NULL DEFAULT nextval('live_change_seq')
+    )
+  `);
+  // One cashier at a time per branch.
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_one_open
+    ON shifts(branch_id) WHERE status = 'open'
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_shifts_branch_time ON shifts(tenant_id, branch_id, started_at DESC)');
+
+  // Every stock change, so the owner can see why stock moved.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS stock_movements (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      product_id UUID NOT NULL REFERENCES live_products(id) ON DELETE CASCADE,
+      delta INTEGER NOT NULL,
+      reason TEXT NOT NULL DEFAULT 'adjustment',
+      reference TEXT,
+      user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      shift_id UUID REFERENCES shifts(id) ON DELETE SET NULL,
+      occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(branch_id, product_id, occurred_at DESC)');
+
+  // Utang: customers who buy on credit, per branch.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS credit_customers (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      contact TEXT,
+      note TEXT,
+      credit_limit NUMERIC(12,2),
+      is_archived BOOLEAN NOT NULL DEFAULT FALSE,
+      created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      seq BIGINT NOT NULL DEFAULT nextval('live_change_seq')
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_credit_customers_branch ON credit_customers(branch_id, seq)');
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS credit_entries (
+      id UUID PRIMARY KEY,
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+      customer_id UUID NOT NULL REFERENCES credit_customers(id) ON DELETE CASCADE,
+      entry_type TEXT NOT NULL CHECK (entry_type IN ('credit', 'payment')),
+      amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+      payment_method TEXT,
+      reference TEXT,
+      note TEXT,
+      user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      cashier_name TEXT,
+      shift_id UUID REFERENCES shifts(id) ON DELETE SET NULL,
+      occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      seq BIGINT NOT NULL DEFAULT nextval('live_change_seq')
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_credit_entries_customer ON credit_entries(customer_id, occurred_at DESC)');
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_credit_entries_branch_seq ON credit_entries(branch_id, seq)');
+}
+
+module.exports = ensureLiveSchema;

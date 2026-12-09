@@ -1,0 +1,713 @@
+const express = require('express');
+const pool = require('../config/database');
+const { authenticate, requireRole } = require('../middleware/auth.middleware');
+const { asyncHandler } = require('../middleware/error.middleware');
+const {
+  findBranch,
+  getMainBranchId,
+  httpError,
+  isUuid,
+  resolveBranchScope,
+} = require('../services/branch-scope');
+
+/**
+ * Live branch data shared by the phones in a branch: products and stock,
+ * utang customers and entries, and cashier shifts.
+ *
+ * Phones push changes (POST /push) as soon as they happen and pull
+ * everything changed since their last cursor (GET /changes) every few
+ * seconds. Every pushed item carries an id the phone generated, so a retry
+ * after a dropped connection is harmless.
+ */
+const router = express.Router();
+router.use(authenticate);
+
+// Rows are numbered when written but become visible when their transaction
+// commits, so a pull re-reads a little behind its cursor. Applying a row twice
+// is harmless.
+const PULL_OVERLAP = 100;
+const LOW_STOCK = 10;
+const ENTRY_TYPES = ['credit', 'payment'];
+const STOCK_REASONS = ['sale', 'restock', 'adjustment', 'initial', 'return', 'damaged', 'expired', 'transfer'];
+
+const money = (value) => Math.round(Number(value || 0) * 100) / 100;
+const text = (value, max = 200) => {
+  if (value === undefined || value === null) return null;
+  const s = String(value).trim().slice(0, max);
+  return s || null;
+};
+const when = (value) => {
+  const d = value ? new Date(value) : new Date();
+  return Number.isNaN(d.getTime()) || d.getTime() > Date.now() + 5 * 60 * 1000 ? new Date() : d;
+};
+
+/**
+ * The branch a phone works in: staff always their own branch, an owner the
+ * branch the phone is set to (branchId), else the main branch.
+ */
+async function resolveLiveBranch(req, _res, next) {
+  try {
+    let branchId;
+    if (req.user.role !== 'owner') {
+      branchId = req.user.branch_id || (await getMainBranchId(req.tenantId));
+    } else {
+      const requested = req.body?.branchId || req.query.branchId;
+      branchId = requested ? String(requested) : await getMainBranchId(req.tenantId);
+    }
+    const branch = await findBranch(req.tenantId, branchId);
+    if (!branch) throw httpError(404, 'Branch not found');
+    if (!branch.is_active) throw httpError(403, 'This branch is closed.');
+    req.liveBranch = branch;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function shiftIdFor(db, tenantId, value) {
+  if (!isUuid(value)) return null;
+  const result = await db.query('SELECT id FROM shifts WHERE id = $1 AND tenant_id = $2', [value, tenantId]);
+  return result.rows[0]?.id || null;
+}
+
+async function canonicalProductId(db, tenantId, id) {
+  if (!isUuid(id)) return null;
+  const result = await db.query(
+    `SELECT p.id FROM live_products p
+     LEFT JOIN live_product_aliases a ON a.product_id = p.id AND a.alias_id = $1
+     WHERE p.tenant_id = $2 AND (p.id = $1 OR a.alias_id = $1)
+     LIMIT 1`,
+    [id, tenantId]
+  );
+  return result.rows[0]?.id || null;
+}
+
+async function ensureStockRow(db, tenantId, branchId, productId, initialStock) {
+  await db.query(
+    `INSERT INTO branch_stock (branch_id, product_id, tenant_id, stock)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (branch_id, product_id) DO NOTHING`,
+    [branchId, productId, tenantId, Math.max(0, Math.round(Number(initialStock) || 0))]
+  );
+}
+
+// ── Push items ──────────────────────────────────────────────────────────────
+
+async function applyProduct(db, req, item) {
+  const tenantId = req.tenantId;
+  const branchId = req.liveBranch.id;
+  if (!isUuid(item.id)) throw httpError(400, 'Product id must be a UUID');
+  const name = text(item.name, 120);
+  if (!name) throw httpError(400, 'Product name is required');
+  const category = text(item.category, 60) || 'General';
+  const barcode = text(item.barcode, 64);
+  const fields = [
+    name,
+    category,
+    barcode,
+    text(item.description, 500),
+    money(item.costPrice),
+    money(item.sellingPrice),
+    Boolean(item.isDeleted),
+    req.user.id,
+  ];
+
+  const existingId = await canonicalProductId(db, tenantId, item.id);
+  if (existingId) {
+    await db.query(
+      `UPDATE live_products SET
+         name = $3, category = $4, barcode = $5, description = $6,
+         cost_price = $7, selling_price = $8, is_deleted = $9, updated_by = $10,
+         updated_at = NOW(), seq = nextval('live_change_seq')
+       WHERE id = $1 AND tenant_id = $2`,
+      [existingId, tenantId, ...fields]
+    );
+    if (!item.isDeleted) await ensureStockRow(db, tenantId, branchId, existingId, item.initialStock);
+    return { id: item.id, productId: existingId };
+  }
+
+  // Same product created on another phone first? Keep that one.
+  const match = await db.query(
+    `SELECT id FROM live_products
+     WHERE tenant_id = $1 AND NOT is_deleted
+       AND (($2::text IS NOT NULL AND barcode = $2)
+            OR (LOWER(name) = LOWER($3) AND LOWER(category) = LOWER($4)))
+     ORDER BY (barcode = $2) DESC NULLS LAST, created_at
+     LIMIT 1`,
+    [tenantId, barcode, name, category]
+  );
+  if (match.rows[0]) {
+    const productId = match.rows[0].id;
+    await db.query(
+      `INSERT INTO live_product_aliases (alias_id, product_id) VALUES ($1, $2)
+       ON CONFLICT (alias_id) DO NOTHING`,
+      [item.id, productId]
+    );
+    await ensureStockRow(db, tenantId, branchId, productId, item.initialStock);
+    // Make phones that already have it pull the alias.
+    await db.query(`UPDATE live_products SET seq = nextval('live_change_seq') WHERE id = $1`, [productId]);
+    return { id: item.id, productId };
+  }
+
+  if (item.isDeleted) return { id: item.id, productId: null };
+  await db.query(
+    `INSERT INTO live_products
+       (id, tenant_id, name, category, barcode, description, cost_price, selling_price, is_deleted, updated_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [item.id, tenantId, ...fields]
+  );
+  await ensureStockRow(db, tenantId, branchId, item.id, item.initialStock);
+  return { id: item.id, productId: item.id };
+}
+
+async function applyMovement(db, req, item) {
+  if (!isUuid(item.id)) throw httpError(400, 'Movement id must be a UUID');
+  const productId = await canonicalProductId(db, req.tenantId, item.productId);
+  if (!productId) throw httpError(404, 'Unknown product');
+  const delta = Math.round(Number(item.delta));
+  if (!Number.isFinite(delta) || delta === 0) throw httpError(400, 'delta must be a non-zero whole number');
+  const reason = STOCK_REASONS.includes(item.reason) ? item.reason : 'adjustment';
+
+  const inserted = await db.query(
+    `INSERT INTO stock_movements
+       (id, tenant_id, branch_id, product_id, delta, reason, reference, user_id, shift_id, occurred_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
+    [
+      item.id, req.tenantId, req.liveBranch.id, productId, delta, reason,
+      text(item.reference, 80), req.user.id,
+      await shiftIdFor(db, req.tenantId, item.shiftId), when(item.occurredAt),
+    ]
+  );
+  if (inserted.rowCount === 0) return { id: item.id, duplicate: true };
+
+  await ensureStockRow(db, req.tenantId, req.liveBranch.id, productId, 0);
+  const stock = await db.query(
+    `UPDATE branch_stock
+     SET stock = stock + $3, updated_at = NOW(), seq = nextval('live_change_seq')
+     WHERE branch_id = $1 AND product_id = $2
+     RETURNING stock`,
+    [req.liveBranch.id, productId, delta]
+  );
+  return { id: item.id, productId, stock: stock.rows[0].stock };
+}
+
+async function applyCustomer(db, req, item) {
+  if (!isUuid(item.id)) throw httpError(400, 'Customer id must be a UUID');
+  const name = text(item.name, 80);
+  if (!name) throw httpError(400, 'Customer name is required');
+  const limit = item.creditLimit === null || item.creditLimit === undefined || item.creditLimit === ''
+    ? null
+    : money(item.creditLimit);
+  const result = await db.query(
+    `INSERT INTO credit_customers
+       (id, tenant_id, branch_id, name, contact, note, credit_limit, is_archived, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     ON CONFLICT (id) DO UPDATE SET
+       name = EXCLUDED.name, contact = EXCLUDED.contact, note = EXCLUDED.note,
+       credit_limit = EXCLUDED.credit_limit, is_archived = EXCLUDED.is_archived,
+       updated_at = NOW(), seq = nextval('live_change_seq')
+     WHERE credit_customers.tenant_id = EXCLUDED.tenant_id
+     RETURNING id`,
+    [item.id, req.tenantId, req.liveBranch.id, name, text(item.contact, 40), text(item.note, 300),
+      limit, Boolean(item.isArchived), req.user.id]
+  );
+  if (result.rowCount === 0) throw httpError(404, 'Unknown customer');
+  return { id: item.id };
+}
+
+async function applyCreditEntry(db, req, item) {
+  if (!isUuid(item.id)) throw httpError(400, 'Entry id must be a UUID');
+  const customer = await db.query(
+    'SELECT id, branch_id FROM credit_customers WHERE id = $1 AND tenant_id = $2',
+    [item.customerId, req.tenantId]
+  );
+  if (!customer.rows[0]) throw httpError(404, 'Unknown customer');
+  const type = ENTRY_TYPES.includes(item.type) ? item.type : null;
+  if (!type) throw httpError(400, 'type must be credit or payment');
+  const amount = money(item.amount);
+  if (!(amount > 0)) throw httpError(400, 'amount must be more than zero');
+
+  const inserted = await db.query(
+    `INSERT INTO credit_entries
+       (id, tenant_id, branch_id, customer_id, entry_type, amount, payment_method, reference, note,
+        user_id, cashier_name, shift_id, occurred_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+     ON CONFLICT (id) DO NOTHING
+     RETURNING id`,
+    [
+      item.id, req.tenantId, customer.rows[0].branch_id, item.customerId, type, amount,
+      text(item.paymentMethod, 20), text(item.reference, 80), text(item.note, 300),
+      req.user.id, req.user.full_name || null,
+      await shiftIdFor(db, req.tenantId, item.shiftId), when(item.occurredAt),
+    ]
+  );
+  if (inserted.rowCount) {
+    // The balance changed; phones re-pull the customer.
+    await db.query(
+      `UPDATE credit_customers SET updated_at = NOW(), seq = nextval('live_change_seq') WHERE id = $1`,
+      [item.customerId]
+    );
+  }
+  return { id: item.id, duplicate: inserted.rowCount === 0 };
+}
+
+const APPLY = {
+  product: applyProduct,
+  customer: applyCustomer,
+  movement: applyMovement,
+  creditEntry: applyCreditEntry,
+};
+
+/**
+ * POST /api/live/push
+ * { branchId?, items: [{ kind: product|customer|movement|creditEntry, ...data }] }
+ * Items apply in order, each on its own. Returns one result per item; a
+ * rejected item has `error` and should not be retried as-is.
+ */
+router.post(
+  '/push',
+  resolveLiveBranch,
+  asyncHandler(async (req, res) => {
+    const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 500) : [];
+    const results = [];
+    const client = await pool.connect();
+    try {
+      for (const item of items) {
+        const apply = APPLY[item?.kind];
+        if (!apply) {
+          results.push({ id: item?.id, ok: false, error: 'Unknown kind' });
+          continue;
+        }
+        try {
+          await client.query('BEGIN');
+          const result = await apply(client, req, item);
+          await client.query('COMMIT');
+          results.push({ ...result, ok: true });
+        } catch (err) {
+          await client.query('ROLLBACK').catch(() => {});
+          const status = err.statusCode || (err.code === '23505' ? 409 : 500);
+          if (status >= 500) console.error('live push item failed', item?.kind, err);
+          results.push({
+            id: item?.id,
+            ok: false,
+            retry: status >= 500,
+            error: err.code === '23505' ? 'Another product already uses that name or barcode.' : err.message,
+          });
+        }
+      }
+    } finally {
+      client.release();
+    }
+    res.json({ results });
+  })
+);
+
+// ── Pull ────────────────────────────────────────────────────────────────────
+
+async function customerRows(where, params) {
+  const result = await pool.query(
+    `SELECT c.id, c.branch_id, c.name, c.contact, c.note, c.credit_limit::float, c.is_archived,
+            c.created_at, c.updated_at, c.seq,
+            COALESCE(SUM(CASE WHEN e.entry_type = 'credit' THEN e.amount ELSE -e.amount END), 0)::float AS balance,
+            MAX(e.occurred_at) AS last_activity_at,
+            MAX(e.occurred_at) FILTER (WHERE e.entry_type = 'payment') AS last_payment_at
+     FROM credit_customers c
+     LEFT JOIN credit_entries e ON e.customer_id = c.id
+     WHERE ${where}
+     GROUP BY c.id`,
+    params
+  );
+  return result.rows;
+}
+
+async function openShift(branchId) {
+  const result = await pool.query(
+    `SELECT id, branch_id, user_id, cashier_name, opening_cash::float, started_at, status
+     FROM shifts WHERE branch_id = $1 AND status = 'open'`,
+    [branchId]
+  );
+  return result.rows[0] || null;
+}
+
+/**
+ * GET /api/live/changes?since=N&branchId=
+ * Everything in this branch changed after `since`, and the new cursor.
+ */
+router.get(
+  '/changes',
+  resolveLiveBranch,
+  asyncHandler(async (req, res) => {
+    const since = Math.max(0, parseInt(req.query.since, 10) || 0);
+    const from = Math.max(0, since - PULL_OVERLAP);
+    const branchId = req.liveBranch.id;
+    const t = req.tenantId;
+
+    const [products, aliases, customers, entries, shift, initialized] = await Promise.all([
+      pool.query(
+        `SELECT p.id, p.name, p.category, p.barcode, p.description,
+                p.cost_price::float, p.selling_price::float, p.is_deleted,
+                COALESCE(bs.stock, 0)::int AS stock, bs.stock IS NOT NULL AS tracked,
+                GREATEST(p.seq, COALESCE(bs.seq, 0)) AS seq
+         FROM live_products p
+         LEFT JOIN branch_stock bs ON bs.product_id = p.id AND bs.branch_id = $2
+         WHERE p.tenant_id = $1 AND (p.seq > $3 OR bs.seq > $3)
+         ORDER BY seq`,
+        [t, branchId, from]
+      ),
+      pool.query(
+        `SELECT a.alias_id, a.product_id FROM live_product_aliases a
+         JOIN live_products p ON p.id = a.product_id
+         WHERE p.tenant_id = $1 AND p.seq > $2`,
+        [t, from]
+      ),
+      customerRows('c.branch_id = $1 AND c.seq > $2', [branchId, from]),
+      pool.query(
+        `SELECT id, customer_id, entry_type, amount::float, payment_method, reference, note,
+                cashier_name, shift_id, occurred_at, seq
+         FROM credit_entries
+         WHERE branch_id = $1 AND seq > $2
+           AND ($2 > 0 OR occurred_at > NOW() - INTERVAL '180 days')
+         ORDER BY seq`,
+        [branchId, from]
+      ),
+      openShift(branchId),
+      pool.query('SELECT EXISTS (SELECT 1 FROM branch_stock WHERE branch_id = $1) AS yes', [branchId]),
+    ]);
+
+    const maxSeq = [products.rows, customers, entries.rows]
+      .flat()
+      .reduce((m, row) => Math.max(m, Number(row.seq)), since);
+
+    res.json({
+      branch: { id: branchId, name: req.liveBranch.name, stockInitialized: initialized.rows[0].yes },
+      cursor: maxSeq,
+      products: products.rows,
+      aliases: aliases.rows,
+      customers,
+      creditEntries: entries.rows,
+      shift,
+      serverTime: new Date().toISOString(),
+    });
+  })
+);
+
+// ── Shifts ──────────────────────────────────────────────────────────────────
+
+router.get(
+  '/shifts/current',
+  resolveLiveBranch,
+  asyncHandler(async (req, res) => {
+    res.json({ shift: await openShift(req.liveBranch.id) });
+  })
+);
+
+/**
+ * POST /api/live/shifts/start { branchId?, openingCash, deviceId? }
+ * One cashier per branch at a time. If someone else is on shift: 409 with
+ * who and since when. Starting again on your own open shift resumes it.
+ */
+router.post(
+  '/shifts/start',
+  resolveLiveBranch,
+  asyncHandler(async (req, res) => {
+    const current = await openShift(req.liveBranch.id);
+    if (current) {
+      if (current.user_id === req.user.id) return res.json({ shift: current, resumed: true });
+      return res.status(409).json({
+        code: 'SHIFT_TAKEN',
+        error: `${current.cashier_name} is still on shift. They need to end their shift first, or the owner can close it.`,
+        shift: current,
+      });
+    }
+    const openingCash = money(req.body?.openingCash);
+    if (openingCash < 0) throw httpError(400, 'Opening cash cannot be negative');
+    try {
+      const result = await pool.query(
+        `INSERT INTO shifts (tenant_id, branch_id, user_id, cashier_name, device_id, opening_cash)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, branch_id, user_id, cashier_name, opening_cash::float, started_at, status`,
+        [req.tenantId, req.liveBranch.id, req.user.id, req.user.full_name || 'Cashier',
+          text(req.body?.deviceId, 120), openingCash]
+      );
+      res.status(201).json({ shift: result.rows[0], resumed: false });
+    } catch (err) {
+      if (err.code !== '23505') throw err;
+      const taken = await openShift(req.liveBranch.id);
+      res.status(409).json({
+        code: 'SHIFT_TAKEN',
+        error: `${taken?.cashier_name || 'Someone'} just started a shift in this branch.`,
+        shift: taken,
+      });
+    }
+  })
+);
+
+async function loadShift(req) {
+  if (!isUuid(req.params.id)) throw httpError(404, 'Shift not found');
+  const result = await pool.query('SELECT * FROM shifts WHERE id = $1 AND tenant_id = $2', [req.params.id, req.tenantId]);
+  const shift = result.rows[0];
+  if (!shift) throw httpError(404, 'Shift not found');
+  if (req.user.role === 'manager' && req.user.branch_id && shift.branch_id !== req.user.branch_id) {
+    throw httpError(403, 'That shift is in another branch.');
+  }
+  return shift;
+}
+
+/**
+ * POST /api/live/shifts/:id/end
+ * { countedCash, totals: { transactionCount, salesTotal, cashSales, gcashSales,
+ *   creditSales, creditCollectedCash, cashExpenses }, notes }
+ * The phone sends its shift totals; expected cash = opening cash + cash sales
+ * + utang collected in cash - expenses paid from the drawer.
+ */
+router.post(
+  '/shifts/:id/end',
+  asyncHandler(async (req, res) => {
+    const shift = await loadShift(req);
+    const isBoss = ['owner', 'manager'].includes(req.user.role);
+    if (shift.user_id !== req.user.id && !isBoss) throw httpError(403, 'Only the cashier on shift can end it.');
+    if (shift.status !== 'open') throw httpError(409, 'This shift has already ended.');
+    const totals = req.body?.totals || {};
+    const counted = req.body?.countedCash;
+    if (counted === undefined || counted === null || counted === '' || Number(counted) < 0) {
+      throw httpError(400, 'Count the cash in the drawer and enter the amount.');
+    }
+    const cashSales = money(totals.cashSales);
+    const collected = money(totals.creditCollectedCash);
+    const cashExpenses = money(totals.cashExpenses);
+    const expected = money(Number(shift.opening_cash) + cashSales + collected - cashExpenses);
+    const result = await pool.query(
+      `UPDATE shifts SET
+         status = 'closed', ended_at = NOW(), closed_by = $2,
+         transaction_count = $3, sales_total = $4, cash_sales = $5, gcash_sales = $6,
+         credit_sales = $7, credit_collected_cash = $8, cash_expenses = $9,
+         expected_cash = $10, counted_cash = $11, cash_difference = $12, notes = $13,
+         updated_at = NOW(), seq = nextval('live_change_seq')
+       WHERE id = $1 AND status = 'open'
+       RETURNING *`,
+      [
+        shift.id, req.user.id, Math.max(0, parseInt(totals.transactionCount, 10) || 0), money(totals.salesTotal),
+        cashSales, money(totals.gcashSales), money(totals.creditSales), collected, cashExpenses,
+        expected, money(counted), money(Number(counted) - expected), text(req.body?.notes, 500),
+      ]
+    );
+    if (!result.rows[0]) throw httpError(409, 'This shift has already ended.');
+    res.json({ shift: result.rows[0] });
+  })
+);
+
+/** Owner or manager closes a shift a cashier left open (lost phone, went home). */
+router.post(
+  '/shifts/:id/force-close',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const shift = await loadShift(req);
+    if (shift.status !== 'open') throw httpError(409, 'This shift has already ended.');
+    const reason = text(req.body?.reason, 300) || 'Closed by the owner';
+    const result = await pool.query(
+      `UPDATE shifts SET status = 'closed', ended_at = NOW(), closed_by = $2, close_reason = $3,
+              updated_at = NOW(), seq = nextval('live_change_seq')
+       WHERE id = $1 AND status = 'open' RETURNING *`,
+      [shift.id, req.user.id, reason]
+    );
+    res.json({ shift: result.rows[0] });
+  })
+);
+
+/** GET /api/live/shifts?branchId=&startDate=&endDate= — shift history for the owner. */
+router.get(
+  '/shifts',
+  requireRole('owner', 'manager'),
+  resolveBranchScope,
+  asyncHandler(async (req, res) => {
+    // Dates are Philippine dates; the default is the last 14 days.
+    const manilaToday = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+    const end = req.query.endDate ? String(req.query.endDate).slice(0, 10) : manilaToday;
+    const start = req.query.startDate
+      ? String(req.query.startDate).slice(0, 10)
+      : new Date(Date.parse(`${end}T00:00:00Z`) - 13 * 86400000).toISOString().slice(0, 10);
+    const params = [req.tenantId, start, end];
+    let branchFilter = '';
+    if (req.branchScope) {
+      params.push(req.branchScope);
+      branchFilter = `AND s.branch_id = $${params.length}`;
+    }
+    const result = await pool.query(
+      `SELECT s.id, s.branch_id, b.name AS branch_name, s.user_id, s.cashier_name, s.status,
+              s.opening_cash::float, s.started_at, s.ended_at, s.transaction_count,
+              s.sales_total::float, s.cash_sales::float, s.gcash_sales::float, s.credit_sales::float,
+              s.credit_collected_cash::float, s.cash_expenses::float, s.expected_cash::float,
+              s.counted_cash::float, s.cash_difference::float, s.notes, s.close_reason,
+              closer.full_name AS closed_by_name
+       FROM shifts s
+       JOIN branches b ON b.id = s.branch_id
+       LEFT JOIN users closer ON closer.id = s.closed_by
+       WHERE s.tenant_id = $1 ${branchFilter}
+         AND (s.status = 'open' OR (s.started_at AT TIME ZONE 'Asia/Manila')::date BETWEEN $2 AND $3)
+       ORDER BY (s.status = 'open') DESC, s.started_at DESC
+       LIMIT 200`,
+      params
+    );
+    const closed = result.rows.filter((s) => s.status === 'closed' && s.counted_cash !== null);
+    res.json({
+      period: { startDate: start, endDate: end },
+      shifts: result.rows,
+      totals: {
+        shifts: result.rows.length,
+        open: result.rows.filter((s) => s.status === 'open').length,
+        short: money(closed.filter((s) => s.cash_difference < 0).reduce((sum, s) => sum + s.cash_difference, 0)),
+        over: money(closed.filter((s) => s.cash_difference > 0).reduce((sum, s) => sum + s.cash_difference, 0)),
+      },
+    });
+  })
+);
+
+// ── Owner views ─────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/live/stock?branchId= — current stock as the cashiers see it.
+ * All branches: summed, with each branch's count.
+ */
+router.get(
+  '/stock',
+  requireRole('owner', 'manager'),
+  resolveBranchScope,
+  asyncHandler(async (req, res) => {
+    const params = [req.tenantId];
+    let branchFilter = '';
+    if (req.branchScope) {
+      params.push(req.branchScope);
+      branchFilter = `AND bs.branch_id = $${params.length}`;
+    }
+    const result = await pool.query(
+      `SELECT p.id, p.name, p.category, p.selling_price::float, p.cost_price::float,
+              COALESCE(SUM(bs.stock), 0)::int AS stock,
+              MAX(bs.updated_at) AS stock_updated_at,
+              COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock)
+                ORDER BY b.is_main DESC, b.name) FILTER (WHERE bs.branch_id IS NOT NULL), '[]') AS branches
+       FROM live_products p
+       LEFT JOIN branch_stock bs ON bs.product_id = p.id ${branchFilter}
+       LEFT JOIN branches b ON b.id = bs.branch_id
+       WHERE p.tenant_id = $1 AND NOT p.is_deleted
+       GROUP BY p.id
+       HAVING ${req.branchScope ? 'COUNT(bs.branch_id) > 0' : 'TRUE'}
+       ORDER BY p.name`,
+      params
+    );
+    const products = result.rows;
+    res.json({
+      products,
+      totals: {
+        products: products.length,
+        units: products.reduce((s, p) => s + p.stock, 0),
+        lowStock: products.filter((p) => p.stock > 0 && p.stock <= LOW_STOCK).length,
+        outOfStock: products.filter((p) => p.stock <= 0).length,
+        retailValue: money(products.reduce((s, p) => s + Math.max(p.stock, 0) * p.selling_price, 0)),
+      },
+      lowStockThreshold: LOW_STOCK,
+      live: products.length > 0,
+    });
+  })
+);
+
+/** GET /api/live/stock/:productId/movements?branchId= — why a product's stock moved. */
+router.get(
+  '/stock/:productId/movements',
+  requireRole('owner', 'manager'),
+  resolveBranchScope,
+  asyncHandler(async (req, res) => {
+    const productId = await canonicalProductId(pool, req.tenantId, req.params.productId);
+    if (!productId) throw httpError(404, 'Product not found');
+    const params = [productId];
+    let branchFilter = '';
+    if (req.branchScope) {
+      params.push(req.branchScope);
+      branchFilter = `AND m.branch_id = $${params.length}`;
+    }
+    const result = await pool.query(
+      `SELECT m.id, m.delta, m.reason, m.reference, m.occurred_at, b.name AS branch_name,
+              u.full_name AS user_name
+       FROM stock_movements m
+       JOIN branches b ON b.id = m.branch_id
+       LEFT JOIN users u ON u.id = m.user_id
+       WHERE m.product_id = $1 ${branchFilter}
+       ORDER BY m.occurred_at DESC
+       LIMIT 100`,
+      params
+    );
+    res.json({ movements: result.rows });
+  })
+);
+
+/** GET /api/live/receivables?branchId= — who owes the store, and how much. */
+router.get(
+  '/receivables',
+  requireRole('owner', 'manager'),
+  resolveBranchScope,
+  asyncHandler(async (req, res) => {
+    const params = [req.tenantId];
+    let where = 'c.tenant_id = $1';
+    if (req.branchScope) {
+      params.push(req.branchScope);
+      where += ` AND c.branch_id = $${params.length}`;
+    }
+    const rows = await customerRows(where, params);
+    const branches = await pool.query('SELECT id, name FROM branches WHERE tenant_id = $1', [req.tenantId]);
+    const branchName = Object.fromEntries(branches.rows.map((b) => [b.id, b.name]));
+    const customers = rows
+      .filter((c) => !c.is_archived || c.balance !== 0)
+      .map((c) => ({
+        ...c,
+        branch_name: branchName[c.branch_id],
+        days_since_payment: c.last_payment_at
+          ? Math.floor((Date.now() - new Date(c.last_payment_at)) / 86400000)
+          : null,
+      }))
+      .sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
+    const owing = customers.filter((c) => c.balance > 0);
+
+    const month = await pool.query(
+      `SELECT COALESCE(SUM(amount) FILTER (WHERE entry_type = 'credit'), 0)::float AS given,
+              COALESCE(SUM(amount) FILTER (WHERE entry_type = 'payment'), 0)::float AS collected
+       FROM credit_entries
+       WHERE tenant_id = $1 ${req.branchScope ? 'AND branch_id = $2' : ''}
+         AND occurred_at >= DATE_TRUNC('month', NOW())`,
+      req.branchScope ? [req.tenantId, req.branchScope] : [req.tenantId]
+    );
+    res.json({
+      customers,
+      totals: {
+        outstanding: money(owing.reduce((s, c) => s + c.balance, 0)),
+        customersOwing: owing.length,
+        overLimit: owing.filter((c) => c.credit_limit && c.balance > c.credit_limit).length,
+        givenThisMonth: month.rows[0].given,
+        collectedThisMonth: month.rows[0].collected,
+      },
+    });
+  })
+);
+
+/** GET /api/live/customers/:id/entries — one customer's utang history. */
+router.get(
+  '/customers/:id/entries',
+  asyncHandler(async (req, res) => {
+    if (!isUuid(req.params.id)) throw httpError(404, 'Customer not found');
+    const rows = await customerRows('c.id = $1 AND c.tenant_id = $2', [req.params.id, req.tenantId]);
+    const customer = rows[0];
+    if (!customer) throw httpError(404, 'Customer not found');
+    if (req.user.role !== 'owner') {
+      const own = req.user.branch_id || (await getMainBranchId(req.tenantId));
+      if (customer.branch_id !== own) throw httpError(403, 'That customer is in another branch.');
+    }
+    const entries = await pool.query(
+      `SELECT id, entry_type, amount::float, payment_method, reference, note, cashier_name, occurred_at
+       FROM credit_entries WHERE customer_id = $1 ORDER BY occurred_at DESC LIMIT 200`,
+      [customer.id]
+    );
+    res.json({ customer, entries: entries.rows });
+  })
+);
+
+module.exports = router;

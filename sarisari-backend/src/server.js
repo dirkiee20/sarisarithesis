@@ -16,10 +16,12 @@ const adminRoutes = require('./routes/admin.routes');
 const summariesRoutes = require('./routes/summaries.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
 const branchesRoutes = require('./routes/branches.routes');
+const liveRoutes = require('./routes/live.routes');
 const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
 const ensurePlatformSchema = require('./database/ensure-platform-schema');
 const ensureBranchSchema = require('./database/ensure-branch-schema');
+const ensureLiveSchema = require('./database/ensure-live-schema');
 const { startEnforcementSchedule } = require('./services/enforcement.service');
 const { PHOTO_RESTOCK_ENABLED } = require('./config/plans');
 
@@ -122,6 +124,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/summaries', summariesRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/branches', branchesRoutes);
+app.use('/api/live', liveRoutes);
 if (PHOTO_RESTOCK_ENABLED) {
   app.use('/api/stock-recognition', stockRecognitionRoutes);
 } else {
@@ -170,6 +173,7 @@ async function startServer() {
   await ensureSummarySchema();
   await ensurePlatformSchema();
   await ensureBranchSchema();
+  await ensureLiveSchema();
   startEnforcementSchedule();
 
   app.listen(PORT, () => {
