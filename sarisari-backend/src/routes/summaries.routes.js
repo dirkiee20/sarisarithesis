@@ -666,4 +666,239 @@ router.get(
   })
 );
 
+/**
+ * Everything the owner app's Reports screen shows for a date range, in one
+ * call: totals with the previous period for comparison, daily rows, top
+ * products, payment mix, expenses by category, cashiers and (all-branch view)
+ * a branch comparison. Plan history limits apply.
+ */
+function previousRange(startDate, endDate) {
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  const days = Math.round((end - start) / 86400000) + 1;
+  const prevEnd = new Date(start.getTime() - 86400000);
+  const prevStart = new Date(prevEnd.getTime() - (days - 1) * 86400000);
+  return { prevStart: toDateKey(prevStart), prevEnd: toDateKey(prevEnd), days };
+}
+
+/** Utang and cashier-shift figures for the report period. */
+async function creditAndShifts(req, startDate, endDate) {
+  const params = [req.tenantId, startDate, endDate];
+  const branch = req.branchScope ? 'AND branch_id = $4' : '';
+  if (req.branchScope) params.push(req.branchScope);
+  const [credit, outstanding, shifts] = await Promise.all([
+    pool.query(
+      `SELECT COALESCE(SUM(amount) FILTER (WHERE entry_type = 'credit'), 0)::float AS given,
+              COALESCE(SUM(amount) FILTER (WHERE entry_type = 'payment'), 0)::float AS collected
+       FROM credit_entries
+       WHERE tenant_id = $1 ${branch}
+         AND (occurred_at AT TIME ZONE 'Asia/Manila')::date BETWEEN $2 AND $3`,
+      params
+    ),
+    pool.query(
+      `SELECT COALESCE(SUM(CASE WHEN entry_type = 'credit' THEN amount ELSE -amount END), 0)::float AS total,
+              COUNT(DISTINCT customer_id)::int AS customers
+       FROM credit_entries WHERE tenant_id = $1 ${req.branchScope ? 'AND branch_id = $2' : ''}`,
+      req.branchScope ? [req.tenantId, req.branchScope] : [req.tenantId]
+    ),
+    pool.query(
+      `SELECT COUNT(*)::int AS count,
+              COALESCE(SUM(cash_difference) FILTER (WHERE cash_difference < 0), 0)::float AS short,
+              COALESCE(SUM(cash_difference) FILTER (WHERE cash_difference > 0), 0)::float AS over,
+              COUNT(*) FILTER (WHERE cash_difference <> 0)::int AS with_difference
+       FROM shifts
+       WHERE tenant_id = $1 ${branch} AND status = 'closed'
+         AND (started_at AT TIME ZONE 'Asia/Manila')::date BETWEEN $2 AND $3`,
+      params
+    ),
+  ]);
+  return {
+    utang: {
+      given: credit.rows[0].given,
+      collected: credit.rows[0].collected,
+      outstanding: outstanding.rows[0].total,
+    },
+    shifts: shifts.rows[0],
+  };
+}
+
+router.get(
+  '/report',
+  requireRole('owner', 'manager'),
+  resolveBranchScope,
+  asyncHandler(async (req, res) => {
+    const range = getDateRange({ period: 'week', ...req.query }, req.user);
+    const { startDate, endDate } = range;
+    if (startDate === '1970-01-01') {
+      const error = new Error('Choose a date range.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const { prevStart, prevEnd, days } = previousRange(startDate, endDate);
+    const t = req.tenantId;
+
+    const totalsSql = `${SUMMARY_TOTALS_SQL}
+      FROM cashier_daily_summaries
+      WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3`;
+    const manualSql = `SELECT COALESCE(SUM(amount), 0)::float AS total, COUNT(*)::int AS count
+      FROM expenses WHERE tenant_id = $1 {{branch}} AND expense_date::date BETWEEN $2 AND $3`;
+
+    const [
+      totals, prevTotals, manual, prevManual, daily, manualDaily,
+      products, expenseCats, cashiers, branches,
+    ] = await Promise.all([
+      query(req, totalsSql, [t, startDate, endDate]),
+      query(req, totalsSql, [t, prevStart, prevEnd]),
+      query(req, manualSql, [t, startDate, endDate]),
+      query(req, manualSql, [t, prevStart, prevEnd]),
+      query(req,
+        `SELECT summary_date AS date,
+                COALESCE(SUM(transaction_count), 0)::int AS transactions,
+                COALESCE(SUM(net_revenue), 0)::float AS revenue,
+                COALESCE(SUM(gross_profit), 0)::float AS gross_profit,
+                COALESCE(SUM(expense_total), 0)::float AS expenses
+         FROM cashier_daily_summaries
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
+         GROUP BY summary_date`,
+        [t, startDate, endDate]),
+      query(req,
+        `SELECT expense_date::date AS date, COALESCE(SUM(amount), 0)::float AS expenses
+         FROM expenses WHERE tenant_id = $1 {{branch}} AND expense_date::date BETWEEN $2 AND $3
+         GROUP BY expense_date::date`,
+        [t, startDate, endDate]),
+      query(req,
+        `SELECT product_key, MAX(product_name) AS product_name, MAX(category) AS category,
+                COALESCE(SUM(units_sold), 0)::int AS units_sold,
+                COALESCE(SUM(sales_revenue), 0)::float AS revenue,
+                COALESCE(SUM(gross_profit), 0)::float AS gross_profit
+         FROM cashier_product_summaries
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
+         GROUP BY product_key
+         HAVING SUM(units_sold) > 0
+         ORDER BY revenue DESC, units_sold DESC
+         LIMIT 10`,
+        [t, startDate, endDate]),
+      query(req,
+        `WITH rows AS (
+           SELECT entry.key AS category, COALESCE(NULLIF(entry.value, '')::numeric, 0) AS amount
+           FROM cashier_daily_summaries s
+           CROSS JOIN LATERAL jsonb_each_text(s.expense_breakdown) entry
+           WHERE s.tenant_id = $1 {{branch:s}} AND s.summary_date BETWEEN $2 AND $3
+           UNION ALL
+           SELECT 'General', expense_total FROM cashier_daily_summaries
+           WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
+             AND expense_total > 0 AND expense_breakdown = '{}'::jsonb
+           UNION ALL
+           SELECT COALESCE(category, 'General'), amount FROM expenses
+           WHERE tenant_id = $1 {{branch}} AND expense_date::date BETWEEN $2 AND $3
+         )
+         SELECT category, SUM(amount)::float AS amount FROM rows
+         GROUP BY category HAVING SUM(amount) > 0 ORDER BY amount DESC`,
+        [t, startDate, endDate]),
+      query(req,
+        `SELECT cashier_user_id, COALESCE(MAX(cashier_name), 'Unknown cashier') AS cashier_name,
+                COALESCE(SUM(transaction_count), 0)::int AS transactions,
+                COALESCE(SUM(net_revenue), 0)::float AS revenue,
+                COUNT(DISTINCT summary_date)::int AS days_worked
+         FROM cashier_daily_summaries
+         WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
+         GROUP BY cashier_user_id, COALESCE(cashier_user_id::text, cashier_name)
+         ORDER BY revenue DESC`,
+        [t, startDate, endDate]),
+      req.branchScope
+        ? Promise.resolve({ rows: [] })
+        : pool.query(
+            `SELECT b.id, b.name, b.is_main,
+                    COALESCE(s.revenue, 0)::float AS revenue,
+                    COALESCE(s.gross_profit, 0)::float AS gross_profit,
+                    COALESCE(s.transactions, 0)::int AS transactions,
+                    (COALESCE(s.expenses, 0) + COALESCE(e.expenses, 0))::float AS expenses
+             FROM branches b
+             LEFT JOIN (
+               SELECT branch_id, SUM(net_revenue) AS revenue, SUM(gross_profit) AS gross_profit,
+                      SUM(transaction_count) AS transactions, SUM(expense_total) AS expenses
+               FROM cashier_daily_summaries
+               WHERE tenant_id = $1 AND summary_date BETWEEN $2 AND $3
+               GROUP BY branch_id
+             ) s ON s.branch_id = b.id
+             LEFT JOIN (
+               SELECT branch_id, SUM(amount) AS expenses FROM expenses
+               WHERE tenant_id = $1 AND expense_date::date BETWEEN $2 AND $3
+               GROUP BY branch_id
+             ) e ON e.branch_id = b.id
+             WHERE b.tenant_id = $1 AND (b.is_active OR s.revenue > 0)
+             ORDER BY b.is_main DESC, revenue DESC, b.name`,
+            [t, startDate, endDate]),
+    ]);
+
+    const sumUp = (row, manualRow) => {
+      const r = row || {};
+      const expenses = Number(r.total_expenses || 0) + Number(manualRow?.total || 0);
+      const revenue = Number(r.total_revenue || 0);
+      const grossProfit = Number(r.gross_profit || 0);
+      return {
+        revenue,
+        cost: Number(r.total_cost || 0),
+        grossProfit,
+        expenses,
+        netProfit: grossProfit - expenses,
+        transactions: Number(r.transaction_count || 0),
+        itemsSold: Number(r.items_sold_count || 0),
+        averageSale: r.transaction_count ? revenue / r.transaction_count : 0,
+        discounts: Number(r.discount_total || 0),
+        refunds: Number(r.refund_total || 0),
+      };
+    };
+
+    // One row per day in the range, including days with no sales.
+    const byDate = new Map();
+    for (let i = 0; i < days; i += 1) {
+      const key = toDateKey(new Date(new Date(`${startDate}T00:00:00Z`).getTime() + i * 86400000));
+      byDate.set(key, { date: key, revenue: 0, grossProfit: 0, expenses: 0, transactions: 0 });
+    }
+    for (const row of daily.rows) {
+      const d = byDate.get(toDateKey(row.date));
+      if (!d) continue;
+      d.revenue += row.revenue;
+      d.grossProfit += row.gross_profit;
+      d.expenses += row.expenses;
+      d.transactions += row.transactions;
+    }
+    for (const row of manualDaily.rows) {
+      const d = byDate.get(toDateKey(row.date));
+      if (d) d.expenses += row.expenses;
+    }
+    const dailyRows = [...byDate.values()].map((d) => ({ ...d, netProfit: d.grossProfit - d.expenses }));
+
+    const totalRow = totals.rows[0] || {};
+    res.json({
+      period: { startDate, endDate, days, limitedByPlan: Boolean(range.limitedByPlan) },
+      previousPeriod: { startDate: prevStart, endDate: prevEnd },
+      totals: sumUp(totalRow, manual.rows[0]),
+      previous: sumUp(prevTotals.rows[0], prevManual.rows[0]),
+      payments: [
+        { method: 'cash', amount: Number(totalRow.cash_sales || 0) },
+        { method: 'gcash', amount: Number(totalRow.gcash_sales || 0) },
+        { method: 'credit', amount: Number(totalRow.credit_sales || 0) },
+        { method: 'other', amount: Number(totalRow.other_payment_sales || 0) },
+      ],
+      daily: dailyRows,
+      bestDay: dailyRows.reduce((best, d) => (d.revenue > (best?.revenue || 0) ? d : best), null),
+      topProducts: products.rows,
+      expensesByCategory: expenseCats.rows,
+      cashiers: cashiers.rows,
+      branches: branches.rows,
+      ...(await creditAndShifts(req, startDate, endDate)),
+      // Owner expenses not tied to a branch (e.g. delivery van), all-branch view only.
+      sharedExpenses: req.branchScope
+        ? 0
+        : Number((await pool.query(
+            `SELECT COALESCE(SUM(amount), 0)::float AS total FROM expenses
+             WHERE tenant_id = $1 AND branch_id IS NULL AND expense_date::date BETWEEN $2 AND $3`,
+            [t, startDate, endDate]
+          )).rows[0].total),
+    });
+  })
+);
+
 module.exports = router;
