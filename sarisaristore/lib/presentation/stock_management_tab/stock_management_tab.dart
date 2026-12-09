@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/live/live_sync_service.dart';
 import 'package:flutter/services.dart';
 import 'package:sizer/sizer.dart';
 
@@ -48,6 +49,23 @@ class _StockManagementTabState extends State<StockManagementTab>
       CurvedAnimation(parent: _fabAnimationController, curve: Curves.easeInOut),
     );
     _fabAnimationController.forward();
+    _loadProducts();
+    LiveSyncService.instance.addListener(_onLiveSync);
+  }
+
+  @override
+  void dispose() {
+    LiveSyncService.instance.removeListener(_onLiveSync);
+    _fabAnimationController.dispose();
+    super.dispose();
+  }
+
+  int _liveRevision = LiveSyncService.instance.revision;
+
+  /// Another phone sold or restocked: show the new stock.
+  void _onLiveSync() {
+    if (!mounted || LiveSyncService.instance.revision == _liveRevision) return;
+    _liveRevision = LiveSyncService.instance.revision;
     _loadProducts();
   }
 

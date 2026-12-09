@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/live/live_sync_service.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
@@ -103,6 +104,22 @@ class _ProductsTabState extends State<ProductsTab>
   @override
   void initState() {
     super.initState();
+    _loadProducts();
+    LiveSyncService.instance.addListener(_onLiveSync);
+  }
+
+  @override
+  void dispose() {
+    LiveSyncService.instance.removeListener(_onLiveSync);
+    super.dispose();
+  }
+
+  int _liveRevision = LiveSyncService.instance.revision;
+
+  /// Another phone sold or restocked: show the new stock.
+  void _onLiveSync() {
+    if (!mounted || LiveSyncService.instance.revision == _liveRevision) return;
+    _liveRevision = LiveSyncService.instance.revision;
     _loadProducts();
   }
 

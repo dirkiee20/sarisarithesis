@@ -3,6 +3,8 @@ import 'dart:async';
 import '../data/repositories/transaction_repository.dart';
 import '../data/models/transaction_model.dart';
 import '../data/models/transaction_item_model.dart';
+import 'live/live_sync_service.dart';
+import 'shift_service.dart';
 import 'summary_sync_service.dart';
 
 /// Service for Transaction business logic
@@ -18,6 +20,7 @@ class TransactionService {
     double? paymentAmount,
     String? customerName,
     String? customerContact,
+    String? customerId,
   }) async {
     if (items.isEmpty) {
       throw Exception('Transaction must have at least one item');
@@ -47,11 +50,17 @@ class TransactionService {
     );
 
     // The repository resolves prices and updates stock inside one local DB transaction.
+    final live = await LiveContext.load();
     final transactionId = await _transactionRepository.createTransaction(
       transaction,
       transactionItems,
+      live: live,
+      shiftId: ShiftService.instance.current?.id,
+      customerId: customerId,
     );
 
+    // Other phones in the branch see the new stock within seconds.
+    LiveSyncService.instance.kick();
     unawaited(_summarySyncService.syncToday());
     return transactionId;
   }
@@ -98,7 +107,8 @@ class TransactionService {
 
   /// Delete transaction (with stock restoration)
   Future<int> deleteTransaction(int id) async {
-    final result = await _transactionRepository.deleteTransaction(id);
+    final result = await _transactionRepository.deleteTransaction(id, live: await LiveContext.load());
+    LiveSyncService.instance.kick();
     unawaited(_summarySyncService.syncToday());
     return result;
   }

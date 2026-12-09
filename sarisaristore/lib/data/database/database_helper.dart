@@ -15,6 +15,17 @@ class DatabaseHelper {
     return _database!;
   }
 
+  /// Tests: open a database with the app's schema at [path] (any factory).
+  Future<sqflite.Database> openForTesting(sqflite.DatabaseFactory factory, String path) {
+    return factory.openDatabase(
+      path,
+      options: sqflite.OpenDatabaseOptions(version: 5, onCreate: _createDB, onUpgrade: _upgradeDB),
+    );
+  }
+
+  /// Tests: make [db] the app's database (simulates switching phones).
+  static void useForTesting(sqflite.Database? db) => _database = db;
+
   /// Initialize database
   Future<sqflite.Database> _initDB(String filePath) async {
     final dbPath = await sqflite.getDatabasesPath();
@@ -22,7 +33,7 @@ class DatabaseHelper {
 
     return await sqflite.openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -135,6 +146,67 @@ class DatabaseHelper {
         'CREATE INDEX idx_stock_adjustments_product ON stock_adjustments(product_id)');
     await db
         .execute('CREATE INDEX idx_expenses_date ON expenses(expense_date)');
+    await _createLiveTables(db);
+  }
+
+  /// v5: shared branch data (stock, utang, shifts). Products get the id the
+  /// server knows them by; sales and expenses remember who made them and in
+  /// which shift, so a phone shared by several cashiers reports each one's own
+  /// sales. Changes wait in sync_outbox until the server has them.
+  Future<void> _createLiveTables(sqflite.Database db) async {
+    await _addColumnIfMissing(db, 'products', 'server_id', 'TEXT');
+    await _addColumnIfMissing(db, 'transactions', 'cashier_id', 'TEXT');
+    await _addColumnIfMissing(db, 'transactions', 'cashier_name', 'TEXT');
+    await _addColumnIfMissing(db, 'transactions', 'shift_id', 'TEXT');
+    await _addColumnIfMissing(db, 'transactions', 'customer_id', 'TEXT');
+    await _addColumnIfMissing(db, 'expenses', 'cashier_id', 'TEXT');
+    await _addColumnIfMissing(db, 'expenses', 'shift_id', 'TEXT');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_products_server_id ON products(server_id)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_transactions_shift ON transactions(shift_id)');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_outbox (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        kind TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        branch_key TEXT,
+        created_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS customers (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        contact TEXT,
+        note TEXT,
+        credit_limit REAL,
+        balance REAL NOT NULL DEFAULT 0,
+        is_archived INTEGER NOT NULL DEFAULT 0,
+        last_activity_at TEXT,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS credit_entries (
+        id TEXT PRIMARY KEY,
+        customer_id TEXT NOT NULL,
+        entry_type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        payment_method TEXT,
+        reference TEXT,
+        note TEXT,
+        cashier_name TEXT,
+        shift_id TEXT,
+        occurred_at TEXT NOT NULL,
+        synced INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_credit_entries_customer ON credit_entries(customer_id, occurred_at)');
   }
 
   /// Upgrade database
@@ -179,6 +251,9 @@ class DatabaseHelper {
         'title',
         'TEXT',
       );
+    }
+    if (oldVersion < 5) {
+      await _createLiveTables(db);
     }
   }
 

@@ -4,6 +4,8 @@ import '../data/repositories/product_repository.dart';
 import '../data/repositories/stock_adjustment_repository.dart';
 import '../data/models/product_model.dart';
 import '../data/models/stock_adjustment_model.dart';
+import '../data/database/database_helper.dart';
+import 'live/live_sync_service.dart';
 import 'plan_service.dart';
 import 'summary_sync_service.dart';
 
@@ -53,6 +55,7 @@ class ProductService {
     }
 
     final result = await _productRepository.createProduct(product);
+    await _shareProduct(result, initialStock: product.stock);
     unawaited(_summarySyncService.syncToday());
     return result;
   }
@@ -77,7 +80,12 @@ class ProductService {
       throw Exception('Selling price should be higher than cost price');
     }
 
+    final before = await _productRepository.getProductById(product.id!);
     final result = await _productRepository.updateProduct(product);
+    await _shareProduct(product.id!);
+    if (before != null && before.stock != product.stock) {
+      await _shareStockChange(product.id!, product.stock - before.stock, 'adjustment', reference: 'Edited product');
+    }
     unawaited(_summarySyncService.syncToday());
     return result;
   }
@@ -111,6 +119,7 @@ class ProductService {
         notes: notes,
       ),
     );
+    await _shareStockChange(productId, adjustment, reason, reference: notes);
     unawaited(_summarySyncService.syncToday());
   }
 
@@ -139,6 +148,7 @@ class ProductService {
           notes: notes,
         ),
       );
+      await _shareStockChange(entry.key, entry.value, 'restock', reference: notes ?? reason);
       unitsAdded += entry.value;
     }
     if (unitsAdded > 0) unawaited(_summarySyncService.syncToday());
@@ -177,7 +187,10 @@ class ProductService {
 
   /// Delete product
   Future<int> deleteProduct(int id) async {
+    final db = await DatabaseHelper.instance.database;
+    final row = (await db.query('products', where: 'id = ?', whereArgs: [id], limit: 1)).firstOrNull;
     final result = await _productRepository.deleteProduct(id);
+    if (row != null) await _shareProduct(id, deletedRow: row);
     unawaited(_summarySyncService.syncToday());
     return result;
   }
@@ -190,5 +203,64 @@ class ProductService {
   /// Get product count by category
   Future<int> getProductCountByCategory(String category) async {
     return await _productRepository.getProductCountByCategory(category);
+  }
+
+  // ── Sharing changes with the branch's other phones ─────────────────────
+
+  static String _reasonFor(String reason) {
+    final r = reason.toLowerCase();
+    if (r.contains('restock') || r.contains('deliver') || r.contains('purchase') || r.contains('photo')) return 'restock';
+    if (r.contains('damage')) return 'damaged';
+    if (r.contains('expire')) return 'expired';
+    if (r.contains('return')) return 'return';
+    return 'adjustment';
+  }
+
+  /// Queues the product's details (and, for a new product, its starting
+  /// stock) for the server.
+  Future<void> _shareProduct(int productId, {int? initialStock, Map<String, Object?>? deletedRow}) async {
+    final live = await LiveContext.load();
+    if (live == null) return;
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      if (deletedRow != null) {
+        if (deletedRow['server_id'] == null) return;
+        await Outbox.add(txn, 'product', Outbox.productPayload(deletedRow, deleted: true), branchKey: live.branchKey);
+        return;
+      }
+      final serverId = await Outbox.serverIdFor(txn, productId);
+      final row = (await txn.query('products', where: 'id = ?', whereArgs: [productId], limit: 1)).first;
+      await Outbox.add(
+        txn,
+        'product',
+        Outbox.productPayload({...row, 'server_id': serverId}, initialStock: initialStock),
+        branchKey: live.branchKey,
+      );
+    });
+    LiveSyncService.instance.kick();
+  }
+
+  /// Queues a stock change (+ in, - out) for the server.
+  Future<void> _shareStockChange(int productId, int delta, String reason, {String? reference}) async {
+    if (delta == 0) return;
+    final live = await LiveContext.load();
+    if (live == null) return;
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      await Outbox.add(
+        txn,
+        'movement',
+        {
+          'id': newLiveId(),
+          'productId': await Outbox.serverIdFor(txn, productId),
+          'delta': delta,
+          'reason': _reasonFor(reason),
+          if (reference != null) 'reference': reference,
+          'occurredAt': DateTime.now().toIso8601String(),
+        },
+        branchKey: live.branchKey,
+      );
+    });
+    LiveSyncService.instance.kick();
   }
 }

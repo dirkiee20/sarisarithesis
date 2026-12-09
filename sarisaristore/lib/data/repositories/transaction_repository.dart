@@ -1,3 +1,5 @@
+import '../../services/live/live_sync_service.dart';
+import '../../services/utang_service.dart';
 import '../database/database_helper.dart';
 import '../dao/transaction_dao.dart';
 import '../models/transaction_model.dart';
@@ -9,10 +11,16 @@ class TransactionRepository {
   final TransactionDao _transactionDao = TransactionDao();
 
   /// Create a new transaction with items
+  ///
+  /// With [live], the stock changes (and utang for a credit sale to
+  /// [customerId]) are queued for the server in the same local transaction.
   Future<int> createTransaction(
     TransactionModel transaction,
-    List<TransactionItemModel> items,
-  ) async {
+    List<TransactionItemModel> items, {
+    LiveContext? live,
+    String? shiftId,
+    String? customerId,
+  }) async {
     final db = await _dbHelper.database;
 
     return await db.transaction((txn) async {
@@ -76,7 +84,11 @@ class TransactionRepository {
         );
       }
 
-      final paymentAmount = transaction.paymentAmount ?? totalAmount;
+      final isCredit = transaction.paymentMethod == 'credit';
+      if (isCredit && customerId == null) {
+        throw Exception('Choose who is buying on utang');
+      }
+      final paymentAmount = transaction.paymentAmount ?? (isCredit ? 0.0 : totalAmount);
       final savedTransaction = TransactionModel(
         transactionNumber: transaction.transactionNumber,
         totalAmount: totalAmount,
@@ -85,7 +97,7 @@ class TransactionRepository {
         notes: transaction.notes,
         paymentMethod: transaction.paymentMethod ?? 'cash',
         paymentAmount: paymentAmount,
-        changeAmount: paymentAmount - totalAmount,
+        changeAmount: isCredit ? 0 : paymentAmount - totalAmount,
         customerName: transaction.customerName,
         customerContact: transaction.customerContact,
         createdAt: transaction.createdAt,
@@ -101,6 +113,51 @@ class TransactionRepository {
           'transaction_items',
           item.copyWith(transactionId: transactionId).toMap(),
         );
+      }
+
+      await txn.update(
+        'transactions',
+        {
+          'cashier_id': live?.userId,
+          'cashier_name': live?.userName,
+          'shift_id': shiftId,
+          'customer_id': customerId,
+        },
+        where: 'id = ?',
+        whereArgs: [transactionId],
+      );
+
+      if (live != null) {
+        final now = DateTime.now().toIso8601String();
+        for (final item in resolvedItems) {
+          await Outbox.add(
+            txn,
+            'movement',
+            {
+              'id': newLiveId(),
+              'productId': await Outbox.serverIdFor(txn, item.productId),
+              'delta': -item.quantity,
+              'reason': 'sale',
+              'reference': transaction.transactionNumber,
+              if (shiftId != null) 'shiftId': shiftId,
+              'occurredAt': now,
+            },
+            branchKey: live.branchKey,
+          );
+        }
+      }
+
+      if (isCredit) {
+        final owed = totalAmount - (paymentAmount < totalAmount ? paymentAmount : totalAmount);
+        if (owed > 0) {
+          await UtangService().addCredit(
+            customerId!,
+            owed,
+            reference: transaction.transactionNumber,
+            executor: txn,
+            context: live,
+          );
+        }
       }
 
       return transactionId;
@@ -147,7 +204,7 @@ class TransactionRepository {
   }
 
   /// Delete transaction
-  Future<int> deleteTransaction(int id) async {
+  Future<int> deleteTransaction(int id, {LiveContext? live}) async {
     final db = await _dbHelper.database;
 
     return await db.transaction((txn) async {
@@ -156,6 +213,36 @@ class TransactionRepository {
         where: 'transaction_id = ?',
         whereArgs: [id],
       );
+      final sale = (await txn.query('transactions', where: 'id = ?', whereArgs: [id], limit: 1)).firstOrNull;
+      if (live != null && sale != null) {
+        // Voiding a sale puts the goods back on the shelf for every phone.
+        final now = DateTime.now().toIso8601String();
+        for (final item in items) {
+          await Outbox.add(
+            txn,
+            'movement',
+            {
+              'id': newLiveId(),
+              'productId': await Outbox.serverIdFor(txn, item['product_id'] as int),
+              'delta': item['quantity'] as int,
+              'reason': 'return',
+              'reference': sale['transaction_number'],
+              'occurredAt': now,
+            },
+            branchKey: live.branchKey,
+          );
+        }
+        final customerId = sale['customer_id'] as String?;
+        if (sale['payment_method'] == 'credit' && customerId != null) {
+          final total = (sale['total_amount'] as num).toDouble();
+          final paid = ((sale['payment_amount'] as num?) ?? 0).toDouble();
+          final owed = total - (paid < total ? paid : total);
+          if (owed > 0) {
+            await UtangService().addVoidCredit(customerId, owed,
+                reference: sale['transaction_number'] as String?, executor: txn, context: live);
+          }
+        }
+      }
 
       for (final item in items) {
         await txn.rawUpdate(

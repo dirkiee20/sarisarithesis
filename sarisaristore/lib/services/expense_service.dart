@@ -2,6 +2,9 @@ import 'dart:async';
 
 import '../data/repositories/expense_repository.dart';
 import '../data/models/expense_model.dart';
+import '../data/database/database_helper.dart';
+import 'live/live_sync_service.dart';
+import 'shift_service.dart';
 import 'summary_sync_service.dart';
 
 /// Service for Expense business logic
@@ -20,6 +23,15 @@ class ExpenseService {
     }
 
     final result = await _expenseRepository.createExpense(expense);
+    // Who paid it, and from which shift's drawer.
+    final live = await LiveContext.load();
+    final db = await DatabaseHelper.instance.database;
+    await db.update(
+      'expenses',
+      {'cashier_id': live?.userId, 'shift_id': ShiftService.instance.current?.id},
+      where: 'id = ?',
+      whereArgs: [result],
+    );
     unawaited(_syncForDate(expense.expenseDate));
     return result;
   }

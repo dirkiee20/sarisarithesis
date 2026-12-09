@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_export.dart';
 import '../../services/device_branch_service.dart';
+import '../../services/live/live_sync_service.dart';
+import '../../services/shift_service.dart';
 import '../../widgets/cashier_assistant_bubble.dart';
 import '../../widgets/custom_bottom_bar.dart';
 
@@ -365,6 +367,56 @@ class _AccountScreenState extends State<AccountScreen> {
                     ),
                   ),
 
+                  // ── Shift & utang ───────────────────────────────
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([ShiftService.instance, LiveSyncService.instance]),
+                        builder: (context, _) {
+                          final shift = ShiftService.instance.current;
+                          final sync = LiveSyncService.instance;
+                          return _SectionCard(
+                            title: 'Shift & Utang',
+                            children: [
+                              _ActionTile(
+                                icon: Icons.badge_outlined,
+                                label: shift == null ? 'Start my shift' : 'My shift',
+                                iconColor: shift == null ? const Color(0xFF4F46E5) : const Color(0xFF16A34A),
+                                trailing: Text(
+                                  shift == null
+                                      ? 'Not on shift'
+                                      : 'Since ${TimeOfDay.fromDateTime(shift.startedAt).format(context)}',
+                                  style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF64748B)),
+                                ),
+                                onTap: () => Navigator.pushNamed(context, AppRoutes.shift),
+                              ),
+                              _ActionTile(
+                                icon: Icons.menu_book_outlined,
+                                label: 'Utang (credit)',
+                                onTap: () => Navigator.pushNamed(context, AppRoutes.utang),
+                              ),
+                              _InfoTile(
+                                icon: sync.online ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                                label: 'Branch stock sync',
+                                value: !sync.running
+                                    ? 'Off'
+                                    : sync.pending > 0
+                                        ? '${sync.pending} waiting to send'
+                                        : sync.lastSyncAt == null
+                                            ? 'Connecting...'
+                                            : sync.online
+                                                ? 'Live · ${TimeOfDay.fromDateTime(sync.lastSyncAt!).format(context)}'
+                                                : 'Offline',
+                                valueColor: sync.online ? const Color(0xFF16A34A) : const Color(0xFFF59E0B),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+
                   // ── App settings ────────────────────────────────
                   SliverToBoxAdapter(
                     child: Padding(
@@ -406,17 +458,10 @@ class _AccountScreenState extends State<AccountScreen> {
                       child: _SectionCard(
                         title: 'Subscription & Billing',
                         children: [
-                          _ActionTile(
-                            icon: Icons.upgrade_rounded,
-                            label: 'Upgrade Plan',
-                            iconColor: const Color(0xFF4F46E5),
-                            labelColor: const Color(0xFF4F46E5),
-                            onTap: () => _showComingSoon('Upgrade Plan'),
-                          ),
-                          _ActionTile(
+                          _InfoTile(
                             icon: Icons.receipt_long_outlined,
-                            label: 'Billing History',
-                            onTap: () => _showComingSoon('Billing History'),
+                            label: 'Plan & payments',
+                            value: 'In the Owner app',
                           ),
                         ],
                       ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:sizer/sizer.dart';
@@ -5,6 +6,7 @@ import 'package:sizer/sizer.dart';
 import '../../core/app_export.dart';
 import '../../core/api_client.dart';
 import '../../services/auth_service.dart';
+import '../../services/shift_service.dart';
 import 'package:dio/dio.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -132,7 +134,9 @@ class _RegisterScreenState extends State<RegisterScreen>
           userRole: data['user']['role'] ?? 'owner',
           tenantId: data['tenant']['id'],
           tenantName: data['tenant']['businessName'] ?? 'SariSari Pro Store',
+          userId: data['user']['id']?.toString(),
         );
+        unawaited(ShiftService.startLive());
 
         if (!mounted) return;
         Navigator.of(context).pushReplacementNamed(AppRoutes.onboarding);

@@ -444,6 +444,16 @@ router.post(
   })
 );
 
+const SHIFT_MONEY = ['opening_cash', 'sales_total', 'cash_sales', 'gcash_sales', 'credit_sales',
+  'credit_collected_cash', 'cash_expenses', 'expected_cash', 'counted_cash', 'cash_difference'];
+/** Shift row with money as numbers (Postgres returns NUMERIC as text). */
+function shiftOut(row) {
+  if (!row) return row;
+  const out = { ...row };
+  for (const key of SHIFT_MONEY) if (out[key] !== null && out[key] !== undefined) out[key] = Number(out[key]);
+  return out;
+}
+
 async function loadShift(req) {
   if (!isUuid(req.params.id)) throw httpError(404, 'Shift not found');
   const result = await pool.query('SELECT * FROM shifts WHERE id = $1 AND tenant_id = $2', [req.params.id, req.tenantId]);
@@ -494,7 +504,7 @@ router.post(
       ]
     );
     if (!result.rows[0]) throw httpError(409, 'This shift has already ended.');
-    res.json({ shift: result.rows[0] });
+    res.json({ shift: shiftOut(result.rows[0]) });
   })
 );
 
@@ -512,7 +522,7 @@ router.post(
        WHERE id = $1 AND status = 'open' RETURNING *`,
       [shift.id, req.user.id, reason]
     );
-    res.json({ shift: result.rows[0] });
+    res.json({ shift: shiftOut(result.rows[0]) });
   })
 );
 

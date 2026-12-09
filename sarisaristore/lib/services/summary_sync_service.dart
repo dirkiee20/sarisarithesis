@@ -8,6 +8,10 @@ import 'device_branch_service.dart';
 
 class SummarySyncService {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
+  String? _cashierId;
+
+  /// SQL condition limiting rows to this cashier (always true when unknown).
+  String _mine(String alias) => _cashierId == null ? '1 = 1' : "$alias.cashier_id = '${_cashierId!.replaceAll("'", "")}'";
 
   /// Syncs the summaries for the last few days to ensure offline transactions are captured
   Future<bool> syncToday({bool throwOnError = false, int daysToSync = 3}) async {
@@ -57,6 +61,17 @@ class SummarySyncService {
     DateTime start,
     DateTime end,
   ) async {
+    // A phone can be shared by cashiers taking turns: each one's summary has
+    // only their own sales and expenses. Records from before cashiers were
+    // tracked belong to whoever syncs first.
+    final prefs0 = await SharedPreferences.getInstance();
+    _cashierId = prefs0.getString('auth_user_id');
+    if (_cashierId != null) {
+      final db = await _dbHelper.database;
+      await db.rawUpdate('UPDATE transactions SET cashier_id = ? WHERE cashier_id IS NULL', [_cashierId]);
+      await db.rawUpdate('UPDATE expenses SET cashier_id = ? WHERE cashier_id IS NULL', [_cashierId]);
+    }
+
     final sales = await _getSalesSummary(start, end);
     final expenses = await _getExpenseSummary(start, end);
     final payments = await _getPaymentBreakdown(start, end);
@@ -100,7 +115,7 @@ class SummarySyncService {
         COALESCE(SUM(total_profit), 0) AS gross_profit,
         COALESCE(SUM(total_amount - total_profit), 0) AS total_cost
       FROM transactions t
-      WHERE t.transaction_date >= ? AND t.transaction_date < ?
+      WHERE t.transaction_date >= ? AND t.transaction_date < ? AND ${_mine('t')}
       ''',
       [start.toIso8601String(), end.toIso8601String()],
     );
@@ -109,7 +124,7 @@ class SummarySyncService {
       SELECT COALESCE(SUM(ti.quantity), 0) AS items_sold_count
       FROM transaction_items ti
       JOIN transactions t ON t.id = ti.transaction_id
-      WHERE t.transaction_date >= ? AND t.transaction_date < ?
+      WHERE t.transaction_date >= ? AND t.transaction_date < ? AND ${_mine('t')}
       ''',
       [start.toIso8601String(), end.toIso8601String()],
     );
@@ -136,16 +151,16 @@ class SummarySyncService {
       SELECT
         COUNT(*) AS expense_count,
         COALESCE(SUM(amount), 0) AS total
-      FROM expenses
-      WHERE expense_date >= ? AND expense_date < ?
+      FROM expenses e
+      WHERE expense_date >= ? AND expense_date < ? AND ${_mine('e')}
       ''',
       [start.toIso8601String(), end.toIso8601String()],
     );
     final categoryRows = await db.rawQuery(
       '''
       SELECT category, COALESCE(SUM(amount), 0) AS total
-      FROM expenses
-      WHERE expense_date >= ? AND expense_date < ?
+      FROM expenses e
+      WHERE expense_date >= ? AND expense_date < ? AND ${_mine('e')}
       GROUP BY category
       ''',
       [start.toIso8601String(), end.toIso8601String()],
@@ -177,8 +192,8 @@ class SummarySyncService {
         COALESCE(payment_method, 'cash') AS payment_method,
         COUNT(*) AS transaction_count,
         COALESCE(SUM(total_amount), 0) AS amount
-      FROM transactions
-      WHERE transaction_date >= ? AND transaction_date < ?
+      FROM transactions t
+      WHERE transaction_date >= ? AND transaction_date < ? AND ${_mine('t')}
       GROUP BY COALESCE(payment_method, 'cash')
       ''',
       [start.toIso8601String(), end.toIso8601String()],
@@ -242,6 +257,7 @@ class SummarySyncService {
         ON t.id = ti.transaction_id
        AND t.transaction_date >= ?
        AND t.transaction_date < ?
+       AND ${_mine('t')}
       GROUP BY p.name, p.category, p.stock, p.selling_price
       ORDER BY sales_revenue DESC, units_sold DESC, p.name ASC
       ''',

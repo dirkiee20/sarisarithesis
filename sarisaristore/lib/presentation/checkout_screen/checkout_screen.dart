@@ -7,6 +7,9 @@ import 'package:sizer/sizer.dart';
 import '../../core/app_export.dart';
 import '../../data/models/product_model.dart';
 import '../../services/transaction_service.dart';
+import '../../services/utang_service.dart';
+import '../shift/shift_screen.dart';
+import '../utang/utang_screen.dart';
 import './widgets/cart_item_widget.dart';
 
 class CheckoutScreen extends StatefulWidget {
@@ -42,6 +45,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String? _customerName;
   String? _customerContact;
   bool _showCustomerDetails = false;
+
+  // Utang (credit) sale: who owes the store.
+  Customer? _utangCustomer;
 
   @override
   void initState() {
@@ -281,6 +287,96 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  /// Selling needs an open shift; an utang sale needs a customer.
+  Future<bool> _readyToSell(double total) async {
+    if (!await ensureOnShift(context)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Start your shift before selling.')),
+        );
+      }
+      return false;
+    }
+    if (_selectedPaymentMethod != 'credit') return true;
+    _utangCustomer ??= await pickUtangCustomer(context);
+    if (!mounted) return false;
+    if (_utangCustomer == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose who is buying on utang.')),
+      );
+      return false;
+    }
+    final down = _paymentAmount ?? 0;
+    if (down > total) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('The down payment is more than the total.')),
+      );
+      return false;
+    }
+    final c = _utangCustomer!;
+    final after = c.balance + total - down;
+    if (c.creditLimit != null && after > c.creditLimit!) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('Over the credit limit'),
+          content: Text('${c.name} would owe ₱${after.toStringAsFixed(2)}, over their limit of '
+              '₱${c.creditLimit!.toStringAsFixed(2)}. Continue anyway?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue')),
+          ],
+        ),
+      );
+      return go == true;
+    }
+    return true;
+  }
+
+  /// Shown under the payment methods when "Credit" (utang) is picked.
+  Widget _utangCustomerTile(double total) {
+    if (_selectedPaymentMethod != 'credit') return const SizedBox.shrink();
+    final c = _utangCustomer;
+    final owed = total - (_paymentAmount ?? 0).clamp(0, total);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppTheme.warningLight.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.warningLight.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.menu_book_rounded, color: AppTheme.warningLight),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(c == null ? 'Utang: choose the customer' : 'Utang: ${c.name}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(
+                  c == null
+                      ? 'Down payment is optional; enter 0 if none.'
+                      : 'Adds ₱${owed.toStringAsFixed(2)}${c.balance > 0 ? ' (now owes ₱${c.balance.toStringAsFixed(2)})' : ''}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              final picked = await pickUtangCustomer(context);
+              if (picked != null) setState(() => _utangCustomer = picked);
+            },
+            child: Text(c == null ? 'Choose' : 'Change'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _completePurchase() async {
     if (_cartItems.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -292,7 +388,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
 
-    if (_selectedPaymentMethod == null || _paymentAmount == null) {
+    if (_selectedPaymentMethod == null ||
+        (_paymentAmount == null && _selectedPaymentMethod != 'credit')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content:
@@ -303,7 +400,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
 
-    if (_paymentAmount! < _cartTotal) {
+    if (!await _readyToSell(_cartTotal)) return;
+
+    if (_selectedPaymentMethod != 'credit' && _paymentAmount! < _cartTotal) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Payment amount is insufficient'),
@@ -331,9 +430,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       await _transactionService.createTransaction(
         transactionItems,
         paymentMethod: _selectedPaymentMethod!,
-        paymentAmount: _paymentAmount!,
-        customerName: _customerName,
-        customerContact: _customerContact,
+        paymentAmount: _paymentAmount ?? 0,
+        customerName: _utangCustomer?.name ?? _customerName,
+        customerContact: _utangCustomer?.contact ?? _customerContact,
+        customerId: _selectedPaymentMethod == 'credit' ? _utangCustomer?.id : null,
       );
 
       HapticFeedback.mediumImpact();
@@ -445,7 +545,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
 
-    if (_selectedPaymentMethod == null || _paymentAmount == null) {
+    if (_selectedPaymentMethod == null ||
+        (_paymentAmount == null && _selectedPaymentMethod != 'credit')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content:
@@ -456,7 +557,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
 
-    if (_paymentAmount! < _singleProductTotal) {
+    if (!await _readyToSell(_singleProductTotal)) return;
+
+    if (_selectedPaymentMethod != 'credit' && _paymentAmount! < _singleProductTotal) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Payment amount is insufficient'),
@@ -482,9 +585,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       await _transactionService.createTransaction(
         transactionItems,
         paymentMethod: _selectedPaymentMethod!,
-        paymentAmount: _paymentAmount!,
-        customerName: _customerName,
-        customerContact: _customerContact,
+        paymentAmount: _paymentAmount ?? 0,
+        customerName: _utangCustomer?.name ?? _customerName,
+        customerContact: _utangCustomer?.contact ?? _customerContact,
+        customerId: _selectedPaymentMethod == 'credit' ? _utangCustomer?.id : null,
       );
 
       HapticFeedback.mediumImpact();
@@ -888,6 +992,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         paymentOption('Credit', 'credit'),
                       ],
                     ),
+                    _utangCustomerTile(_cartTotal),
 
                     const SizedBox(height: 12),
 
@@ -1636,6 +1741,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                     ],
                   ),
+                  _utangCustomerTile(_singleProductTotal),
 
                   SizedBox(height: 2.h),
 

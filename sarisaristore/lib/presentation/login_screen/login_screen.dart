@@ -1,3 +1,4 @@
+import 'dart:async';
 // ignore_for_file: unused_element_parameter
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:sizer/sizer.dart';
 import '../../core/app_export.dart';
 import '../../core/api_client.dart';
 import '../../services/auth_service.dart';
+import '../../services/shift_service.dart';
 import 'package:dio/dio.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -83,9 +85,11 @@ class _LoginScreenState extends State<LoginScreen>
           userRole: data['user']['role'] ?? 'owner',
           tenantId: data['tenant']['id'],
           tenantName: data['tenant']['businessName'] ?? 'SariSari Pro Store',
+          userId: data['user']['id']?.toString(),
           branchId: data['user']['branchId']?.toString(),
           branchName: data['user']['branchName']?.toString(),
         );
+        unawaited(ShiftService.startLive());
 
         if (!mounted) return;
         Navigator.of(context).pushReplacementNamed(AppRoutes.productsTab);

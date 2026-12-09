@@ -12,6 +12,8 @@ import '../presentation/assistant/cashier_assistant_screen.dart';
 import '../presentation/checkout_screen/checkout_screen.dart';
 import '../presentation/expenses_screen/expenses_screen.dart';
 import '../presentation/account_screen/account_screen.dart';
+import '../presentation/shift/shift_screen.dart';
+import '../presentation/utang/utang_screen.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -28,6 +30,8 @@ class AppRoutes {
   static const String checkout = '/checkout';
   static const String expenses = '/expenses';
   static const String account = '/account';
+  static const String shift = '/shift';
+  static const String utang = '/utang';
 
   static Map<String, WidgetBuilder> routes = {
     initial: (context) => const SplashScreen(),
@@ -42,6 +46,8 @@ class AppRoutes {
     cashierAssistant: (context) => const CashierAssistantScreen(),
     expenses: (context) => const ExpensesScreen(),
     account: (context) => const AccountScreen(),
+    shift: (context) => const ShiftScreen(),
+    utang: (context) => const UtangScreen(),
     editProduct: (context) {
       final product =
           ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;

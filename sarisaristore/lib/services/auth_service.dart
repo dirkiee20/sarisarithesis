@@ -5,6 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
 import 'device_branch_service.dart';
+import 'live/live_sync_service.dart';
+import 'shift_service.dart';
 import 'plan_service.dart';
 
 /// Manages local auth state for the SaaS app.
@@ -20,6 +22,7 @@ class AuthService extends ChangeNotifier {
   static const _keyOnboarded = 'auth_onboarded';
   static const _keyBranchId = 'auth_branch_id';
   static const _keyBranchName = 'auth_branch_name';
+  static const _keyUserId = 'auth_user_id';
 
   String? _token;
   String? _refreshToken;
@@ -70,6 +73,7 @@ class AuthService extends ChangeNotifier {
     required String tenantName,
     String? branchId,
     String? branchName,
+    String? userId,
   }) async {
     _token = token;
     _refreshToken = refreshToken;
@@ -90,6 +94,7 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_keyTenantName, tenantName);
     await prefs.setBool(_keyOnboarded, true);
     await _saveBranch(prefs, branchId, branchName);
+    if (userId != null) await prefs.setString(_keyUserId, userId);
     // Cache the store's plan so plan limits work offline.
     unawaited(PlanService().refresh());
 
@@ -118,6 +123,11 @@ class AuthService extends ChangeNotifier {
     await prefs.setBool(_keyOnboarded, false);
     await prefs.remove(_keyBranchId);
     await prefs.remove(_keyBranchName);
+    await prefs.remove(_keyUserId);
+    // Local sales stay on the phone for the next cashier; only live syncing
+    // and the shift state stop.
+    LiveSyncService.instance.stop();
+    await ShiftService.instance.clearLocal();
     await DeviceBranchService().clear();
     await PlanService().clear();
 
