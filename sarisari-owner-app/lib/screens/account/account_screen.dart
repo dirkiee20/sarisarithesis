@@ -207,18 +207,14 @@ class _AccountScreenState extends State<AccountScreen> {
               child: _SectionCard(title: 'Subscription', children: [
                 _ActionRow(
                     icon: Icons.upgrade_rounded,
-                    label: 'Upgrade Plan',
+                    label: 'Plan & Upgrade',
                     iconColor: OwnerTheme.primary,
                     labelColor: OwnerTheme.primary,
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('Upgrade — coming soon')))),
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.billing)),
                 _ActionRow(
                     icon: Icons.receipt_outlined,
-                    label: 'Billing History',
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                            content: Text('Billing — coming soon')))),
+                    label: 'Billing & Payments',
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.billing)),
               ]),
             ),
           ),

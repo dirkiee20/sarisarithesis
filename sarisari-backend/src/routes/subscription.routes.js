@@ -1,6 +1,6 @@
 const express = require('express');
 const pool = require('../config/database');
-const { authenticate } = require('../middleware/auth.middleware');
+const { authenticateForBilling, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { getPlan, planMatrix } = require('../config/plans');
 const {
@@ -11,9 +11,15 @@ const {
 } = require('../config/policies');
 const { DAYS_OVERDUE_SQL, describeBilling } = require('../services/enforcement.service');
 const { scansThisMonth } = require('./stock-recognition.routes');
+const {
+  PAYMENT_METHODS,
+  getBillingSettings,
+  submitPayment,
+} = require('../services/billing.service');
 
 const router = express.Router();
-router.use(authenticate);
+// A store suspended for non-payment can still reach these, so it can pay.
+router.use(authenticateForBilling);
 
 // ── GET /api/subscription ──────────────────────────────────────────────────
 // The store's plan, what it allows, current usage and billing status.
@@ -29,7 +35,19 @@ router.get(
     const tenant = tenantResult.rows[0];
     const plan = getPlan(tenant.subscription_tier);
 
+    const [howToPay, latestSubmission] = await Promise.all([
+      getBillingSettings(),
+      pool.query(
+        `SELECT * FROM payment_submissions WHERE tenant_id = $1
+         ORDER BY created_at DESC LIMIT 1`,
+        [req.tenantId]
+      ),
+    ]);
+
     res.json({
+      suspensionReason: tenant.subscription_status === 'suspended' ? tenant.suspension_reason : null,
+      howToPay: { ...howToPay, methods: PAYMENT_METHODS },
+      latestSubmission: latestSubmission.rows[0] || null,
       plan: {
         tier: plan.tier,
         name: plan.name,
@@ -51,6 +69,46 @@ router.get(
         birCorNumber: tenant.bir_cor_number,
         businessPermitNumber: tenant.business_permit_number,
       },
+    });
+  })
+);
+
+// ── GET /api/subscription/payments ─────────────────────────────────────────
+// The store's subscription payments (receipts), newest first.
+router.get(
+  '/payments',
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const [payments, submissions] = await Promise.all([
+      pool.query(
+        `SELECT id, tier, months, amount, vat_amount, net_amount, period_start, period_end,
+                method, reference, paid_at
+         FROM subscription_payments WHERE tenant_id = $1
+         ORDER BY paid_at DESC LIMIT 36`,
+        [req.tenantId]
+      ),
+      pool.query(
+        `SELECT id, tier, months, amount, method, reference, paid_on, status, review_note,
+                created_at, reviewed_at
+         FROM payment_submissions WHERE tenant_id = $1
+         ORDER BY created_at DESC LIMIT 20`,
+        [req.tenantId]
+      ),
+    ]);
+    res.json({ payments: payments.rows, submissions: submissions.rows });
+  })
+);
+
+// ── POST /api/subscription/payment-submissions ─────────────────────────────
+// The owner paid (e.g. by GCash) and sends the reference for confirmation.
+router.post(
+  '/payment-submissions',
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const result = await submitPayment(req.tenantId, req.user.id, req.body || {});
+    res.status(201).json({
+      ...result,
+      message: 'Payment sent. We will confirm it soon.',
     });
   })
 );

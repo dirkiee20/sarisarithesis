@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import api from '@/lib/api';
+import PaymentSubmissions from '@/components/PaymentSubmissions';
 import {
   BILLING_BADGES,
   SEVERITY_BADGES,
@@ -14,7 +15,7 @@ const PLAN_PRICES = { pro: 299, enterprise: 999 };
 const PAYMENT_METHODS = ['cash', 'gcash', 'maya', 'bank transfer', 'card'];
 
 export default function TenantBilling({ data, policies, onChanged }) {
-  const { tenant, billing, plan, payments = [], violations = [], events = [] } = data;
+  const { tenant, billing, plan, payments = [], violations = [], events = [], submissions = [] } = data;
   const [modal, setModal] = useState(null);
 
   const openViolations = violations.filter((v) => v.status === 'open');
@@ -97,6 +98,15 @@ export default function TenantBilling({ data, policies, onChanged }) {
           )}
         </div>
       </div>
+
+      {submissions.some((s) => s.status === 'pending') && (
+        <PaymentSubmissions
+          submissions={submissions.map((s) => ({ ...s, business_name: tenant.business_name }))}
+          onChanged={onChanged}
+          showStore={false}
+          title="Payment sent by the owner"
+        />
+      )}
 
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-header">

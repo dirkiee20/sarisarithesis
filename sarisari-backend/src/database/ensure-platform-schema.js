@@ -111,6 +111,33 @@ async function ensurePlatformSchema() {
     )
   `);
 
+  // Payments an owner reports (e.g. a GCash reference) for the admin to
+  // confirm; confirming records a subscription payment.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payment_submissions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL,
+      months INTEGER NOT NULL DEFAULT 1 CHECK (months BETWEEN 1 AND 24),
+      amount DECIMAL(12,2) NOT NULL CHECK (amount > 0),
+      method TEXT NOT NULL,
+      reference TEXT NOT NULL,
+      paid_on DATE,
+      note TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'rejected')),
+      review_note TEXT,
+      payment_id UUID REFERENCES subscription_payments(id) ON DELETE SET NULL,
+      submitted_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      reviewed_by UUID REFERENCES platform_admins(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reviewed_at TIMESTAMPTZ
+    )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_payment_submissions_status
+    ON payment_submissions(status, created_at)
+  `);
+
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_subscription_payments_tenant
     ON subscription_payments(tenant_id, paid_at)

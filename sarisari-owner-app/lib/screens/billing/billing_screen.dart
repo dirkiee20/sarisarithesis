@@ -1,0 +1,388 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:sizer/sizer.dart';
+
+import '../../core/billing_service.dart';
+import '../../core/owner_data_service.dart';
+import '../../theme/owner_theme.dart';
+import 'pay_screen.dart';
+import 'plans_screen.dart';
+
+/// The store's plan, what's due, how to pay, and past payments.
+class BillingScreen extends StatefulWidget {
+  const BillingScreen({super.key});
+
+  @override
+  State<BillingScreen> createState() => _BillingScreenState();
+}
+
+class _BillingScreenState extends State<BillingScreen> {
+  BillingInfo? _info;
+  List<SubscriptionPayment> _payments = const [];
+  List<PaymentSubmission> _submissions = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      const service = BillingService();
+      final results = await Future.wait([service.load(), service.history()]);
+      final history = results[1] as ({List<SubscriptionPayment> payments, List<PaymentSubmission> submissions});
+      if (!mounted) return;
+      setState(() {
+        _info = results[0] as BillingInfo;
+        _payments = history.payments;
+        _submissions = history.submissions;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = OwnerDataService.errorMessage(e, fallback: 'Unable to load billing.');
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _pay({String? tier}) async {
+    final info = _info;
+    if (info == null) return;
+    final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => PayScreen(info: info, tier: tier ?? (info.tier == 'free' ? 'pro' : info.tier)),
+    ));
+    if (sent == true) await _load();
+  }
+
+  Future<void> _changePlan() async {
+    final info = _info;
+    if (info == null) return;
+    final tier = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => PlansScreen(currentTier: info.tier)),
+    );
+    if (tier != null) await _pay(tier: tier);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = _info;
+    return Scaffold(
+      backgroundColor: OwnerTheme.background,
+      appBar: AppBar(
+        title: const Text('Billing & Payments'),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: OwnerTheme.border),
+        ),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(6.w),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(_error!, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      ElevatedButton(onPressed: _load, child: const Text('Retry')),
+                    ]),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 4.h),
+                    children: [
+                      _PlanCard(info: info!, onPay: () => _pay(), onChangePlan: _changePlan),
+                      if (info.latestSubmission != null &&
+                          info.latestSubmission!.status != 'confirmed') ...[
+                        SizedBox(height: 1.5.h),
+                        _SubmissionBanner(submission: info.latestSubmission!, onRetry: () => _pay()),
+                      ],
+                      SizedBox(height: 2.5.h),
+                      const _SectionTitle('Payment history'),
+                      SizedBox(height: 1.h),
+                      if (_payments.isEmpty)
+                        const _Empty('No payments yet.')
+                      else
+                        ..._payments.map((p) => _PaymentTile(payment: p)),
+                      if (_submissions.any((s) => s.status == 'rejected')) ...[
+                        SizedBox(height: 2.h),
+                        const _SectionTitle('Not accepted'),
+                        SizedBox(height: 1.h),
+                        ..._submissions
+                            .where((s) => s.status == 'rejected')
+                            .map((s) => _SubmissionBanner(submission: s)),
+                      ],
+                    ],
+                  ),
+                ),
+    );
+  }
+}
+
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({required this.info, required this.onPay, required this.onChangePlan});
+  final BillingInfo info;
+  final VoidCallback onPay;
+  final VoidCallback onChangePlan;
+
+  Color get _stateColor {
+    switch (info.state) {
+      case 'grace':
+      case 'due_today':
+        return OwnerTheme.warning;
+      case 'overdue':
+      case 'suspended':
+        return OwnerTheme.error;
+      case 'due_soon':
+        return OwnerTheme.primaryLight;
+      default:
+        return OwnerTheme.accent;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isFree = info.tier == 'free';
+    return Container(
+      padding: EdgeInsets.all(4.w),
+      decoration: BoxDecoration(gradient: OwnerTheme.headerGradient, borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('${info.planName} plan',
+                  style: GoogleFonts.inter(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _stateColor.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: _stateColor.withValues(alpha: 0.5)),
+                ),
+                child: Text(isFree ? 'Free' : _shortState(info.state),
+                    style: GoogleFonts.inter(color: _stateColor, fontSize: 11.5, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            isFree ? 'No monthly payment' : '${peso(info.monthlyPrice)} / month · VAT included',
+            style: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+          ),
+          if (!isFree) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _HeaderStat(label: 'Next due date', value: prettyDate(info.nextDueDate)),
+                _HeaderStat(label: 'Amount due', value: peso(info.monthlyPrice)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(info.stateLabel,
+                style: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5)),
+          ],
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              if (!isFree)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: info.hasPendingPayment ? null : onPay,
+                    icon: const Icon(Icons.payments_outlined, size: 18),
+                    label: Text(info.hasPendingPayment ? 'Payment sent' : 'Pay now'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: OwnerTheme.primary,
+                      disabledBackgroundColor: Colors.white.withValues(alpha: 0.3),
+                      disabledForegroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+              if (!isFree) const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: info.hasPendingPayment ? null : onChangePlan,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+                  ),
+                  child: Text(isFree ? 'Upgrade plan' : 'Change plan'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _shortState(String state) => const {
+        'current': 'Paid up',
+        'due_soon': 'Due soon',
+        'due_today': 'Due today',
+        'grace': 'Past due',
+        'overdue': 'Overdue',
+        'suspended': 'Suspended',
+      }[state] ??
+      'Active';
+}
+
+class _HeaderStat extends StatelessWidget {
+  const _HeaderStat({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(value, style: GoogleFonts.inter(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+          Text(label, style: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.6), fontSize: 11.5)),
+        ]),
+      );
+}
+
+class _SubmissionBanner extends StatelessWidget {
+  const _SubmissionBanner({required this.submission, this.onRetry});
+  final PaymentSubmission submission;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final rejected = submission.status == 'rejected';
+    final color = rejected ? OwnerTheme.error : OwnerTheme.primary;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(rejected ? Icons.error_outline_rounded : Icons.hourglass_top_rounded, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(rejected ? 'Payment not accepted' : 'Waiting for confirmation',
+                    style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: color)),
+                const SizedBox(height: 2),
+                Text(
+                  '${peso(submission.amount)} by ${submission.method} · ref ${submission.reference} · sent ${submission.sentOn}',
+                  style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary),
+                ),
+                if (rejected && submission.reviewNote.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(submission.reviewNote, style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textPrimary)),
+                ],
+                if (!rejected)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('We usually confirm within one business day.',
+                        style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textMuted)),
+                  ),
+                if (rejected && onRetry != null)
+                  TextButton(onPressed: onRetry, child: const Text('Send again')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PaymentTile extends StatelessWidget {
+  const _PaymentTile({required this.payment});
+  final SubscriptionPayment payment;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = payment;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: OwnerTheme.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: OwnerTheme.accent.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.receipt_long_rounded, color: OwnerTheme.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${p.tier[0].toUpperCase()}${p.tier.substring(1)} · ${p.months} month${p.months == 1 ? '' : 's'}',
+                    style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                Text(p.covers, style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary)),
+                Text('Paid ${p.paidOn} · ${p.method}${p.reference.isEmpty ? '' : ' · ${p.reference}'}',
+                    style: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.textMuted)),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(peso(p.amount), style: GoogleFonts.inter(fontWeight: FontWeight.w800)),
+              Text('VAT ${peso(p.vat)}', style: GoogleFonts.inter(fontSize: 11, color: OwnerTheme.textMuted)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(text,
+      style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary));
+}
+
+class _Empty extends StatelessWidget {
+  const _Empty(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: OwnerTheme.border),
+        ),
+        child: Text(text, style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textMuted)),
+      );
+}

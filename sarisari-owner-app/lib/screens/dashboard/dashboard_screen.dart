@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../../core/billing_service.dart';
 import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
 import '../../routes/app_routes.dart';
@@ -21,6 +22,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   OwnerDashboardData? _data;
   bool _loading = true;
   String? _error;
+  BillingInfo? _billing;
+  bool _suspended = false;
   @override
   void initState() {
     super.initState();
@@ -33,6 +36,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _error = null;
     });
 
+    // Billing status is reachable even when the store is suspended.
+    final billing = await const BillingService().load().then<BillingInfo?>((b) => b).catchError((_) => null);
+    if (mounted) setState(() => _billing = billing);
+
     try {
       // Fresh per-branch numbers for the "Branches today" card.
       await BranchScope.instance.refresh().catchError((_) => BranchList(
@@ -41,11 +48,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (!mounted) return;
       setState(() {
         _data = data;
+        _suspended = false;
         _loading = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
+        _suspended = BillingService.isSuspendedError(e);
         _error = 'Unable to load dashboard data.';
         _loading = false;
       });
@@ -108,6 +117,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return const Scaffold(
         backgroundColor: OwnerTheme.background,
         body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_suspended) {
+      return _SuspendedView(
+        billing: _billing,
+        onPay: () async {
+          await Navigator.pushNamed(context, AppRoutes.billing);
+          await _loadDashboard();
+        },
+        onRetry: _loadDashboard,
       );
     }
 
@@ -229,6 +249,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
+
+          // ── Billing reminder ─────────────────────────
+          if (_billing != null && (_billing!.needsAttention || _billing!.hasPendingPayment))
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 0),
+                child: _BillingReminder(
+                  billing: _billing!,
+                  onTap: () async {
+                    await Navigator.pushNamed(context, AppRoutes.billing);
+                    await _loadDashboard();
+                  },
+                ),
+              ),
+            ),
 
           // ── KPI Cards ────────────────────────────────
           SliverToBoxAdapter(
@@ -914,3 +949,125 @@ class _TopProductItem extends StatelessWidget {
 
 
 
+
+
+/// Dashboard banner: renewal coming up, late, or payment waiting for review.
+class _BillingReminder extends StatelessWidget {
+  const _BillingReminder({required this.billing, required this.onTap});
+  final BillingInfo billing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = billing.hasPendingPayment;
+    final late = const {'grace', 'overdue', 'suspended'}.contains(billing.state);
+    final color = pending
+        ? OwnerTheme.primary
+        : late
+            ? OwnerTheme.error
+            : OwnerTheme.warning;
+    return Material(
+      color: color.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: color.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              Icon(pending ? Icons.hourglass_top_rounded : Icons.event_note_rounded, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      pending ? 'Payment sent' : late ? 'Payment overdue' : 'Payment reminder',
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: color),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      pending
+                          ? 'We received your payment details and will confirm them soon.'
+                          : billing.reminderText,
+                      style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              if (!pending)
+                Text('Pay', style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: color)),
+              Icon(Icons.chevron_right_rounded, color: color),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shown instead of the dashboard while the store is suspended.
+class _SuspendedView extends StatelessWidget {
+  const _SuspendedView({required this.billing, required this.onPay, required this.onRetry});
+  final BillingInfo? billing;
+  final VoidCallback onPay;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = billing?.hasPendingPayment ?? false;
+    return Scaffold(
+      backgroundColor: OwnerTheme.background,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(7.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: OwnerTheme.error.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.lock_clock_rounded, color: OwnerTheme.error, size: 36),
+                ),
+                const SizedBox(height: 18),
+                Text('Your store is suspended',
+                    style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                Text(
+                  pending
+                      ? 'We received your payment and are checking it. Your store reopens as soon as it is confirmed.'
+                      : (billing?.suspensionReason?.isNotEmpty ?? false)
+                          ? '${billing!.suspensionReason}\n\nPay your subscription to reopen your store. Your data is safe.'
+                          : 'Pay your subscription to reopen your store. Your data is safe.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.inter(color: OwnerTheme.textSecondary, height: 1.45),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    onPressed: onPay,
+                    icon: const Icon(Icons.payments_outlined),
+                    label: Text(pending ? 'View payment status' : 'Pay now'),
+                  ),
+                ),
+                TextButton(onPressed: onRetry, child: const Text('Check again')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

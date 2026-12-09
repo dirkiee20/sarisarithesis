@@ -64,6 +64,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="settings-column">
+          <BillingSettingsCard />
           <TaxSettingsCard />
 
           {/* Subscription Tier Pricing */}
@@ -188,6 +189,87 @@ function TaxSettingsCard() {
       </label>
       <button className="btn btn-primary" disabled={saving} onClick={save}>
         {saving ? 'Saving...' : 'Save tax settings'}
+      </button>
+    </div>
+  );
+}
+
+function BillingSettingsCard() {
+  const [settings, setSettings] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api.getBillingSettings().then((r) => setSettings(r.settings)).catch((err) => setError(err.message));
+  }, []);
+
+  if (!settings) {
+    return (
+      <div className="card">
+        <div className="card-header"><div className="card-title">Payment details</div></div>
+        {error ? <div className="error-banner">{error}</div> : <div className="spinner" />}
+      </div>
+    );
+  }
+
+  const field = (key, label, props = {}) => (
+    <div className="form-group">
+      <label className="form-label" htmlFor={`bill-${key}`}>{label}</label>
+      <input
+        id={`bill-${key}`}
+        className="form-input"
+        value={settings[key] ?? ''}
+        onChange={(e) => setSettings((s) => ({ ...s, [key]: e.target.value }))}
+        {...props}
+      />
+    </div>
+  );
+
+  const save = async () => {
+    setSaving(true);
+    setMessage('');
+    setError('');
+    try {
+      const result = await api.saveBillingSettings(settings);
+      setSettings(result.settings);
+      setMessage('Payment details saved. Owners see them on the Pay screen.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <div>
+          <div className="card-title">Payment details</div>
+          <div className="card-subtitle">Where store owners send subscription payments, shown in the owner app</div>
+        </div>
+      </div>
+      {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
+      {message && <div className="note-panel" style={{ marginBottom: 12 }}>{message}</div>}
+      <div className="grid-2" style={{ gap: 12 }}>
+        {field('gcashName', 'GCash account name')}
+        {field('gcashNumber', 'GCash number', { placeholder: '09XX XXX XXXX' })}
+        {field('bankName', 'Bank')}
+        {field('bankAccountName', 'Bank account name')}
+        {field('bankAccountNumber', 'Bank account number')}
+      </div>
+      <div className="form-group">
+        <label className="form-label" htmlFor="bill-instructions">Instructions for owners</label>
+        <textarea
+          id="bill-instructions"
+          className="form-input"
+          rows={3}
+          value={settings.instructions ?? ''}
+          onChange={(e) => setSettings((s) => ({ ...s, instructions: e.target.value }))}
+        />
+      </div>
+      <button className="btn btn-primary" disabled={saving} onClick={save}>
+        {saving ? 'Saving...' : 'Save payment details'}
       </button>
     </div>
   );

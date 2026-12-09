@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
 import { BILLING_BADGES } from '@/lib/format';
+import PaymentSubmissions from '@/components/PaymentSubmissions';
 
 const TIER_COLORS   = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
 const STATUS_COLORS = { active: 'badge-green', inactive: 'badge-gray', suspended: 'badge-red', cancelled: 'badge-amber' };
@@ -16,18 +17,24 @@ export default function SubscriptionsPage() {
   const [tenants, setTenants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState(null);
+  const [submissions, setSubmissions] = useState([]);
 
-  useEffect(() => {
+  const load = () =>
     Promise.all([
       api.getTenants({ limit: 100 }),
       api.getPlatformStats(),
+      api.getPaymentSubmissions('pending'),
     ])
-      .then(([t, s]) => {
+      .then(([t, s, p]) => {
         setTenants(t.tenants || []);
         setStats(s.stats || {});
+        setSubmissions(p.submissions || []);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
+
+  useEffect(() => {
+    load();
   }, []);
 
   const tierBreakdown = [
@@ -65,6 +72,8 @@ export default function SubscriptionsPage() {
           <div className="kpi-change neutral">Needs review</div>
         </div>
       </div>
+
+      <PaymentSubmissions submissions={submissions} onChanged={load} />
 
       {/* Subscriptions table */}
       <div className="card" style={{ padding: 0 }}>

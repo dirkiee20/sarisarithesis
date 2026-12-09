@@ -2,10 +2,11 @@ const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
 
 /**
- * Middleware to verify JWT and attach user/tenant to req
- * Used on all tenant-user protected routes
+ * Middleware to verify JWT and attach user/tenant to req.
+ * `allowSuspendedOwner`: lets the owner of a suspended store through, so the
+ * billing screens still work and the store can pay its way back.
  */
-const authenticate = async (req, res, next) => {
+const buildAuthenticate = ({ allowSuspendedOwner = false } = {}) => async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -45,7 +46,10 @@ const authenticate = async (req, res, next) => {
       });
     }
 
-    if (user.subscription_status === 'suspended') {
+    if (
+      user.subscription_status === 'suspended' &&
+      !(allowSuspendedOwner && user.role === 'owner')
+    ) {
       const messages = {
         non_payment:
           'Your store is suspended because the subscription payment is overdue. Pay the balance to reactivate it right away. Sales recorded offline are kept.',
@@ -81,6 +85,9 @@ const authenticate = async (req, res, next) => {
     return res.status(401).json({ error: 'Invalid token' });
   }
 };
+
+const authenticate = buildAuthenticate();
+const authenticateForBilling = buildAuthenticate({ allowSuspendedOwner: true });
 
 /**
  * Middleware to verify platform admin JWT
@@ -157,4 +164,10 @@ const requireTier = (...tiers) => {
   };
 };
 
-module.exports = { authenticate, authenticateAdmin, requireRole, requireTier };
+module.exports = {
+  authenticate,
+  authenticateForBilling,
+  authenticateAdmin,
+  requireRole,
+  requireTier,
+};

@@ -120,6 +120,20 @@ export const api = {
     }),
   runEnforcement: () => request('/api/admin/enforcement/run', { method: 'POST' }),
 
+  // Payments sent from the owner app
+  getPaymentSubmissions: (status = 'pending') =>
+    request(`/api/admin/payment-submissions?status=${status}`),
+  confirmPaymentSubmission: (id) =>
+    request(`/api/admin/payment-submissions/${id}/confirm`, { method: 'POST' }),
+  rejectPaymentSubmission: (id, reason) =>
+    request(`/api/admin/payment-submissions/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  getBillingSettings: () => request('/api/admin/settings/billing'),
+  saveBillingSettings: (data) =>
+    request('/api/admin/settings/billing', { method: 'PUT', body: JSON.stringify(data) }),
+
   // Reports
   getReportTypes: () => request('/api/admin/reports'),
   getReport: (type, params = {}) => {

@@ -26,6 +26,12 @@ const {
   runEnforcement,
 } = require('../services/enforcement.service');
 const {
+  confirmSubmission,
+  getBillingSettings,
+  rejectSubmission,
+  saveBillingSettings,
+} = require('../services/billing.service');
+const {
   getTaxSettings,
   saveTaxSettings,
   validateTaxProfile,
@@ -249,7 +255,7 @@ router.get(
       return res.status(404).json({ error: 'Tenant not found' });
     }
 
-    const [paymentsResult, violationsResult, eventsResult] = await Promise.all([
+    const [paymentsResult, violationsResult, eventsResult, submissionsResult] = await Promise.all([
       pool.query(
         `SELECT * FROM subscription_payments WHERE tenant_id = $1
          ORDER BY paid_at DESC LIMIT 24`,
@@ -263,6 +269,11 @@ router.get(
       pool.query(
         `SELECT * FROM tenant_status_events WHERE tenant_id = $1
          ORDER BY created_at DESC LIMIT 30`,
+        [req.params.id]
+      ),
+      pool.query(
+        `SELECT * FROM payment_submissions WHERE tenant_id = $1
+         ORDER BY created_at DESC LIMIT 20`,
         [req.params.id]
       ),
     ]);
@@ -325,6 +336,7 @@ router.get(
       },
       billing: describeBilling(tenant),
       payments: paymentsResult.rows,
+      submissions: submissionsResult.rows,
       violations: violationsResult.rows.map((v) => ({
         ...v,
         actionLabel: PENALTY_ACTIONS[v.action]?.label || v.action,
@@ -541,6 +553,60 @@ router.get(
   })
 );
 
+// ── Payment submissions (owners report a GCash/bank payment) ──────────────
+router.get(
+  '/payment-submissions',
+  asyncHandler(async (req, res) => {
+    const status = ['pending', 'confirmed', 'rejected'].includes(req.query.status)
+      ? req.query.status
+      : 'pending';
+    const result = await pool.query(
+      `SELECT s.*, t.business_name, t.subscription_tier AS current_tier,
+              t.subscription_status, u.full_name AS submitted_by_name
+       FROM payment_submissions s
+       JOIN tenants t ON t.id = s.tenant_id
+       LEFT JOIN users u ON u.id = s.submitted_by
+       WHERE s.status = $1
+       ORDER BY s.created_at ${status === 'pending' ? 'ASC' : 'DESC'}
+       LIMIT 100`,
+      [status]
+    );
+    res.json({ submissions: result.rows });
+  })
+);
+
+router.post(
+  '/payment-submissions/:id/confirm',
+  asyncHandler(async (req, res) => {
+    const result = await confirmSubmission(req.params.id, req.admin.id);
+    res.json({ ...result, message: 'Payment confirmed' });
+  })
+);
+
+router.post(
+  '/payment-submissions/:id/reject',
+  asyncHandler(async (req, res) => {
+    const submission = await rejectSubmission(req.params.id, req.admin.id, req.body?.reason);
+    res.json({ submission, message: 'Payment rejected' });
+  })
+);
+
+// ── GET/PUT /api/admin/settings/billing ────────────────────────────────────
+// How stores pay: GCash and bank details shown in the owner app.
+router.get(
+  '/settings/billing',
+  asyncHandler(async (_req, res) => {
+    res.json({ settings: await getBillingSettings() });
+  })
+);
+
+router.put(
+  '/settings/billing',
+  asyncHandler(async (req, res) => {
+    res.json({ settings: await saveBillingSettings(req.body || {}), message: 'Payment details saved' });
+  })
+);
+
 // ── GET/PUT /api/admin/settings/tax ────────────────────────────────────────
 router.get(
   '/settings/tax',
@@ -598,6 +664,7 @@ router.get(
         (SELECT COUNT(*) FROM tenants WHERE subscription_tier <> 'free'
            AND next_due_date < CURRENT_DATE AND subscription_status = 'active') AS past_due_tenants,
         (SELECT COUNT(*) FROM tenant_violations WHERE status = 'open') AS open_violations,
+        (SELECT COUNT(*) FROM payment_submissions WHERE status = 'pending') AS pending_payments,
         (SELECT COALESCE(SUM(amount), 0) FROM subscription_payments
            WHERE paid_at >= date_trunc('month', NOW())) AS subscription_revenue_this_month
     `);

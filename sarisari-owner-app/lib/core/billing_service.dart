@@ -1,0 +1,189 @@
+import 'package:dio/dio.dart';
+import 'package:intl/intl.dart';
+
+import 'api_client.dart';
+
+double _num(dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+int _int(dynamic v) => v is num ? v.round() : int.tryParse('$v') ?? 0;
+String _str(dynamic v, [String fallback = '']) => v == null || '$v'.isEmpty ? fallback : '$v';
+Map<String, dynamic> _map(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+
+final _peso = NumberFormat('#,##0.00');
+String peso(num value) => '₱${_peso.format(value)}';
+
+String prettyDate(dynamic value) {
+  final d = DateTime.tryParse('${value ?? ''}');
+  return d == null ? '—' : DateFormat('MMM d, y').format(d.toLocal());
+}
+
+/// How the platform accepts payments, set by the admin.
+class HowToPay {
+  const HowToPay(this.raw);
+  final Map<String, dynamic> raw;
+
+  String get gcashName => _str(raw['gcashName']);
+  String get gcashNumber => _str(raw['gcashNumber']);
+  String get bankName => _str(raw['bankName']);
+  String get bankAccountName => _str(raw['bankAccountName']);
+  String get bankAccountNumber => _str(raw['bankAccountNumber']);
+  String get instructions => _str(raw['instructions']);
+  List<String> get methods =>
+      (raw['methods'] as List? ?? const ['gcash', 'maya', 'bank transfer', 'cash']).map((e) => '$e').toList();
+}
+
+class PaymentSubmission {
+  const PaymentSubmission(this.raw);
+  final Map<String, dynamic> raw;
+
+  String get status => _str(raw['status'], 'pending');
+  String get tier => _str(raw['tier'], 'pro');
+  int get months => _int(raw['months']);
+  double get amount => _num(raw['amount']);
+  String get method => _str(raw['method']);
+  String get reference => _str(raw['reference']);
+  String get reviewNote => _str(raw['review_note']);
+  String get sentOn => prettyDate(raw['created_at']);
+}
+
+class SubscriptionPayment {
+  const SubscriptionPayment(this.raw);
+  final Map<String, dynamic> raw;
+
+  String get tier => _str(raw['tier'], 'pro');
+  int get months => _int(raw['months']);
+  double get amount => _num(raw['amount']);
+  double get vat => _num(raw['vat_amount']);
+  String get method => _str(raw['method']);
+  String get reference => _str(raw['reference']);
+  String get paidOn => prettyDate(raw['paid_at']);
+  String get covers => '${prettyDate(raw['period_start'])} – ${prettyDate(raw['period_end'])}';
+}
+
+/// The store's plan and billing standing.
+class BillingInfo {
+  const BillingInfo(this.raw);
+  final Map<String, dynamic> raw;
+
+  Map<String, dynamic> get _plan => _map(raw['plan']);
+  Map<String, dynamic> get _billing => _map(raw['billing']);
+
+  String get tier => _str(_plan['tier'], 'free');
+  String get planName => _str(_plan['name'], 'Free');
+  double get monthlyPrice => _num(_plan['monthlyPrice']);
+  String get status => _str(raw['status'], 'active');
+  String? get suspensionReason => raw['suspensionReason']?.toString();
+  bool get isSuspended => status == 'suspended';
+
+  /// free, current, due_soon, due_today, grace, overdue, suspended
+  String get state => _str(_billing['state'], 'free');
+  String get stateLabel => _str(_billing['label'], 'Free plan');
+  String? get nextDueDate => _billing['nextDueDate']?.toString();
+  int get daysOverdue => _int(_billing['daysOverdue']);
+  HowToPay get howToPay => HowToPay(_map(raw['howToPay']));
+  PaymentSubmission? get latestSubmission =>
+      raw['latestSubmission'] == null ? null : PaymentSubmission(_map(raw['latestSubmission']));
+
+  bool get hasPendingPayment => latestSubmission?.status == 'pending';
+
+  /// Show a reminder on the dashboard.
+  bool get needsAttention =>
+      const {'due_soon', 'due_today', 'grace', 'overdue', 'suspended'}.contains(state);
+
+  String get reminderText {
+    final due = prettyDate(nextDueDate);
+    switch (state) {
+      case 'due_soon':
+        return 'Your $planName plan renews on $due (${peso(monthlyPrice)}).';
+      case 'due_today':
+        return 'Your $planName plan payment of ${peso(monthlyPrice)} is due today.';
+      case 'grace':
+        return 'Your payment is $daysOverdue day${daysOverdue == 1 ? '' : 's'} late. Pay within the 7-day grace period to avoid suspension.';
+      case 'overdue':
+      case 'suspended':
+        return 'Your store is suspended for non-payment. Pay now to reactivate it right away.';
+      default:
+        return stateLabel;
+    }
+  }
+}
+
+class PlanOption {
+  const PlanOption({required this.tier, required this.name, required this.monthlyPrice, required this.highlights});
+  final String tier;
+  final String name;
+  final double monthlyPrice;
+  final List<String> highlights;
+}
+
+class BillingService {
+  const BillingService();
+
+  Future<BillingInfo> load() async {
+    final response = await apiClient.get('/subscription');
+    return BillingInfo(_map(response.data));
+  }
+
+  Future<({List<SubscriptionPayment> payments, List<PaymentSubmission> submissions})> history() async {
+    final response = await apiClient.get('/subscription/payments');
+    final data = _map(response.data);
+    return (
+      payments: (data['payments'] as List? ?? const []).map((p) => SubscriptionPayment(_map(p))).toList(),
+      submissions: (data['submissions'] as List? ?? const []).map((s) => PaymentSubmission(_map(s))).toList(),
+    );
+  }
+
+  /// Plans with their key limits, from the same table the admin uses.
+  Future<List<PlanOption>> plans() async {
+    final response = await apiClient.get('/subscription/plans');
+    final data = _map(response.data);
+    final actions = (data['categories'] as List? ?? const [])
+        .expand((c) => (_map(c)['actions'] as List? ?? const []).map(_map))
+        .toList();
+    String describe(Map<String, dynamic> action, String tier) {
+      final value = _map(action['values'])[tier];
+      final label = _str(action['label']);
+      if (action['type'] == 'feature') return value == true ? label : '';
+      if (value == null) return '$label: unlimited';
+      if (value == 0) return '';
+      return '$label: $value';
+    }
+
+    return (data['plans'] as List? ?? const []).map((p) {
+      final plan = _map(p);
+      final tier = _str(plan['tier']);
+      return PlanOption(
+        tier: tier,
+        name: _str(plan['name']),
+        monthlyPrice: _num(plan['monthlyPrice']),
+        highlights: actions.map((a) => describe(a, tier)).where((s) => s.isNotEmpty).toList(),
+      );
+    }).toList();
+  }
+
+  Future<void> submitPayment({
+    required String tier,
+    required int months,
+    required double amount,
+    required String method,
+    required String reference,
+    DateTime? paidOn,
+  }) async {
+    await apiClient.post('/subscription/payment-submissions', data: {
+      'tier': tier,
+      'months': months,
+      'amount': amount,
+      'method': method,
+      'reference': reference,
+      if (paidOn != null) 'paidOn': DateFormat('yyyy-MM-dd').format(paidOn),
+    });
+  }
+
+  /// True when the server refused because the store is suspended.
+  static bool isSuspendedError(Object error) {
+    if (error is! DioException) return false;
+    final data = error.response?.data;
+    return error.response?.statusCode == 403 &&
+        data is Map &&
+        (data['code'] == 'STORE_SUSPENDED' || data['code'] == 'STORE_CANCELLED');
+  }
+}
