@@ -213,7 +213,55 @@ class OwnerDataService {
       queryParameters: {...scope, 'period': 'all', 'limit': 500},
     );
     final payload = _asMap(response.data);
-    return _list(payload['products']).map(_productSummaryToProduct).toList();
+    final products = _list(payload['products']).map(_productSummaryToProduct).toList();
+
+    // Shared branch stock is what the cashiers see right now; summaries only
+    // carry the count from each phone's last daily sync.
+    List<Map<String, dynamic>> live = const [];
+    try {
+      final liveResponse = await apiClient.get('/live/stock', queryParameters: scope);
+      live = _mapList(_asMap(liveResponse.data)['products']);
+    } catch (_) {
+      // Older servers or no connection to the live service: keep summaries.
+    }
+    if (live.isEmpty) return products;
+
+    final byName = <String, Map<String, dynamic>>{
+      for (final p in products) (p['name'] as String).trim().toLowerCase(): p,
+    };
+    for (final item in live) {
+      final name = _string(item['name'], fallback: 'Product');
+      final stock = _int(item['stock']);
+      final liveFields = {
+        'liveId': _string(item['id']),
+        'stock': stock,
+        'status': _stockStatus(stock, 0),
+        'stockUpdatedAt': item['stock_updated_at'],
+        'branchStock': _mapList(item['branches'])
+            .map((b) => {'branch': _string(b['branchName'], fallback: 'Branch'), 'stock': _int(b['stock'])})
+            .toList(),
+      };
+      final match = byName[name.trim().toLowerCase()];
+      if (match != null) {
+        match.addAll(liveFields);
+      } else {
+        final product = {
+          'id': _string(item['id']),
+          'name': name,
+          'category': _string(item['category'], fallback: 'Uncategorized'),
+          'price': _money(_num(item['selling_price']), decimals: true),
+          'unitsSold': 0,
+          'revenue': _money(0),
+          'profit': _money(0),
+          'latestSummaryDate': '',
+          ...liveFields,
+        };
+        products.add(product);
+        byName[name.trim().toLowerCase()] = product;
+      }
+    }
+    products.sort((a, b) => (a['name'] as String).toLowerCase().compareTo((b['name'] as String).toLowerCase()));
+    return products;
   }
 
   Future<OwnerExpensesData> loadExpenses() async {

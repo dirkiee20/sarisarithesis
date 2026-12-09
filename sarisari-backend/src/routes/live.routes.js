@@ -711,6 +711,8 @@ router.get(
       const own = req.user.branch_id || (await getMainBranchId(req.tenantId));
       if (customer.branch_id !== own) throw httpError(403, 'That customer is in another branch.');
     }
+    const branch = await pool.query('SELECT name FROM branches WHERE id = $1', [customer.branch_id]);
+    customer.branch_name = branch.rows[0]?.name || null;
     const entries = await pool.query(
       `SELECT id, entry_type, amount::float, payment_method, reference, note, cashier_name, occurred_at
        FROM credit_entries WHERE customer_id = $1 ORDER BY occurred_at DESC LIMIT 200`,

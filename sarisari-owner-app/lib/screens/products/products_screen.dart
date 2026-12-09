@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -27,13 +29,27 @@ class _ProductsScreenState extends State<ProductsScreen> {
   void initState() {
     super.initState();
     _loadProducts();
+    // Stock is shared live by the branch's cashiers; keep the list current.
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _loadProducts(quiet: true));
   }
 
-  Future<void> _loadProducts() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Timer? _timer;
+
+  bool get _hasLiveStock => _products.any((p) => p['liveId'] != null);
+
+  Future<void> _loadProducts({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
 
     try {
       final products = await _dataService.loadProducts();
@@ -44,6 +60,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       });
     } catch (_) {
       if (!mounted) return;
+      if (quiet && _products.isNotEmpty) return;
       setState(() {
         _error = 'Unable to load product summaries.';
         _loading = false;
@@ -139,6 +156,26 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     }).toList(),
                   ),
                 ),
+                if (_hasLiveStock)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                            color: OwnerTheme.success, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Live stock from the cashiers. Updates as they sell.',
+                          style: GoogleFonts.inter(
+                              fontSize: 11.5, color: OwnerTheme.textSecondary),
+                        ),
+                      ),
+                    ]),
+                  ),
               ],
             ),
           ),

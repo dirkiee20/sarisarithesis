@@ -457,6 +457,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   context, AppRoutes.expenses))),
                     ],
                   ),
+                  SizedBox(height: 1.2.h),
+                  Row(
+                    children: [
+                      Expanded(
+                          child: _QuickAction(
+                              icon: Icons.schedule_rounded,
+                              label: 'Shifts',
+                              color: const Color(0xFF0EA5E9),
+                              onTap: () => Navigator.pushNamed(
+                                  context, AppRoutes.shifts))),
+                      SizedBox(width: 3.w),
+                      Expanded(
+                          child: _QuickAction(
+                              icon: Icons.menu_book_rounded,
+                              label: 'Utang',
+                              color: const Color(0xFFE11D48),
+                              onTap: () => Navigator.pushNamed(
+                                  context, AppRoutes.utang))),
+                      SizedBox(width: 3.w),
+                      Expanded(
+                          child: _QuickAction(
+                              icon: Icons.inventory_2_rounded,
+                              label: 'Live Stock',
+                              color: const Color(0xFF7C3AED),
+                              onTap: () => Navigator.pushReplacementNamed(
+                                  context, AppRoutes.products))),
+                    ],
+                  ),
                 ],
               ),
             ),

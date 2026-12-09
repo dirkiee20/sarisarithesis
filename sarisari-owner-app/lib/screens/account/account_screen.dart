@@ -188,6 +188,14 @@ class _AccountScreenState extends State<AccountScreen> {
                     label: 'Branches',
                     onTap: () => Navigator.pushNamed(context, AppRoutes.branches)),
                 _ActionRow(
+                    icon: Icons.schedule_outlined,
+                    label: 'Shifts & cash count',
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.shifts)),
+                _ActionRow(
+                    icon: Icons.menu_book_outlined,
+                    label: 'Utang (who owes)',
+                    onTap: () => Navigator.pushNamed(context, AppRoutes.utang)),
+                _ActionRow(
                     icon: Icons.receipt_long_outlined,
                     label: 'Expenses',
                     onTap: () => Navigator.pushReplacementNamed(
