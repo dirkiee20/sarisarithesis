@@ -10,11 +10,10 @@
 const UNLIMITED = null;
 
 /**
- * Restock by photo (image recognition) is switched off for now, on the
- * thesis panel's recommendation. The code stays in place; set
- * PHOTO_RESTOCK_ENABLED=true to bring the feature back.
+ * Restock by photo (image recognition) is on unless
+ * PHOTO_RESTOCK_ENABLED=false, which hides it from every plan and the API.
  */
-const PHOTO_RESTOCK_ENABLED = process.env.PHOTO_RESTOCK_ENABLED === 'true';
+const PHOTO_RESTOCK_ENABLED = process.env.PHOTO_RESTOCK_ENABLED !== 'false';
 
 const PLANS = {
   free: {

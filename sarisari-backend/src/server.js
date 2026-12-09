@@ -128,7 +128,7 @@ app.use('/api/live', liveRoutes);
 if (PHOTO_RESTOCK_ENABLED) {
   app.use('/api/stock-recognition', stockRecognitionRoutes);
 } else {
-  // Switched off for now (see config/plans.js). Set PHOTO_RESTOCK_ENABLED=true to enable.
+  // Switched off with PHOTO_RESTOCK_ENABLED=false (see config/plans.js).
   app.use('/api/stock-recognition', (_req, res) => {
     res.status(404).json({
       error: 'Restock by photo is not available.',
@@ -184,7 +184,14 @@ async function startServer() {
   console.log(`Running at: http://localhost:${PORT}`);
   console.log(`Health:     http://localhost:${PORT}/health`);
   console.log(`Data mode:  ${SUMMARY_ONLY_MODE ? 'summary-only' : 'legacy detail routes enabled'}`);
-  console.log(`Photo restock: ${PHOTO_RESTOCK_ENABLED ? 'on' : 'off'}`);
+  const recognition = require('./services/stock-recognition.service');
+  console.log(
+    `Photo restock: ${
+      PHOTO_RESTOCK_ENABLED
+        ? `on, using ${recognition.providerLabel()}${recognition.isConfigured() ? '' : ' (API key missing)'}`
+        : 'off'
+    }`
+  );
   console.log('Available endpoints:');
   console.log('  POST /api/auth/register');
   console.log('  POST /api/auth/login');

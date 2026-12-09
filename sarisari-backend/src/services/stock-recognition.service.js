@@ -6,11 +6,18 @@ const { betaZodOutputFormat } = require('@anthropic-ai/sdk/helpers/beta/zod');
  * Photo restock: identifies the products in a photo and counts the units of
  * each, matched against the store's own product catalog.
  *
- * The photo and catalog are sent to Claude for this one request and are not
- * stored by the backend.
+ * Two AI services can do the counting; RECOGNITION_PROVIDER picks one:
+ *   claude  - Anthropic's Claude (ANTHROPIC_API_KEY)
+ *   openai  - OpenAI's ChatGPT models (OPENAI_API_KEY)
+ * Left empty, it uses whichever key is set (Claude if both are).
+ *
+ * The photo and catalog are sent to that service for this one request and
+ * are not stored by the backend.
  */
 
 const MODEL = process.env.RECOGNITION_MODEL || 'claude-opus-5-5';
+const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-6.2-sol';
+const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
 const EFFORT = process.env.RECOGNITION_EFFORT || 'medium';
 const MAX_CATALOG_ITEMS = 1000;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -57,12 +64,29 @@ function getClient() {
   return client;
 }
 
-function isConfigured() {
+function claudeConfigured() {
   return Boolean(
     process.env.ANTHROPIC_API_KEY ||
       process.env.ANTHROPIC_AUTH_TOKEN ||
       process.env.ANTHROPIC_BASE_URL
   );
+}
+
+/** 'claude' or 'openai', from RECOGNITION_PROVIDER or the key that is set. */
+function provider() {
+  const chosen = String(process.env.RECOGNITION_PROVIDER || '').trim().toLowerCase();
+  if (['openai', 'chatgpt', 'gpt'].includes(chosen)) return 'openai';
+  if (['claude', 'anthropic'].includes(chosen)) return 'claude';
+  if (!claudeConfigured() && process.env.OPENAI_API_KEY) return 'openai';
+  return 'claude';
+}
+
+function isConfigured() {
+  return provider() === 'openai' ? Boolean(process.env.OPENAI_API_KEY) : claudeConfigured();
+}
+
+function providerLabel() {
+  return provider() === 'openai' ? `ChatGPT (${OPENAI_MODEL})` : `Claude (${MODEL})`;
 }
 
 function httpError(status, message) {
@@ -178,13 +202,15 @@ function normalizeResult(parsed, catalog) {
 
 async function recognizeStockPhoto(body) {
   if (!isConfigured()) {
+    const key = provider() === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY';
     throw httpError(
       503,
-      'Photo restock is not set up on the server yet. Ask the administrator to add an ANTHROPIC_API_KEY.'
+      `Photo restock is not set up on the server yet. Ask the administrator to add an ${key}.`
     );
   }
 
   const { data, mediaType, catalog } = validateRequest(body);
+  if (provider() === 'openai') return recognizeWithOpenAI({ data, mediaType, catalog });
 
   let response;
   try {
@@ -246,9 +272,134 @@ async function recognizeStockPhoto(body) {
   };
 }
 
+// ── ChatGPT (OpenAI) ────────────────────────────────────────────────────────
+
+const OPENAI_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items', 'photo_issue'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['catalog_ref', 'label', 'quantity', 'confidence', 'note'],
+        properties: {
+          catalog_ref: {
+            type: ['string', 'null'],
+            description: 'The ref of the matching catalog product, or null if no catalog product matches.',
+          },
+          label: {
+            type: 'string',
+            description: 'What the product is, as seen on the packaging: brand, variant and size.',
+          },
+          quantity: {
+            type: 'integer',
+            description: 'Number of individual units of this product visible in the photo.',
+          },
+          confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+          note: {
+            type: ['string', 'null'],
+            description: 'Short note when the count or match is uncertain, otherwise null.',
+          },
+        },
+      },
+    },
+    photo_issue: {
+      type: ['string', 'null'],
+      description: 'If the photo is too blurry, dark or cropped to count reliably, say so briefly; otherwise null.',
+    },
+  },
+};
+
+async function recognizeWithOpenAI({ data, mediaType, catalog }) {
+  let res;
+  try {
+    res = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: OPENAI_MODEL,
+        max_completion_tokens: 16000,
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'stock_photo_count', strict: true, schema: OPENAI_SCHEMA },
+        },
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: `data:${mediaType};base64,${data}`, detail: 'high' } },
+              {
+                type: 'text',
+                text: `${buildCatalogText(catalog)}\n\nIdentify and count the products in this photo.`,
+              },
+            ],
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+  } catch (err) {
+    console.error('Photo restock could not reach OpenAI:', err.message);
+    throw httpError(502, 'Photo restock is temporarily unavailable. Please try again.');
+  }
+
+  const payload = await res.json().catch(() => null);
+  if (!res.ok) {
+    const code = payload?.error?.code;
+    const message = payload?.error?.message || res.statusText;
+    if (res.status === 401 || res.status === 403) {
+      console.error('Photo restock OpenAI key rejected:', message);
+      throw httpError(503, 'Photo restock is not configured correctly on the server.');
+    }
+    if (res.status === 429 && code === 'insufficient_quota') {
+      console.error('Photo restock OpenAI account is out of credit:', message);
+      throw httpError(503, 'Photo restock is unavailable: the store\'s AI account has run out of credit.');
+    }
+    if (res.status === 429) {
+      throw httpError(503, 'Photo restock is busy right now. Please try again in a minute.');
+    }
+    if (res.status === 400 || res.status === 404) {
+      console.error(`Photo restock request rejected by OpenAI (${res.status}):`, message);
+      throw httpError(400, 'The photo could not be processed. Please retake it and try again.');
+    }
+    console.error(`Photo restock OpenAI error ${res.status}:`, message);
+    throw httpError(502, 'Photo restock is temporarily unavailable. Please try again.');
+  }
+
+  const choice = payload?.choices?.[0];
+  if (choice?.message?.refusal) {
+    throw httpError(422, 'This photo could not be analyzed. Please photograph only the products.');
+  }
+  if (choice?.finish_reason === 'length') {
+    throw httpError(502, 'Could not read the products in this photo. Please try again.');
+  }
+
+  let parsed;
+  try {
+    parsed = RecognitionSchema.parse(JSON.parse(choice?.message?.content || ''));
+  } catch (err) {
+    console.error('Photo restock got an unreadable answer from OpenAI:', err.message);
+    throw httpError(502, 'Could not read the products in this photo. Please try again.');
+  }
+
+  return {
+    ...normalizeResult(parsed, catalog),
+    model: payload.model || OPENAI_MODEL,
+  };
+}
+
 module.exports = {
   recognizeStockPhoto,
   isConfigured,
+  provider,
+  providerLabel,
   normalizeResult,
   validateRequest,
 };

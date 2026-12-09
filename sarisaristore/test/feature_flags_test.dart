@@ -6,11 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sizer/sizer.dart';
 
 void main() {
-  test('restock by photo is switched off by default', () {
-    expect(FeatureFlags.photoRestock, isFalse);
+  test('restock by photo is switched on by default', () {
+    expect(FeatureFlags.photoRestock, isTrue);
   });
 
-  testWidgets('stock screen has no photo restock button while the feature is off', (tester) async {
+  testWidgets('stock screen shows the photo restock button', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
@@ -26,7 +26,7 @@ void main() {
 
     expect(find.text('Stock Management'), findsOneWidget);
     expect(find.text('Add Product'), findsWidgets);
-    expect(find.byTooltip('Restock by photo'), findsNothing);
-    expect(find.byIcon(Icons.photo_camera), findsNothing);
+    expect(find.byTooltip('Restock by photo'), findsOneWidget);
+    expect(find.byIcon(Icons.photo_camera), findsOneWidget);
   });
 }
