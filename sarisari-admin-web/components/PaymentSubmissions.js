@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import api from '@/lib/api';
+import Icon from '@/components/Icon';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 
 /**
@@ -32,17 +33,12 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
   const pending = submissions.filter((s) => s.status === 'pending');
 
   return (
-    <div className="card" style={{ marginBottom: 20 }}>
-      <div className="card-header">
-        <div>
-          <div className="card-title">{title}</div>
-          <div className="card-subtitle">
-            Sent from the owner app · check the reference in GCash or the bank before confirming
-          </div>
-        </div>
-        <span className={`badge ${pending.length ? 'badge-amber' : 'badge-gray'}`}>{pending.length} waiting</span>
+    <div className="card flush section">
+      <div className="card-header" style={{ paddingBottom: 14 }}>
+        <div className="card-title">{title}</div>
+        <span className={`badge plain ${pending.length ? 'badge-amber' : 'badge-gray'}`}>{pending.length} waiting</span>
       </div>
-      {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
+      {error && <div className="error-banner" style={{ margin: '0 20px 12px' }}>{error}</div>}
       <div className="table-wrapper">
         <table>
           <thead>
@@ -60,8 +56,8 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
           <tbody>
             {pending.length === 0 ? (
               <tr>
-                <td colSpan={showStore ? 8 : 7} className="muted" style={{ textAlign: 'center', padding: 28 }}>
-                  No payments waiting.
+                <td colSpan={showStore ? 8 : 7} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                  No payments waiting
                 </td>
               </tr>
             ) : (
@@ -70,9 +66,9 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
                   <td className="muted">{formatDateTime(s.created_at)}</td>
                   {showStore && (
                     <td>
-                      <div style={{ fontWeight: 600 }}>{s.business_name}</div>
-                      <div className="muted" style={{ fontSize: 11.5, textTransform: 'capitalize' }}>
-                        now {s.current_tier} · {s.subscription_status}
+                      <div className="cell-title">{s.business_name}</div>
+                      <div className="cell-sub" style={{ textTransform: 'capitalize' }}>
+                        {s.current_tier} · {s.subscription_status}
                       </div>
                     </td>
                   )}
@@ -80,14 +76,16 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
                   <td style={{ textTransform: 'capitalize' }}>{s.method}</td>
                   <td><code>{s.reference}</code></td>
                   <td className="muted">{formatDate(s.paid_on)}</td>
-                  <td className="num" style={{ fontWeight: 700 }}>{formatCurrency(s.amount)}</td>
-                  <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                    <button className="btn btn-primary btn-xs" disabled={busy === s.id} onClick={() => confirm(s)}>
-                      {busy === s.id ? '...' : 'Confirm'}
-                    </button>{' '}
-                    <button className="btn btn-ghost btn-xs" disabled={busy === s.id} onClick={() => setRejecting(s)}>
-                      Reject
-                    </button>
+                  <td className="num" style={{ fontWeight: 600 }}>{formatCurrency(s.amount)}</td>
+                  <td>
+                    <div className="cell-actions">
+                      <button className="btn btn-ghost btn-xs" disabled={busy === s.id} onClick={() => setRejecting(s)}>
+                        Reject
+                      </button>
+                      <button className="btn btn-primary btn-xs" disabled={busy === s.id} onClick={() => confirm(s)}>
+                        {busy === s.id ? 'Confirming' : 'Confirm'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -140,12 +138,11 @@ function RejectModal({ submission, onClose, onDone }) {
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Reject payment">
         <div className="modal-header">
           <div className="modal-title">Reject payment</div>
-          <button className="modal-close" onClick={onClose} aria-label="Close">x</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
         {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
-        <div className="note-panel" style={{ marginBottom: 12 }}>
-          {formatCurrency(submission.amount)} by {submission.method}, ref {submission.reference}. The owner sees this
-          reason in the app and can send the payment again.
+        <div className="muted" style={{ marginBottom: 14 }}>
+          {formatCurrency(submission.amount)} · {submission.method} · ref {submission.reference}
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           {REASONS.map((r) => (
@@ -155,12 +152,12 @@ function RejectModal({ submission, onClose, onDone }) {
           ))}
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="reject-reason">Reason shown to the owner</label>
+          <label className="form-label" htmlFor="reject-reason">Reason (shown to the owner)</label>
           <textarea id="reject-reason" className="form-input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
         </div>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <div className="modal-actions">
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-danger" disabled={saving} onClick={submit}>{saving ? 'Saving...' : 'Reject payment'}</button>
+          <button className="btn btn-danger" disabled={saving} onClick={submit}>{saving ? 'Saving' : 'Reject payment'}</button>
         </div>
       </div>
     </div>

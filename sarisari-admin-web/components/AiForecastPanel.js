@@ -11,6 +11,7 @@ import {
   Filler,
 } from 'chart.js';
 import { Line } from 'react-chartjs-2';
+import { COLORS, baseOptions } from '@/lib/chart-theme';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend, Filler);
 
@@ -31,6 +32,11 @@ function formatPercent(value) {
   return `${prefix}${Number(value || 0).toFixed(1)}%`;
 }
 
+function formatShortDate(value) {
+  const d = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+}
+
 function getSignalBadge(signal) {
   if (signal === 'growth') return 'badge badge-green';
   if (signal === 'softening') return 'badge badge-amber';
@@ -39,15 +45,11 @@ function getSignalBadge(signal) {
 
 function getSignalLabel(signal) {
   if (signal === 'growth') return 'Growth';
-  if (signal === 'softening') return 'Softening';
+  if (signal === 'softening') return 'Slowing';
   return 'Stable';
 }
 
-export default function AiForecastPanel({
-  forecast,
-  title = 'AI Revenue Forecast',
-  subtitle = 'Predicted revenue trend based on transaction history',
-}) {
+export default function AiForecastPanel({ forecast, title = 'Revenue forecast' }) {
   const historicalSeries = forecast?.historicalSeries || [];
   const forecastSeries = forecast?.forecastSeries || [];
 
@@ -59,16 +61,11 @@ export default function AiForecastPanel({
     return (
       <div className="card">
         <div className="card-header">
-          <div>
-            <div className="card-title">{title}</div>
-            <div className="card-subtitle">{subtitle}</div>
-          </div>
+          <div className="card-title">{title}</div>
         </div>
-
         <div className="empty-state">
-          <div className="empty-icon">AI</div>
-          <h3>Not enough data for a forecast yet</h3>
-          <p>The forecast will appear after transaction history starts accumulating.</p>
+          <h3>Not enough sales yet</h3>
+          <p>A forecast appears once there is transaction history.</p>
         </div>
       </div>
     );
@@ -81,77 +78,41 @@ export default function AiForecastPanel({
     labels,
     datasets: [
       {
-        label: 'Actual revenue',
+        label: 'Actual',
         data: [...historicalSeries.map((entry) => entry.revenue), ...Array(forecastSeries.length).fill(null)],
-        borderColor: '#38bdf8',
-        backgroundColor: 'rgba(56, 189, 248, 0.12)',
-        pointBackgroundColor: '#38bdf8',
-        pointRadius: 2,
+        borderColor: COLORS.accent,
+        backgroundColor: COLORS.accentSoft,
+        pointRadius: 0,
+        pointHoverRadius: 4,
         borderWidth: 2,
-        tension: 0.35,
+        tension: 0.3,
         fill: true,
       },
       {
-        label: 'Forecast revenue',
+        label: 'Forecast',
         data: [
           ...Array(Math.max(historicalSeries.length - 1, 0)).fill(null),
           lastActual,
           ...forecastSeries.map((entry) => entry.predictedRevenue),
         ],
-        borderColor: '#6366f1',
-        backgroundColor: 'rgba(99, 102, 241, 0.06)',
-        pointBackgroundColor: '#818cf8',
-        pointRadius: 2,
-        borderDash: [6, 6],
+        borderColor: COLORS.gray,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        borderDash: [5, 4],
         borderWidth: 2,
-        tension: 0.35,
+        tension: 0.3,
         fill: false,
       },
     ],
   };
 
-  const chartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      legend: {
-        display: true,
-        position: 'bottom',
-        labels: {
-          color: '#94a3b8',
-          font: { size: 11 },
-          padding: 16,
-        },
-      },
-      tooltip: {
-        backgroundColor: '#1a1a26',
-        titleColor: '#f1f5f9',
-        bodyColor: '#94a3b8',
-        borderColor: 'rgba(255,255,255,0.08)',
-        borderWidth: 1,
-        callbacks: {
-          label(context) {
-            return `${context.dataset.label}: ${formatCurrency(context.parsed.y || 0)}`;
-          },
-        },
-      },
-    },
-    scales: {
-      x: {
-        grid: { color: 'rgba(255,255,255,0.04)' },
-        ticks: { color: '#475569', font: { size: 11 } },
-      },
-      y: {
-        grid: { color: 'rgba(255,255,255,0.04)' },
-        ticks: {
-          color: '#475569',
-          font: { size: 11 },
-          callback(value) {
-            return formatCurrency(value, { compact: true });
-          },
-        },
-        beginAtZero: true,
+  const options = baseOptions({ yFormat: (value) => formatCurrency(value, { compact: true }), legend: true });
+  options.plugins.tooltip = {
+    ...options.plugins.tooltip,
+    displayColors: true,
+    callbacks: {
+      label(context) {
+        return ` ${context.dataset.label}: ${formatCurrency(context.parsed.y || 0)}`;
       },
     },
   };
@@ -161,36 +122,33 @@ export default function AiForecastPanel({
   return (
     <div className="card">
       <div className="card-header">
-        <div>
-          <div className="card-title">{title}</div>
-          <div className="card-subtitle">{subtitle}</div>
-        </div>
+        <div className="card-title">{title}</div>
         <div className="analytics-chip-row">
           <span className={getSignalBadge(forecast.signal)}>{getSignalLabel(forecast.signal)}</span>
-          <span className="badge badge-purple">{Math.round((forecast.confidence || 0) * 100)}% confidence</span>
+          <span className="badge badge-gray plain">{Math.round((forecast.confidence || 0) * 100)}% confidence</span>
         </div>
       </div>
 
       <div className="chart-container-lg">
-        <Line data={chartData} options={chartOptions} />
+        <Line data={chartData} options={options} />
       </div>
 
       <div className="ai-stat-grid">
         <div className="analytics-inline-stat">
-          <span className="analytics-inline-label">Forecast next 30d</span>
+          <span className="analytics-inline-label">Next 7 days</span>
+          <strong>{formatCurrency(summary.predictedRevenue7d)}</strong>
+        </div>
+        <div className="analytics-inline-stat">
+          <span className="analytics-inline-label">Next 30 days</span>
           <strong>{formatCurrency(summary.predictedRevenue30d)}</strong>
         </div>
         <div className="analytics-inline-stat">
-          <span className="analytics-inline-label">Vs. last 30d</span>
+          <span className="analytics-inline-label">vs. last 30 days</span>
           <strong>{formatPercent(summary.deltaPercent30d)}</strong>
         </div>
         <div className="analytics-inline-stat">
-          <span className="analytics-inline-label">Peak forecast day</span>
-          <strong>{summary.peakForecastDate || 'N/A'}</strong>
-        </div>
-        <div className="analytics-inline-stat">
-          <span className="analytics-inline-label">Predicted next 7d</span>
-          <strong>{formatCurrency(summary.predictedRevenue7d)}</strong>
+          <span className="analytics-inline-label">Peak day</span>
+          <strong>{summary.peakForecastDate ? formatShortDate(summary.peakForecastDate) : '—'}</strong>
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import api from '@/lib/api';
+import Icon from '@/components/Icon';
 import PaymentSubmissions from '@/components/PaymentSubmissions';
 import {
   BILLING_BADGES,
@@ -22,23 +23,16 @@ export default function TenantBilling({ data, policies, onChanged }) {
 
   return (
     <>
-      <div className="grid-2" style={{ marginBottom: 20 }}>
+      <div className="grid-2 section">
         <div className="card">
           <div className="card-header">
-            <div>
-              <div className="card-title">Billing status</div>
-              <div className="card-subtitle">Applied automatically under rules B1–B4</div>
-            </div>
+            <div className="card-title">Billing</div>
             <button className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'payment' })}>
               Record payment
             </button>
           </div>
-          <div style={{ marginBottom: 14 }}>
-            <span className={`badge ${BILLING_BADGES[billing.state] || 'badge-gray'}`} style={{ fontSize: 13 }}>
-              {billing.label}
-            </span>
-          </div>
           {[
+            ['Status', <span key="b" className={`badge plain ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>],
             ['Plan', `${plan.name}${plan.monthlyPrice ? ` · ${formatCurrency(plan.monthlyPrice, { decimals: 0 })}/month` : ''}`],
             ['Account status', tenant.subscription_status + (tenant.suspension_reason ? ` (${tenant.suspension_reason.replace(/_/g, ' ')})` : '')],
             ['Next due date', billing.nextDueDate ? formatDate(billing.nextDueDate) : '—'],
@@ -64,15 +58,13 @@ export default function TenantBilling({ data, policies, onChanged }) {
             </button>
           </div>
           {violations.length === 0 ? (
-            <div className="muted" style={{ padding: '24px 0', textAlign: 'center' }}>
-              No violations recorded for this store.
-            </div>
+            <div className="muted" style={{ padding: '16px 0' }}>None recorded</div>
           ) : (
             <div style={{ display: 'grid', gap: 10 }}>
               {violations.map((v) => (
                 <div key={v.id} className="mini-stat" style={{ display: 'grid', gap: 6 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: 13.5 }}>
+                    <strong style={{ fontSize: 13.5, fontWeight: 600 }}>
                       {v.rule_code} {v.rule?.title || ''} · offense #{v.offense_number}
                     </strong>
                     <span className={`badge ${v.status === 'open' ? 'badge-amber' : 'badge-gray'}`}>{v.status}</span>
@@ -104,16 +96,14 @@ export default function TenantBilling({ data, policies, onChanged }) {
           submissions={submissions.map((s) => ({ ...s, business_name: tenant.business_name }))}
           onChanged={onChanged}
           showStore={false}
-          title="Payment sent by the owner"
+          title="Payment to confirm"
         />
       )}
 
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-header">
-          <div>
-            <div className="card-title">Payment history</div>
-            <div className="card-subtitle">Prices include 12% VAT</div>
-          </div>
+      <div className="card flush section">
+        <div className="card-header" style={{ paddingBottom: 14 }}>
+          <div className="card-title">Payments</div>
+          <span className="muted">Amounts include 12% VAT</span>
         </div>
         <div className="table-wrapper">
           <table>
@@ -125,7 +115,7 @@ export default function TenantBilling({ data, policies, onChanged }) {
             </thead>
             <tbody>
               {payments.length === 0 ? (
-                <tr><td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 28 }}>No payments recorded.</td></tr>
+                <tr><td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 24 }}>No payments yet</td></tr>
               ) : (
                 payments.map((p) => (
                   <tr key={p.id}>
@@ -135,7 +125,7 @@ export default function TenantBilling({ data, policies, onChanged }) {
                     <td style={{ textTransform: 'capitalize' }}>{p.method}</td>
                     <td className="muted">{p.reference || '—'}</td>
                     <td className="num">{formatCurrency(p.vat_amount)}</td>
-                    <td className="num" style={{ fontWeight: 700 }}>{formatCurrency(p.amount)}</td>
+                    <td className="num" style={{ fontWeight: 600 }}>{formatCurrency(p.amount)}</td>
                   </tr>
                 ))
               )}
@@ -144,12 +134,9 @@ export default function TenantBilling({ data, policies, onChanged }) {
         </div>
       </div>
 
-      <div className="card">
-        <div className="card-header">
-          <div>
-            <div className="card-title">Account activity</div>
-            <div className="card-subtitle">Plan and status changes, including automatic ones</div>
-          </div>
+      <div className="card flush">
+        <div className="card-header" style={{ paddingBottom: 14 }}>
+          <div className="card-title">Activity</div>
         </div>
         <div className="table-wrapper">
           <table>
@@ -158,12 +145,12 @@ export default function TenantBilling({ data, policies, onChanged }) {
             </thead>
             <tbody>
               {events.length === 0 ? (
-                <tr><td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 28 }}>No activity yet.</td></tr>
+                <tr><td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 24 }}>No activity yet</td></tr>
               ) : (
                 events.map((e) => (
                   <tr key={e.id}>
                     <td className="muted">{formatDateTime(e.created_at)}</td>
-                    <td style={{ textTransform: 'capitalize', fontWeight: 600 }}>{e.event_type.replace(/_/g, ' ')}</td>
+                    <td style={{ textTransform: 'capitalize', fontWeight: 500 }}>{e.event_type.replace(/_/g, ' ')}</td>
                     <td className="muted">
                       {e.from_tier !== e.to_tier ? `${e.from_tier} → ${e.to_tier}` : ''}
                       {e.from_tier !== e.to_tier && e.from_status !== e.to_status ? ' · ' : ''}
@@ -204,7 +191,7 @@ function Modal({ title, onClose, children }) {
       <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="modal-header">
           <div className="modal-title">{title}</div>
-          <button className="modal-close" onClick={onClose} aria-label="Close">x</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
         {children}
       </div>
@@ -214,10 +201,10 @@ function Modal({ title, onClose, children }) {
 
 function ModalActions({ saving, onClose, onSubmit, label, danger = false }) {
   return (
-    <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
+    <div className="modal-actions">
       <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
       <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={saving} onClick={onSubmit}>
-        {saving ? 'Saving...' : label}
+        {saving ? 'Saving' : label}
       </button>
     </div>
   );
@@ -258,9 +245,9 @@ function PaymentModal({ tenant, onClose, onSaved }) {
   };
 
   return (
-    <Modal title="Record subscription payment" onClose={onClose}>
+    <Modal title="Record payment" onClose={onClose}>
       {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
-      <div className="grid-2" style={{ gap: 12 }}>
+      <div className="grid-2" style={{ gap: '0 12px' }}>
         <div className="form-group">
           <label className="form-label" htmlFor="pay-plan">Plan</label>
           <select id="pay-plan" className="form-select" value={tier} onChange={(e) => setTier(e.target.value)}>
@@ -292,8 +279,8 @@ function PaymentModal({ tenant, onClose, onSaved }) {
         <input id="pay-notes" className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       <div className="note-panel" style={{ marginBottom: 12 }}>
-        {formatCurrency(total)} total, including {formatCurrency(vat)} VAT. The next due date moves forward {months || 0} month(s).
-        {tenant.suspension_reason === 'non_payment' && ' This payment reactivates the store.'}
+        {formatCurrency(total)} incl. {formatCurrency(vat)} VAT · due date moves {months || 0} month(s)
+        {tenant.suspension_reason === 'non_payment' && ' · reactivates the store'}
       </div>
       <ModalActions saving={saving} onClose={onClose} onSubmit={submit} label="Record payment" />
     </Modal>
@@ -334,7 +321,7 @@ function ViolationModal({ tenant, policies, violations, onClose, onSaved }) {
   };
 
   return (
-    <Modal title="Record a rule violation" onClose={onClose}>
+    <Modal title="Record violation" onClose={onClose}>
       {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
       <div className="form-group">
         <label className="form-label" htmlFor="vio-rule">Rule broken</label>
@@ -350,7 +337,7 @@ function ViolationModal({ tenant, policies, violations, onClose, onSaved }) {
             {rule.penalties.map((p, i) => (
               <span key={p} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                 {i > 0 && <span className="arrow">→</span>}
-                <span className={`badge ${i + 1 === Math.min(offenseNumber, rule.penalties.length) ? 'badge-red' : 'badge-gray'}`}>
+                <span className={`badge plain ${i + 1 === Math.min(offenseNumber, rule.penalties.length) ? 'badge-red' : 'badge-gray'}`}>
                   {i + 1}. {penalties[p]?.label || p}
                 </span>
               </span>
@@ -362,14 +349,14 @@ function ViolationModal({ tenant, policies, violations, onClose, onSaved }) {
         <label className="form-label" htmlFor="vio-details">What happened</label>
         <textarea id="vio-details" className="form-input" rows={3} value={details} onChange={(e) => setDetails(e.target.value)} />
       </div>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginBottom: 12 }}>
+      <label className="check-row">
         <input type="checkbox" checked={applyAction} onChange={(e) => setApplyAction(e.target.checked)} />
         Apply the penalty now
       </label>
       {penaltyKey && (
         <div className={applyAction && penaltyKey !== 'warning' ? 'warn-panel' : 'note-panel'} style={{ marginBottom: 12 }}>
-          This is offense #{offenseNumber} of {ruleCode} in the last 12 months. Penalty: <strong>{penalties[penaltyKey]?.label}</strong>
-          {applyAction ? '' : ' (recorded only, not applied)'}.
+          Offense #{offenseNumber} in 12 months · <strong>{penalties[penaltyKey]?.label}</strong>
+          {applyAction ? '' : ' (not applied)'}
         </div>
       )}
       <ModalActions saving={saving} onClose={onClose} onSubmit={submit} label="Record violation" danger />
@@ -403,7 +390,7 @@ function ResolveModal({ violation, onClose, onSaved }) {
         <textarea id="res-notes" className="form-input" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       {canLift && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginBottom: 12 }}>
+        <label className="check-row">
           <input type="checkbox" checked={liftSuspension} onChange={(e) => setLiftSuspension(e.target.checked)} />
           Lift the penalty and reactivate the store now
         </label>

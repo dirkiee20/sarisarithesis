@@ -2,30 +2,29 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
+import Icon from './Icon';
 
 const NAV = [
   {
-    section: 'Overview',
+    section: null,
     items: [
-      { href: '/dashboard', icon: '⬡', label: 'Dashboard' },
-      { href: '/analytics', icon: '📈', label: 'Analytics' },
+      { href: '/dashboard', icon: 'dashboard', label: 'Dashboard' },
+      { href: '/analytics', icon: 'chart', label: 'Analytics' },
     ],
   },
   {
-    section: 'Management',
+    section: 'Manage',
     items: [
-      { href: '/tenants', icon: '🏪', label: 'Tenants' },
-      { href: '/subscriptions', icon: '💳', label: 'Subscriptions' },
-      { href: '/users', icon: '👥', label: 'Users' },
-      { href: '/reports', icon: '📄', label: 'Reports' },
-      { href: '/policies', icon: '📜', label: 'Rules & Plans' },
+      { href: '/tenants', icon: 'store', label: 'Stores' },
+      { href: '/subscriptions', icon: 'card', label: 'Subscriptions' },
+      { href: '/users', icon: 'users', label: 'Users' },
+      { href: '/reports', icon: 'file', label: 'Reports' },
+      { href: '/policies', icon: 'shield', label: 'Rules & Plans' },
     ],
   },
   {
     section: 'System',
-    items: [
-      { href: '/settings', icon: '⚙️', label: 'Settings' },
-    ],
+    items: [{ href: '/settings', icon: 'settings', label: 'Settings' }],
   },
 ];
 
@@ -39,30 +38,29 @@ export default function Sidebar() {
 
   return (
     <aside className="sidebar">
-      {/* Logo */}
       <div className="sidebar-logo">
-        <div className="sidebar-logo-icon">🏪</div>
+        <img src="/apple-icon.png" alt="" />
         <div className="sidebar-logo-text">
           <h2>Sarisari Pro</h2>
-          <span>Software Owner</span>
+          <span>Admin</span>
         </div>
       </div>
 
-      {/* Navigation */}
       <nav className="sidebar-nav">
-        {NAV.map((section) => (
-          <div key={section.section}>
-            <p className="nav-section-label">{section.section}</p>
-            {section.items.map((item) => {
+        {NAV.map((group, i) => (
+          <div key={group.section || i}>
+            {group.section && <p className="nav-section-label">{group.section}</p>}
+            {group.items.map((item) => {
               const active = pathname === item.href || pathname.startsWith(item.href + '/');
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  title={item.label}
                   className={`nav-item ${active ? 'active' : ''}`}
                 >
-                  <span className="nav-icon">{item.icon}</span>
-                  {item.label}
+                  <Icon name={item.icon} size={17} />
+                  <span className="nav-label">{item.label}</span>
                 </Link>
               );
             })}
@@ -70,22 +68,16 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* Footer */}
       <div className="sidebar-footer">
         <div className="sidebar-admin-card">
           <div className="admin-avatar">{initials}</div>
           <div className="admin-info">
             <p>{admin?.fullName || 'Platform Admin'}</p>
-            <span>● Online</span>
+            <span>{admin?.email}</span>
           </div>
         </div>
-        <button
-          className="nav-item"
-          onClick={logout}
-          style={{ marginTop: 8, width: '100%', color: 'var(--danger)' }}
-        >
-          <span className="nav-icon">🚪</span>
-          Sign Out
+        <button className="icon-btn" onClick={logout} title="Sign out" aria-label="Sign out">
+          <Icon name="logout" size={16} />
         </button>
       </div>
     </aside>

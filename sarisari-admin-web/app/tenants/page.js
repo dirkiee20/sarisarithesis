@@ -3,18 +3,13 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
+import Icon from '@/components/Icon';
+import Pagination from '@/components/Pagination';
+import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
 
 const TIER_COLORS = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
 const STATUS_COLORS = { active: 'badge-green', inactive: 'badge-gray', suspended: 'badge-red', cancelled: 'badge-amber' };
 
-function formatDate(d) {
-  if (!d) return '—';
-  return new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' });
-}
-
-function formatCurrency(v) {
-  return `₱${Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`;
-}
 
 export default function TenantsPage() {
   const router = useRouter();
@@ -44,6 +39,11 @@ export default function TenantsPage() {
     }
   };
 
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get('status');
+    if (fromUrl) setStatusFilter(fromUrl);
+  }, []);
+
   useEffect(() => { fetchTenants(); }, [page, tierFilter, statusFilter]);
 
   // Debounce search
@@ -62,112 +62,85 @@ export default function TenantsPage() {
     }
   };
 
-  return (
-    <AppShell title="Tenants" subtitle="All registered stores on the platform">
-      {/* Header */}
-      <div className="page-header">
-        <div className="page-header-left">
-          <h1>All Tenants</h1>
-          <p>{pagination.total || 0} stores registered on the platform</p>
-        </div>
-      </div>
+  const total = pagination.total || 0;
 
-      {/* Filters */}
-      <div className="card" style={{ padding: '16px 20px', marginBottom: 20 }}>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* Search */}
-          <div className="search-bar" style={{ flex: 1, minWidth: 200 }}>
-            <span className="search-icon">🔍</span>
+  return (
+    <AppShell title="Stores">
+      <div className="card flush">
+        <div className="card-toolbar">
+          <div className="search-bar" style={{ flex: 1, minWidth: 220 }}>
+            <span className="search-icon"><Icon name="search" size={15} /></span>
             <input
               type="text"
-              placeholder="Search by store name or email..."
+              placeholder="Search stores or owner email"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ width: '100%' }}
             />
           </div>
-
-          {/* Tier filter */}
           <select
             className="form-select"
             value={tierFilter}
             onChange={(e) => { setTierFilter(e.target.value); setPage(1); }}
-            style={{ width: 140 }}
+            style={{ width: 150 }}
+            aria-label="Plan"
           >
-            <option value="">All Tiers</option>
+            <option value="">All plans</option>
             <option value="free">Free</option>
             <option value="pro">Pro</option>
             <option value="enterprise">Enterprise</option>
           </select>
-
-          {/* Status filter */}
           <select
             className="form-select"
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
             style={{ width: 150 }}
+            aria-label="Status"
           >
-            <option value="">All Statuses</option>
+            <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
             <option value="suspended">Suspended</option>
             <option value="cancelled">Cancelled</option>
           </select>
         </div>
-      </div>
 
-      {/* Table */}
-      <div className="card" style={{ padding: 0 }}>
         <div className="table-wrapper">
           <table>
             <thead>
               <tr>
-                <th>Store Name</th>
-                <th>Owner Email</th>
-                <th>Tier</th>
+                <th>Store</th>
+                <th>Plan</th>
                 <th>Status</th>
-                <th>Products</th>
-                <th>Transactions</th>
-                <th>Revenue</th>
+                <th className="num">Products</th>
+                <th className="num">Transactions</th>
+                <th className="num">Sales</th>
                 <th>Joined</th>
-                <th>Actions</th>
+                <th />
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', padding: 48 }}>
+                  <td colSpan={8} style={{ padding: 48 }}>
                     <div className="spinner" style={{ margin: '0 auto' }} />
                   </td>
                 </tr>
               ) : tenants.length === 0 ? (
                 <tr>
-                  <td colSpan={9}>
-                    <div className="empty-state">
-                      <div className="empty-icon">🏪</div>
-                      <h3>No tenants found</h3>
-                      <p>Try adjusting your search or filters</p>
-                    </div>
+                  <td colSpan={8}>
+                    <div className="empty-state"><h3>No stores found</h3></div>
                   </td>
                 </tr>
               ) : (
                 tenants.map((t) => (
-                  <tr key={t.id}>
+                  <tr key={t.id} className="clickable" onClick={() => router.push(`/tenants/${t.id}`)}>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div className="avatar avatar-sm">
-                          {t.business_name?.charAt(0)?.toUpperCase()}
-                        </div>
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{t.business_name}</div>
-                          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                            {t.user_count} user{t.user_count !== 1 ? 's' : ''}
-                            {Number(t.branch_count) > 1 ? ` · ${t.branch_count} branches` : ''}
-                          </div>
-                        </div>
+                      <div className="cell-title">{t.business_name}</div>
+                      <div className="cell-sub">
+                        {t.owner_email}
+                        {Number(t.branch_count) > 1 ? ` · ${t.branch_count} branches` : ''}
                       </div>
                     </td>
-                    <td style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{t.owner_email}</td>
                     <td>
                       <span className={`badge ${TIER_COLORS[t.subscription_tier] || 'badge-gray'}`}>
                         {t.subscription_tier}
@@ -178,22 +151,15 @@ export default function TenantsPage() {
                         {t.subscription_status}
                       </span>
                     </td>
-                    <td>{t.product_count || 0}</td>
-                    <td>{Number(t.transaction_count || 0).toLocaleString()}</td>
-                    <td style={{ fontWeight: 600 }}>{formatCurrency(t.total_revenue)}</td>
-                    <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{formatDate(t.created_at)}</td>
+                    <td className="num">{formatNumber(t.product_count)}</td>
+                    <td className="num">{formatNumber(t.transaction_count)}</td>
+                    <td className="num">{formatCurrency(t.total_revenue)}</td>
+                    <td className="muted">{formatDate(t.created_at)}</td>
                     <td>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div className="cell-actions">
                         <button
                           className="btn btn-ghost btn-xs"
-                          onClick={() => router.push(`/tenants/${t.id}`)}
-                        >
-                          View
-                        </button>
-                        <button
-                          className="btn btn-xs"
-                          style={{ background: 'var(--accent-dim)', color: 'var(--accent-light)' }}
-                          onClick={() => setModal(t)}
+                          onClick={(e) => { e.stopPropagation(); setModal(t); }}
                         >
                           Manage
                         </button>
@@ -206,26 +172,9 @@ export default function TenantsPage() {
           </table>
         </div>
 
-        {/* Pagination */}
-        {pagination.totalPages > 1 && (
-          <div style={{ padding: '0 16px 16px' }}>
-            <div className="pagination">
-              <span className="pagination-info">
-                Showing {((page - 1) * 15) + 1}–{Math.min(page * 15, pagination.total)} of {pagination.total}
-              </span>
-              <div className="pagination-controls">
-                <button className="page-btn" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>‹</button>
-                {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
-                  <button key={p} className={`page-btn ${p === page ? 'active' : ''}`} onClick={() => setPage(p)}>{p}</button>
-                ))}
-                <button className="page-btn" onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))} disabled={page === pagination.totalPages}>›</button>
-              </div>
-            </div>
-          </div>
-        )}
+        <Pagination page={page} pageSize={15} total={total} totalPages={pagination.totalPages} onPage={setPage} />
       </div>
 
-      {/* Manage Subscription Modal */}
       {modal && (
         <SubscriptionModal
           tenant={modal}
@@ -252,30 +201,26 @@ function SubscriptionModal({ tenant, onClose, onSave }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <div className="modal-title">Manage Subscription</div>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <div className="modal-title">Manage subscription</div>
+          <button className="modal-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24,
-          padding: '14px 16px', background: 'var(--bg-elevated)', borderRadius: 'var(--radius-sm)' }}>
-          <div className="avatar">{tenant.business_name?.charAt(0)?.toUpperCase()}</div>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>{tenant.business_name}</div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{tenant.owner_email}</div>
-          </div>
+        <div style={{ marginBottom: 18 }}>
+          <div className="cell-title">{tenant.business_name}</div>
+          <div className="cell-sub">{tenant.owner_email}</div>
         </div>
 
         <div className="form-group">
-          <label className="form-label">Subscription Tier</label>
+          <label className="form-label">Plan</label>
           <select className="form-select" value={tier} onChange={(e) => setTier(e.target.value)}>
             <option value="free">Free</option>
-            <option value="pro">Pro — ₱299/month</option>
-            <option value="enterprise">Enterprise — ₱999/month</option>
+            <option value="pro">Pro · ₱299/month</option>
+            <option value="enterprise">Enterprise · ₱999/month</option>
           </select>
         </div>
 
         <div className="form-group">
-          <label className="form-label">Account Status</label>
+          <label className="form-label">Status</label>
           <select className="form-select" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
@@ -285,15 +230,15 @@ function SubscriptionModal({ tenant, onClose, onSave }) {
         </div>
 
         {status === 'suspended' && (
-          <div className="error-banner" style={{ fontSize: 12, marginBottom: 16 }}>
-            ⚠️ Suspending will block all store access immediately.
+          <div className="warn-panel" style={{ marginBottom: 16 }}>
+            The store loses access immediately.
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <div className="modal-actions">
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving...' : '💾 Save Changes'}
+            {saving ? 'Saving' : 'Save'}
           </button>
         </div>
       </div>

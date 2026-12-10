@@ -26,100 +26,82 @@ function getActionLabel(actionType) {
 
 export default function RestockRecommendationsPanel({
   restock,
-  title = 'AI Restocking Recommendations',
-  subtitle = 'Recommended timing and quantities to avoid stockouts and overstocking',
+  title = 'Restock watchlist',
   showTenant = false,
+  limit,
 }) {
   const summary = restock?.summary || {};
-  const recommendations = restock?.recommendations || [];
+  const all = restock?.recommendations || [];
+  const recommendations = limit ? all.slice(0, limit) : all;
 
   return (
-    <div className="card">
-      <div className="card-header">
+    <div className="card flush">
+      <div className="card-header" style={{ paddingBottom: 14 }}>
         <div>
           <div className="card-title">{title}</div>
-          <div className="card-subtitle">{subtitle}</div>
+          <div className="card-subtitle">
+            {formatNumber(summary.totalProducts || 0)} products checked · {formatNumber(summary.actionable || 0)} need action
+          </div>
         </div>
         <div className="analytics-chip-row">
-          <span className="badge badge-red">{summary.critical || 0} critical</span>
-          <span className="badge badge-amber">{summary.high || 0} high</span>
-          <span className="badge badge-blue">{summary.overstockRisk || 0} overstock watch</span>
-        </div>
-      </div>
-
-      <div className="ai-stat-grid" style={{ marginBottom: 20 }}>
-        <div className="analytics-inline-stat">
-          <span className="analytics-inline-label">Products reviewed</span>
-          <strong>{formatNumber(summary.totalProducts || 0)}</strong>
-        </div>
-        <div className="analytics-inline-stat">
-          <span className="analytics-inline-label">Actionable</span>
-          <strong>{formatNumber(summary.actionable || 0)}</strong>
-        </div>
-        <div className="analytics-inline-stat">
-          <span className="analytics-inline-label">Stockout risk</span>
-          <strong>{formatNumber(summary.stockoutRisk || 0)}</strong>
-        </div>
-        <div className="analytics-inline-stat">
-          <span className="analytics-inline-label">Planned restocks</span>
-          <strong>{formatNumber(summary.plannedRestocks || 0)}</strong>
+          <span className="badge badge-red plain">{summary.critical || 0} critical</span>
+          <span className="badge badge-amber plain">{summary.high || 0} high</span>
+          <span className="badge badge-gray plain">{summary.overstockRisk || 0} overstock</span>
         </div>
       </div>
 
       {recommendations.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-icon">OK</div>
-          <h3>No urgent restocking actions right now</h3>
-          <p>The current stock profile is healthy based on recent product movement.</p>
+        <div className="empty-state" style={{ borderTop: '1px solid var(--border)' }}>
+          {Number(summary.actionable || 0) > 0 ? (
+            <>
+              <h3>{formatNumber(summary.actionable)} products are low or out of stock</h3>
+              <p>{showTenant ? 'See each store’s Products tab for the list.' : 'See the Products tab for the list.'}</p>
+            </>
+          ) : (
+            <h3>Nothing to restock right now</h3>
+          )}
         </div>
       ) : (
         <div className="table-wrapper">
           <table>
             <thead>
               <tr>
-                <th>Priority</th>
                 <th>Product</th>
                 {showTenant && <th>Store</th>}
-                <th>Stock</th>
-                <th>Demand/day</th>
-                <th>Cover</th>
-                <th>Suggested Qty</th>
-                <th>Restock By</th>
+                <th>Priority</th>
+                <th className="num">Stock</th>
+                <th className="num">Sold / day</th>
+                <th className="num">Lasts</th>
+                <th className="num">Order qty</th>
+                <th>Restock by</th>
               </tr>
             </thead>
             <tbody>
               {recommendations.map((item) => (
                 <tr key={`${item.tenantId}-${item.productId}`}>
                   <td>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <span className={getPriorityBadge(item.priority)}>{item.priority}</span>
-                      <span className="badge badge-gray">{getActionLabel(item.actionType)}</span>
-                    </div>
-                  </td>
-                  <td>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <strong>{item.productName}</strong>
-                      <span style={{ color: 'var(--text-secondary)', fontSize: 12 }}>{item.category}</span>
-                      <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>{item.message}</span>
-                    </div>
+                    <div className="cell-title">{item.productName}</div>
+                    <div className="cell-sub">{item.category} · {getActionLabel(item.actionType)}</div>
                   </td>
                   {showTenant && (
                     <td>
-                      <Link href={`/tenants/${item.tenantId}`} style={{ fontWeight: 600 }}>
-                        {item.businessName}
-                      </Link>
+                      <Link href={`/tenants/${item.tenantId}`} className="cell-title">{item.businessName}</Link>
                     </td>
                   )}
-                  <td>{formatNumber(item.currentStock)}</td>
-                  <td>{formatNumber(item.dailyDemand, 2)}</td>
-                  <td>{item.stockCoverageDays === null ? 'N/A' : `${formatNumber(item.stockCoverageDays, 1)} days`}</td>
-                  <td>{formatNumber(item.suggestedOrderQuantity || 0)}</td>
-                  <td>{item.optimalRestockDate || 'Monitor'}</td>
+                  <td><span className={getPriorityBadge(item.priority)}>{item.priority}</span></td>
+                  <td className="num">{formatNumber(item.currentStock)}</td>
+                  <td className="num">{formatNumber(item.dailyDemand, 1)}</td>
+                  <td className="num">{item.stockCoverageDays === null ? '—' : `${formatNumber(item.stockCoverageDays, 1)} d`}</td>
+                  <td className="num">{formatNumber(item.suggestedOrderQuantity || 0)}</td>
+                  <td className="muted">{item.optimalRestockDate || 'Monitor'}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {limit && all.length > limit && (
+        <div className="pagination"><span className="pagination-info">Showing {limit} of {all.length}</span></div>
       )}
     </div>
   );

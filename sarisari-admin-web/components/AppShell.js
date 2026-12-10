@@ -1,10 +1,15 @@
 'use client';
 import { useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import Sidebar from './Sidebar';
 
-export default function AppShell({ title, subtitle, children }) {
+/**
+ * Page frame: sidebar, a top bar with the page title, and the page body.
+ * `parent` ({ href, label }) shows a breadcrumb before the title.
+ */
+export default function AppShell({ title, parent, actions, children }) {
   const { admin, loading } = useAuth();
   const router = useRouter();
 
@@ -18,7 +23,6 @@ export default function AppShell({ title, subtitle, children }) {
     return (
       <div className="loading-spinner" style={{ minHeight: '100vh' }}>
         <div className="spinner" />
-        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Loading...</span>
       </div>
     );
   }
@@ -29,18 +33,19 @@ export default function AppShell({ title, subtitle, children }) {
     <div className="app-shell">
       <Sidebar />
       <div className="main-content">
-        {/* Topbar */}
         <header className="topbar">
           <div className="topbar-title">
+            {parent && (
+              <>
+                <Link href={parent.href} className="breadcrumb-link">{parent.label}</Link>
+                <span className="breadcrumb-sep">/</span>
+              </>
+            )}
             <h1>{title}</h1>
-            {subtitle && <p>{subtitle}</p>}
           </div>
-          <div className="topbar-actions">
-            <div className="topbar-badge">API Online</div>
-          </div>
+          {actions && <div className="topbar-actions">{actions}</div>}
         </header>
 
-        {/* Page content */}
         <div className="page-body animate-in">
           {children}
         </div>

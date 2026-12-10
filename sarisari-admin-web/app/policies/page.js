@@ -7,11 +7,13 @@ import { SEVERITY_BADGES, formatCurrency } from '@/lib/format';
 
 function MatrixValue({ action, value }) {
   if (action.type === 'feature') {
-    return value ? <span className="yes" aria-label="Included">✓</span> : <span className="no" aria-label="Not included">—</span>;
+    return value
+      ? <span className="yes" aria-label="Included"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ verticalAlign: 'middle' }}><path d="M20 6 9 17l-5-5" /></svg></span>
+      : <span className="no" aria-label="Not included">—</span>;
   }
-  if (value === null) return <span className="yes">Unlimited</span>;
+  if (value === null) return <span>Unlimited</span>;
   if (value === 0) return <span className="no">—</span>;
-  const unit = value === 1 ? action.unit.replace(/s$/, '') : action.unit;
+  const unit = value === 1 ? action.unit.replace(/(ch|sh|x)es$/, '$1').replace(/s$/, '') : action.unit;
   return <span>{Number(value).toLocaleString('en-PH')} {unit}</span>;
 }
 
@@ -38,7 +40,7 @@ export default function PoliciesPage() {
 
   if (!data) {
     return (
-      <AppShell title="Rules & Plans" subtitle="Store guidelines and what each plan allows">
+      <AppShell title="Rules & Plans">
         {error ? <div className="error-banner">{error}</div> : <div className="loading-spinner"><div className="spinner" /></div>}
       </AppShell>
     );
@@ -47,26 +49,23 @@ export default function PoliciesPage() {
   const { billing, violations, penalties, plans } = data;
 
   return (
-    <AppShell title="Rules & Plans" subtitle="Store guidelines and what each plan allows">
+    <AppShell title="Rules & Plans">
       {error && <div className="error-banner" style={{ marginBottom: 16 }}>{error}</div>}
 
-      <div className="card" style={{ marginBottom: 20 }}>
+      <div className="card section">
         <div className="card-header">
-          <div>
-            <div className="card-title">What each plan can do</div>
-            <div className="card-subtitle">Enforced by the system and shown to store owners in the apps</div>
-          </div>
+          <div className="card-title">Plan limits</div>
         </div>
         <div className="table-wrapper">
           <table className="matrix">
             <thead>
               <tr>
-                <th>Action</th>
+                <th>Feature</th>
                 {plans.plans.map((p) => (
-                  <th key={p.tier} style={{ textAlign: 'center' }}>
-                    {p.name}
-                    <div className="muted" style={{ fontWeight: 500, textTransform: 'none', letterSpacing: 0 }}>
-                      {p.monthlyPrice ? `${formatCurrency(p.monthlyPrice, { decimals: 0 })}/month` : 'Free'}
+                  <th key={p.tier} style={{ textAlign: 'center', width: 160 }}>
+                    <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{p.name}</div>
+                    <div style={{ fontWeight: 400 }}>
+                      {p.monthlyPrice ? `${formatCurrency(p.monthlyPrice, { decimals: 0 })} / month` : 'No charge'}
                     </div>
                   </th>
                 ))}
@@ -81,21 +80,21 @@ export default function PoliciesPage() {
         </div>
       </div>
 
-      <div className="grid-2" style={{ marginBottom: 20, alignItems: 'start' }}>
+      <div className="grid-2" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="card-header">
             <div>
-              <div className="card-title">Late or missed subscription payment</div>
-              <div className="card-subtitle">Applied automatically every hour</div>
+              <div className="card-title">Late payments</div>
+              <div className="card-subtitle">Checked automatically every hour</div>
             </div>
             <button className="btn btn-ghost btn-sm" disabled={running} onClick={runNow}>
-              {running ? 'Applying...' : 'Apply rules now'}
+              {running ? 'Running' : 'Run now'}
             </button>
           </div>
           {runResult && (
             <div className="note-panel" style={{ marginBottom: 12 }}>
-              Rules applied: {runResult.suspended.length} suspended, {runResult.downgraded.length} downgraded to Free,{' '}
-              {runResult.reactivated.length} reactivated after a suspension ended.
+              {runResult.suspended.length} suspended · {runResult.downgraded.length} moved to Free ·{' '}
+              {runResult.reactivated.length} reactivated
             </div>
           )}
           <div className="timeline">
@@ -106,7 +105,7 @@ export default function PoliciesPage() {
                   <h4>{step.title}</h4>
                   <div className="timeline-when">{step.when}</div>
                   <p>{step.rule}</p>
-                  <div className="timeline-action">System action: {step.action}</div>
+                  <div className="timeline-action"><b>Result:</b> {step.action}</div>
                 </div>
               </div>
             ))}
@@ -116,25 +115,25 @@ export default function PoliciesPage() {
         <div className="card">
           <div className="card-header">
             <div>
-              <div className="card-title">Violations and penalties</div>
-              <div className="card-subtitle">Penalties increase with each repeat offense within 12 months</div>
+              <div className="card-title">Violations</div>
+              <div className="card-subtitle">Penalty steps up with each repeat within 12 months</div>
             </div>
           </div>
           <div className="timeline">
             {violations.map((rule) => (
               <div key={rule.code} className="timeline-step">
-                <div className="timeline-code" style={{ background: 'var(--danger-dim)', color: 'var(--danger)' }}>{rule.code}</div>
+                <div className="timeline-code danger">{rule.code}</div>
                 <div>
-                  <h4 style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <h4>
                     {rule.title}
                     <span className={`badge ${SEVERITY_BADGES[rule.severity]}`}>{rule.severity}</span>
                   </h4>
-                  <p style={{ marginBottom: 8 }}>{rule.description}</p>
+                  <p>{rule.description}</p>
                   <div className="penalty-ladder">
                     {rule.penalties.map((key, i) => (
                       <span key={key} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                         {i > 0 && <span className="arrow">→</span>}
-                        <span className="badge badge-gray">
+                        <span className="badge badge-gray plain">
                           {ordinal(i + 1)}: {penalties[key]?.label || key}
                         </span>
                       </span>
@@ -143,9 +142,6 @@ export default function PoliciesPage() {
                 </div>
               </div>
             ))}
-          </div>
-          <div className="note-panel" style={{ marginTop: 14 }}>
-            Record a violation from the store&apos;s page (Tenants → View → Billing & rules). The system works out the offense number and the matching penalty.
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
+import Icon from '@/components/Icon';
 import {
   formatCurrency,
   formatDate,
@@ -128,7 +129,7 @@ export default function ReportsPage() {
   };
 
   return (
-    <AppShell title="Reports" subtitle="Generate, export and print platform reports">
+    <AppShell title="Reports">
       <div className="no-print">
         <div className="report-picker" role="radiogroup" aria-label="Report type">
           {types.map((t) => (
@@ -136,14 +137,14 @@ export default function ReportsPage() {
               key={t.type}
               role="radio"
               aria-checked={type === t.type}
+              title={t.description}
               className={`report-option ${type === t.type ? 'active' : ''}`}
               onClick={() => {
                 setType(t.type);
                 generate({ type: t.type });
               }}
             >
-              <strong>{t.title}</strong>
-              <span>{t.description}</span>
+              {t.title}
             </button>
           ))}
         </div>
@@ -188,14 +189,14 @@ export default function ReportsPage() {
               </select>
             </div>
             <button className="btn btn-primary" onClick={() => generate()} disabled={loading}>
-              {loading ? 'Generating...' : 'Generate'}
+              {loading ? 'Generating' : 'Generate'}
             </button>
             <div className="toolbar-spacer" />
             <button className="btn btn-ghost" disabled={!report || !report.rows.length} onClick={() => downloadCsv(report)}>
-              Export CSV
+              <Icon name="download" size={15} /> CSV
             </button>
             <button className="btn btn-ghost" disabled={!report} onClick={() => window.print()}>
-              Print / PDF
+              <Icon name="printer" size={15} /> Print
             </button>
           </div>
         </div>
@@ -215,7 +216,6 @@ export default function ReportsPage() {
               {' · '}Generated {formatDateTime(report.generatedAt)}
               {' · '}{report.rows.length} row{report.rows.length === 1 ? '' : 's'}
             </div>
-            <p className="muted" style={{ marginTop: 6 }}>{report.description}</p>
           </div>
 
           <div className="table-wrapper">
@@ -231,7 +231,7 @@ export default function ReportsPage() {
                 {report.rows.length === 0 ? (
                   <tr>
                     <td colSpan={report.columns.length} className="muted" style={{ textAlign: 'center', padding: 36 }}>
-                      Nothing to report for this period.
+                      No data for this period
                     </td>
                   </tr>
                 ) : (
@@ -259,8 +259,8 @@ export default function ReportsPage() {
           </div>
 
           {report.notes?.length > 0 && (
-            <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
-              {report.notes.map((n) => <div key={n} className="note-panel">{n}</div>)}
+            <div style={{ display: 'grid', gap: 4, marginTop: 14 }}>
+              {report.notes.map((n) => <div key={n} className="muted">{n}</div>)}
             </div>
           )}
         </div>

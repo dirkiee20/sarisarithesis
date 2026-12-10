@@ -1,199 +1,184 @@
 'use client';
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
-import {
-  Chart as ChartJS, CategoryScale, LinearScale, BarElement,
-  PointElement, LineElement, ArcElement, Tooltip, Legend, Filler,
-} from 'chart.js';
-import { Bar, Line, Doughnut } from 'react-chartjs-2';
+import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
+import { COLORS, TIER_COLORS, baseOptions } from '@/lib/chart-theme';
+import { dailySeries, percent } from '@/lib/series';
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip } from 'chart.js';
+import { Bar } from 'react-chartjs-2';
 
-ChartJS.register(
-  CategoryScale, LinearScale, BarElement,
-  PointElement, LineElement, ArcElement,
-  Tooltip, Legend, Filler
-);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
-const CHART_DEFAULTS = {
-  plugins: { legend: { display: false } },
-  scales: {
-    x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#475569', font: { size: 11 } } },
-    y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#475569', font: { size: 11 } } },
-  },
-  maintainAspectRatio: false,
-};
+const TIER_BADGES = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
+const STATUS_BADGES = { active: 'badge-green', inactive: 'badge-gray', suspended: 'badge-red', cancelled: 'badge-amber' };
 
 export default function DashboardPage() {
   const [stats, setStats] = useState(null);
+  const [recent, setRecent] = useState([]);
+  const [suspended, setSuspended] = useState([]);
+  const [pendingPayments, setPendingPayments] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    api.getPlatformStats()
-      .then(setStats)
-      .catch(console.error)
+    Promise.all([
+      api.getPlatformStats(),
+      api.getTenants({ limit: 6 }),
+      api.getTenants({ status: 'suspended', limit: 5 }),
+      api.getPaymentSubmissions('pending').catch(() => ({ submissions: [] })),
+    ])
+      .then(([s, r, sus, pay]) => {
+        setStats(s);
+        setRecent(r.tenants || []);
+        setSuspended(sus.tenants || []);
+        setPendingPayments((pay.submissions || []).length);
+      })
+      .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return (
-    <AppShell title="Dashboard" subtitle="Platform overview">
-      <div className="loading-spinner"><div className="spinner" /></div>
-    </AppShell>
-  );
+  if (loading) {
+    return (
+      <AppShell title="Dashboard">
+        <div className="loading-spinner"><div className="spinner" /></div>
+      </AppShell>
+    );
+  }
 
   const s = stats?.stats || {};
-  const signupTrend = stats?.signupTrend || [];
-
-  const tierData = {
-    labels: ['Free', 'Pro', 'Enterprise'],
-    datasets: [{
-      data: [s.free_tenants || 0, s.pro_tenants || 0, s.enterprise_tenants || 0],
-      backgroundColor: ['rgba(99,102,241,0.7)', 'rgba(34,197,94,0.7)', 'rgba(245,158,11,0.7)'],
-      borderColor: ['#6366f1', '#22c55e', '#f59e0b'],
-      borderWidth: 2,
-    }],
-  };
-
-  const signupChartData = {
-    labels: signupTrend.map((d) => {
-      const dt = new Date(d.date);
-      return `${dt.getMonth() + 1}/${dt.getDate()}`;
-    }),
-    datasets: [{
-      label: 'New Stores',
-      data: signupTrend.map((d) => parseInt(d.count)),
-      fill: true,
-      borderColor: '#6366f1',
-      backgroundColor: 'rgba(99,102,241,0.1)',
-      pointBackgroundColor: '#6366f1',
-      pointRadius: 4,
-      tension: 0.4,
-    }],
-  };
-
-  const kpis = [
-    { label: 'Total Tenants', value: s.total_tenants || 0, icon: '🏪', color: 'purple', change: `+${s.new_tenants_30d || 0} this month` },
-    { label: 'Active Stores', value: s.active_tenants || 0, icon: '✅', color: 'green', change: 'Currently active' },
-    { label: 'Total Users', value: s.total_users || 0, icon: '👥', color: 'blue', change: 'Across all tenants' },
-    { label: 'Total Transactions', value: Number(s.total_transactions || 0).toLocaleString(), icon: '🧾', color: 'amber', change: 'All time' },
-    { label: 'Platform Revenue', value: `₱${Number(s.platform_total_revenue || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`, icon: '💰', color: 'green', change: 'Across all stores' },
-    { label: 'Suspended Stores', value: s.suspended_tenants || 0, icon: '⛔', color: 'red', change: 'Need attention' },
+  const signups = dailySeries(stats?.signupTrend || [], 30);
+  const total = Number(s.total_tenants || 0);
+  const tiers = [
+    { key: 'free', label: 'Free', count: Number(s.free_tenants || 0) },
+    { key: 'pro', label: 'Pro', count: Number(s.pro_tenants || 0) },
+    { key: 'enterprise', label: 'Enterprise', count: Number(s.enterprise_tenants || 0) },
   ];
 
-  const tierColors = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
+  const kpis = [
+    { label: 'Stores', value: formatNumber(total), note: `${formatNumber(s.new_tenants_30d)} new in 30 days` },
+    { label: 'Active stores', value: formatNumber(s.active_tenants), note: `${percent(s.active_tenants, total).toFixed(0)}% of all stores` },
+    { label: 'Users', value: formatNumber(s.total_users) },
+    { label: 'Transactions', value: formatNumber(s.total_transactions) },
+    { label: 'Store sales', value: formatCurrency(s.platform_total_revenue, { decimals: 0 }), note: 'All time' },
+    { label: 'Suspended', value: formatNumber(s.suspended_tenants), alert: Number(s.suspended_tenants) > 0 },
+  ];
 
   return (
-    <AppShell title="Dashboard" subtitle="Live platform overview — all tenants">
-      {/* KPI Cards */}
+    <AppShell title="Dashboard">
+      {error && <div className="error-banner">{error}</div>}
+
       <div className="kpi-grid">
         {kpis.map((kpi) => (
-          <div key={kpi.label} className={`kpi-card ${kpi.color}`}>
-            <div className={`kpi-icon ${kpi.color}`}>{kpi.icon}</div>
+          <div key={kpi.label} className={`kpi-card ${kpi.alert ? 'alert' : ''}`}>
             <div className="kpi-value">{kpi.value}</div>
             <div className="kpi-label">{kpi.label}</div>
-            <div className="kpi-change neutral">↗ {kpi.change}</div>
+            {kpi.note && <div className="kpi-change">{kpi.note}</div>}
           </div>
         ))}
       </div>
 
-      {/* Charts row */}
-      <div className="grid-main-side" style={{ marginBottom: 20 }}>
-        {/* Signup Trend */}
+      <div className="grid-main-side section">
         <div className="card">
           <div className="card-header">
-            <div>
-              <div className="card-title">New Store Signups</div>
-              <div className="card-subtitle">Last 30 days</div>
-            </div>
-            <span className="badge badge-purple">{signupTrend.length} days</span>
+            <div className="card-title">New stores</div>
+            <span className="muted">Last 30 days</span>
           </div>
-          <div className="chart-container-lg">
-            {signupTrend.length > 0 ? (
-              <Line
-                data={signupChartData}
-                options={{
-                  ...CHART_DEFAULTS,
-                  plugins: {
-                    legend: { display: false },
-                    tooltip: { backgroundColor: '#1a1a26', titleColor: '#f1f5f9', bodyColor: '#94a3b8' },
-                  },
-                }}
-              />
-            ) : (
-              <div className="empty-state">
-                <div className="empty-icon">📊</div>
-                <h3>No signup data yet</h3>
-                <p>Data will appear as stores register</p>
-              </div>
-            )}
+          <div className="chart-container">
+            <Bar
+              data={{
+                labels: signups.labels,
+                datasets: [{ data: signups.data, backgroundColor: COLORS.accent, borderRadius: 3, maxBarThickness: 18 }],
+              }}
+              options={baseOptions()}
+            />
           </div>
         </div>
 
-        {/* Tier Breakdown */}
         <div className="card">
           <div className="card-header">
-            <div>
-              <div className="card-title">Subscription Tiers</div>
-              <div className="card-subtitle">Tenant distribution</div>
-            </div>
+            <div className="card-title">Plans</div>
+            <Link href="/subscriptions" className="btn btn-ghost btn-xs">View</Link>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'center', height: 180 }}>
-            <Doughnut
-              data={tierData}
-              options={{
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: {
-                    display: true,
-                    position: 'bottom',
-                    labels: { color: '#94a3b8', font: { size: 12 }, padding: 16 },
-                  },
-                  tooltip: { backgroundColor: '#1a1a26', titleColor: '#f1f5f9', bodyColor: '#94a3b8' },
-                },
-                cutout: '65%',
-              }}
-            />
-          </div>
-
-          {/* Tier rows */}
-          <div style={{ marginTop: 16 }}>
-            {[
-              { label: 'Free', count: s.free_tenants || 0, color: 'badge-gray' },
-              { label: 'Pro', count: s.pro_tenants || 0, color: 'badge-purple' },
-              { label: 'Enterprise', count: s.enterprise_tenants || 0, color: 'badge-green' },
-            ].map((tier) => (
-              <div key={tier.label} className="info-row">
-                <span className="info-row-label">
-                  <span className={`badge ${tier.color}`}>{tier.label}</span>
-                </span>
-                <span className="info-row-value">{tier.count} stores</span>
-              </div>
+          <div className="share-bar">
+            {tiers.map((t) => (
+              <span key={t.key} style={{ width: `${percent(t.count, total)}%`, background: TIER_COLORS[t.key] }} />
             ))}
+          </div>
+          {tiers.map((t) => (
+            <div key={t.key} className="info-row">
+              <span className="info-row-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="dot" style={{ color: TIER_COLORS[t.key], width: 8, height: 8 }} />
+                {t.label}
+              </span>
+              <span className="info-row-value">
+                {formatNumber(t.count)} <span className="muted">· {percent(t.count, total).toFixed(0)}%</span>
+              </span>
+            </div>
+          ))}
+          <div className="info-row">
+            <span className="info-row-label">Payments to confirm</span>
+            <span className="info-row-value">
+              {pendingPayments > 0
+                ? <Link href="/subscriptions" className="badge badge-amber plain">{pendingPayments} waiting</Link>
+                : 'None'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Quick platform health */}
-      <div className="card">
-        <div className="card-header">
-          <div className="card-title">Platform Health</div>
-          <span className="badge badge-green">● All Systems Operational</span>
+      <div className="grid-main-side">
+        <div className="card flush">
+          <div className="card-header">
+            <div className="card-title">Latest stores</div>
+            <Link href="/tenants" className="btn btn-ghost btn-xs">All stores</Link>
+          </div>
+          <div className="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Store</th>
+                  <th>Plan</th>
+                  <th>Status</th>
+                  <th>Joined</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.length === 0 ? (
+                  <tr><td colSpan={4}><div className="empty-state"><h3>No stores yet</h3></div></td></tr>
+                ) : recent.map((t) => (
+                  <tr key={t.id}>
+                    <td>
+                      <Link href={`/tenants/${t.id}`} className="cell-title">{t.business_name}</Link>
+                      <div className="cell-sub">{t.owner_email}</div>
+                    </td>
+                    <td><span className={`badge ${TIER_BADGES[t.subscription_tier] || 'badge-gray'}`}>{t.subscription_tier}</span></td>
+                    <td><span className={`badge ${STATUS_BADGES[t.subscription_status] || 'badge-gray'}`}>{t.subscription_status}</span></td>
+                    <td className="muted">{formatDate(t.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div className="grid-3">
-          {[
-            { label: 'API Server', status: 'Operational', icon: '🚀', color: 'green' },
-            { label: 'Database', status: 'Connected', icon: '🗄️', color: 'green' },
-            { label: 'Auth Service', status: 'Active', icon: '🔐', color: 'green' },
-          ].map((svc) => (
-            <div key={svc.label} style={{
-              display: 'flex', alignItems: 'center', gap: 12,
-              padding: 16, background: 'var(--bg-elevated)',
-              borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)',
-            }}>
-              <span style={{ fontSize: 22 }}>{svc.icon}</span>
-              <div>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{svc.label}</div>
-                <div style={{ fontSize: 12, color: 'var(--success)', marginTop: 2 }}>● {svc.status}</div>
-              </div>
+
+        <div className="card">
+          <div className="card-header">
+            <div className="card-title">Suspended stores</div>
+            {suspended.length > 0 && (
+              <Link href="/tenants?status=suspended" className="btn btn-ghost btn-xs">View all</Link>
+            )}
+          </div>
+          {suspended.length === 0 ? (
+            <div className="muted" style={{ padding: '12px 0' }}>No suspended stores.</div>
+          ) : suspended.map((t) => (
+            <div key={t.id} className="info-row">
+              <Link href={`/tenants/${t.id}`} style={{ minWidth: 0 }}>
+                <div className="cell-title">{t.business_name}</div>
+                <div className="cell-sub">{t.owner_email}</div>
+              </Link>
+              <span className={`badge ${TIER_BADGES[t.subscription_tier] || 'badge-gray'}`}>{t.subscription_tier}</span>
             </div>
           ))}
         </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import AiForecastPanel from '@/components/AiForecastPanel';
 import RestockRecommendationsPanel from '@/components/RestockRecommendationsPanel';
@@ -9,12 +9,13 @@ import TenantProducts from '@/components/tenant/TenantProducts';
 import TenantBilling from '@/components/tenant/TenantBilling';
 import TenantTax from '@/components/tenant/TenantTax';
 import api from '@/lib/api';
+import Icon from '@/components/Icon';
 import { BILLING_BADGES } from '@/lib/format';
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'products', label: 'Products' },
-  { key: 'billing', label: 'Billing & rules' },
+  { key: 'billing', label: 'Billing' },
   { key: 'tax', label: 'Tax' },
 ];
 
@@ -69,26 +70,8 @@ function formatCurrency(value, options = {}) {
   }).format(Number(value || 0));
 }
 
-function formatPercent(value) {
-  const prefix = Number(value || 0) > 0 ? '+' : '';
-  return `${prefix}${Number(value || 0).toFixed(1)}%`;
-}
-
-function getForecastSignalLabel(signal) {
-  if (signal === 'growth') return 'Growth expected';
-  if (signal === 'softening') return 'Possible slowdown';
-  return 'Stable trend';
-}
-
-function getForecastSignalBadge(signal) {
-  if (signal === 'growth') return 'badge-green';
-  if (signal === 'softening') return 'badge-amber';
-  return 'badge-blue';
-}
-
 export default function TenantDetailPage() {
   const { id } = useParams();
-  const router = useRouter();
   const [data, setData] = useState(null);
   const [aiInsights, setAiInsights] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -158,7 +141,7 @@ export default function TenantDetailPage() {
 
   if (loading) {
     return (
-      <AppShell title="Tenant Detail" subtitle="Loading store context">
+      <AppShell title="Store" parent={{ href: '/tenants', label: 'Stores' }}>
         <div className="loading-spinner">
           <div className="spinner" />
         </div>
@@ -168,7 +151,7 @@ export default function TenantDetailPage() {
 
   if (error) {
     return (
-      <AppShell title="Tenant Detail" subtitle="Store intelligence and account data">
+      <AppShell title="Store" parent={{ href: '/tenants', label: 'Stores' }}>
         <div className="error-banner">{error}</div>
       </AppShell>
     );
@@ -176,10 +159,9 @@ export default function TenantDetailPage() {
 
   if (!data) {
     return (
-      <AppShell title="Not Found" subtitle="Store intelligence and account data">
+      <AppShell title="Not found" parent={{ href: '/tenants', label: 'Stores' }}>
         <div className="empty-state">
-          <div className="empty-icon">?</div>
-          <h3>Tenant not found</h3>
+          <h3>Store not found</h3>
         </div>
       </AppShell>
     );
@@ -187,15 +169,27 @@ export default function TenantDetailPage() {
 
   const { tenant, users, stats, billing } = data;
   const openViolations = (data.violations || []).filter((v) => v.status === 'open').length;
-  const forecastSummary = aiInsights?.forecast?.summary || {};
-  const restockSummary = aiInsights?.restock?.summary || {};
+  const branches = data.branches || [];
+
+  const kpis = [
+    { label: 'Products', value: Number(stats?.products || 0).toLocaleString('en-PH') },
+    { label: 'Transactions', value: Number(stats?.transactions || 0).toLocaleString('en-PH') },
+    { label: 'Sales', value: formatCurrency(stats?.total_revenue) },
+    { label: 'Expenses', value: formatCurrency(stats?.expenses) },
+  ];
 
   return (
-    <AppShell title={tenant.business_name} subtitle={`Tenant ID: ${tenant.id}`}>
-      <button className="btn btn-ghost btn-sm" onClick={() => router.back()} style={{ marginBottom: 20 }}>
-        Back to Tenants
-      </button>
-
+    <AppShell
+      title={tenant.business_name}
+      parent={{ href: '/tenants', label: 'Stores' }}
+      actions={(
+        <>
+          <span className={`badge ${TIER_COLORS[tenant.subscription_tier] || 'badge-gray'}`}>{tenant.subscription_tier}</span>
+          <span className={`badge ${STATUS_COLORS[tenant.subscription_status] || 'badge-gray'}`}>{tenant.subscription_status}</span>
+          <button className="btn btn-ghost btn-sm" onClick={() => setShowModal(true)}>Manage</button>
+        </>
+      )}
+    >
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button
@@ -207,263 +201,146 @@ export default function TenantDetailPage() {
           >
             {t.label}
             {t.key === 'products' && stats?.products ? <span className="tab-count">{stats.products}</span> : null}
-            {t.key === 'billing' && openViolations > 0 ? <span className="tab-count" style={{ color: 'var(--danger)' }}>{openViolations}</span> : null}
+            {t.key === 'billing' && openViolations > 0 ? <span className="tab-count" style={{ background: 'var(--danger-dim)', color: 'var(--danger)' }}>{openViolations}</span> : null}
           </button>
         ))}
       </div>
 
-      {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={data.branches || []} />}
+      {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={branches} />}
       {tab === 'billing' && <TenantBilling data={data} policies={policies} onChanged={reloadTenant} />}
       {tab === 'tax' && <TenantTax tenant={tenant} onChanged={reloadTenant} />}
 
       {tab === 'overview' && (<>
-      <div className="grid-2" style={{ marginBottom: 20 }}>
-        <div className="card">
-          <div className="card-header">
-            <div className="card-title">Store Information</div>
-            <button className="btn btn-primary btn-sm" onClick={() => setShowModal(true)}>
-              Manage
-            </button>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 16,
-              marginBottom: 20,
-              padding: 16,
-              background: 'var(--bg-elevated)',
-              borderRadius: 'var(--radius-sm)',
-            }}
-          >
-            <div className="avatar" style={{ width: 48, height: 48, fontSize: 20 }}>
-              {tenant.business_name?.charAt(0)?.toUpperCase()}
+        <div className="kpi-grid">
+          {kpis.map((kpi) => (
+            <div key={kpi.label} className="kpi-card">
+              <div className="kpi-value">{kpi.value}</div>
+              <div className="kpi-label">{kpi.label}</div>
             </div>
-            <div>
-              <h2 style={{ fontSize: 18, fontWeight: 700 }}>{tenant.business_name}</h2>
-              <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{tenant.owner_email}</p>
-              <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                <span className={`badge ${TIER_COLORS[tenant.subscription_tier] || 'badge-gray'}`}>
-                  {tenant.subscription_tier}
-                </span>
-                <span className={`badge ${STATUS_COLORS[tenant.subscription_status] || 'badge-gray'}`}>
-                  {tenant.subscription_status}
-                </span>
-                {billing && billing.state !== 'free' && (
-                  <span className={`badge ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="detail-grid">
-            {[
-              { label: 'Phone', value: tenant.phone || '-' },
-              { label: 'Address', value: tenant.address || '-' },
-              { label: 'Joined', value: formatDate(tenant.created_at) },
-              { label: 'Last Updated', value: formatDate(tenant.updated_at) },
-            ].map((item) => (
-              <div key={item.label} className="detail-item">
-                <label>{item.label}</label>
-                <p>{item.value}</p>
-              </div>
-            ))}
-          </div>
+          ))}
         </div>
 
-        <div className="card">
-          <div className="card-header">
-            <div className="card-title">Store Statistics</div>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            {[
-              { label: 'Products', value: stats?.products || 0, icon: 'PR', color: 'blue' },
-              { label: 'Transactions', value: Number(stats?.transactions || 0).toLocaleString(), icon: 'TX', color: 'amber' },
-              { label: 'Total Revenue', value: formatCurrency(stats?.total_revenue), icon: 'RV', color: 'green' },
-              { label: 'Expenses', value: formatCurrency(stats?.expenses), icon: 'EX', color: 'purple' },
-            ].map((item) => (
-              <div
-                key={item.label}
-                style={{
-                  padding: 16,
-                  background: 'var(--bg-elevated)',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--border)',
-                }}
-              >
-                <div className={`kpi-icon ${item.color}`} style={{ width: 32, height: 32, fontSize: 12, marginBottom: 8 }}>
-                  {item.icon}
+        <div className="grid-main-side section">
+          <AiForecastPanel forecast={aiInsights?.forecast} />
+
+          <div className="card">
+            <div className="card-header">
+              <div className="card-title">Details</div>
+            </div>
+            <div className="detail-grid" style={{ gridTemplateColumns: '1fr' }}>
+              {[
+                { label: 'Owner email', value: tenant.owner_email || '—' },
+                { label: 'Phone', value: tenant.phone || '—' },
+                { label: 'Address', value: tenant.address || '—' },
+                {
+                  label: 'Billing',
+                  value: billing && billing.state !== 'free'
+                    ? <span className={`badge plain ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>
+                    : 'Free plan',
+                },
+                { label: 'Joined', value: formatDate(tenant.created_at) },
+                { label: 'Store ID', value: <code>{tenant.id}</code> },
+              ].map((item) => (
+                <div key={item.label} className="detail-item">
+                  <label>{item.label}</label>
+                  <p>{item.value}</p>
                 </div>
-                <div style={{ fontSize: 20, fontWeight: 800 }}>{item.value}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 2 }}>{item.label}</div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="grid-main-side" style={{ marginBottom: 20 }}>
-        <AiForecastPanel
-          forecast={aiInsights?.forecast}
-          title="AI Revenue Forecast"
-          subtitle="Predicted revenue trend for this store based on recent transaction history"
-        />
-
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <div className="card-title">AI Summary</div>
-              <div className="card-subtitle">Forecast and inventory actions for this tenant</div>
-            </div>
-            {aiInsights?.forecast?.signal && (
-              <span className={`badge ${getForecastSignalBadge(aiInsights.forecast.signal)}`}>
-                {getForecastSignalLabel(aiInsights.forecast.signal)}
-              </span>
-            )}
-          </div>
-
-          <div className="ai-stat-grid" style={{ marginBottom: 18 }}>
-            <div className="analytics-inline-stat">
-              <span className="analytics-inline-label">Forecast next 30d</span>
-              <strong>{formatCurrency(forecastSummary.predictedRevenue30d, { compact: true })}</strong>
-            </div>
-            <div className="analytics-inline-stat">
-              <span className="analytics-inline-label">Forecast delta</span>
-              <strong>{formatPercent(forecastSummary.deltaPercent30d)}</strong>
-            </div>
-          </div>
-
-          <div style={{ marginBottom: 18 }}>
-            <div className="info-row">
-              <span className="info-row-label">Model confidence</span>
-              <span className="info-row-value">{Math.round((aiInsights?.forecast?.confidence || 0) * 100)}%</span>
-            </div>
-            <div className="info-row">
-              <span className="info-row-label">Urgent restocks</span>
-              <span className="info-row-value">{Number(restockSummary.critical || 0) + Number(restockSummary.high || 0)}</span>
-            </div>
-            <div className="info-row">
-              <span className="info-row-label">Planned restocks</span>
-              <span className="info-row-value">{Number(restockSummary.plannedRestocks || 0)}</span>
-            </div>
-            <div className="info-row">
-              <span className="info-row-label">Overstock watch</span>
-              <span className="info-row-value">{Number(restockSummary.overstockRisk || 0)}</span>
-            </div>
-          </div>
-
-          <div className="ai-note-panel">
-            Recommendations are recalculated from historical sales velocity, stock coverage, and product movement so the admin team can spot stockout or overstock risk quickly.
-          </div>
+        <div className="section">
+          <RestockRecommendationsPanel restock={aiInsights?.restock} limit={10} />
         </div>
-      </div>
 
-      <RestockRecommendationsPanel
-        restock={aiInsights?.restock}
-        title="AI Restocking Recommendations"
-        subtitle="Per-product restocking periods and quantities for this store"
-      />
-
-      <div className="card" style={{ marginTop: 20 }}>
-        <div className="card-header">
-          <div>
+        <div className="card flush section">
+          <div className="card-header" style={{ paddingBottom: 14 }}>
             <div className="card-title">Branches</div>
-            <div className="card-subtitle">
-              {(data.branches || []).filter((b) => b.is_active).length} open of {(data.branches || []).length}
-            </div>
+            <span className="muted">{branches.filter((b) => b.is_active).length} open of {branches.length}</span>
           </div>
-        </div>
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Branch</th>
-                <th>Status</th>
-                <th className="num">Staff</th>
-                <th className="num">Sales (30 days)</th>
-                <th className="num">Sales (all time)</th>
-                <th>Last sync</th>
-                <th>Opened</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(data.branches || []).map((b) => (
-                <tr key={b.id}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>
-                      {b.name} {b.is_main && <span className="badge badge-purple" style={{ marginLeft: 6 }}>main</span>}
-                    </div>
-                    {b.address && <div className="muted">{b.address}</div>}
-                  </td>
-                  <td>
-                    <span className={`badge ${b.is_active ? 'badge-green' : 'badge-gray'}`}>
-                      {b.is_active ? 'Open' : 'Closed'}
-                    </span>
-                  </td>
-                  <td className="num">{b.staff_count}</td>
-                  <td className="num">{formatCurrency(b.revenue_30d)}</td>
-                  <td className="num">{formatCurrency(b.total_revenue)}</td>
-                  <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{formatDateTime(b.last_sync_at)}</td>
-                  <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{formatDate(b.created_at)}</td>
+          <div className="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Branch</th>
+                  <th>Status</th>
+                  <th className="num">Staff</th>
+                  <th className="num">Sales, 30 days</th>
+                  <th className="num">Sales, all time</th>
+                  <th>Last sync</th>
+                  <th>Opened</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="card" style={{ marginTop: 20 }}>
-        <div className="card-header">
-          <div>
-            <div className="card-title">Staff Members</div>
-            <div className="card-subtitle">{users?.length || 0} users on this account</div>
+              </thead>
+              <tbody>
+                {branches.map((b) => (
+                  <tr key={b.id}>
+                    <td>
+                      <div className="cell-title">
+                        {b.name} {b.is_main && <span className="badge badge-gray" style={{ marginLeft: 6 }}>Main</span>}
+                      </div>
+                      {b.address && <div className="cell-sub">{b.address}</div>}
+                    </td>
+                    <td>
+                      <span className={`badge ${b.is_active ? 'badge-green' : 'badge-gray'}`}>
+                        {b.is_active ? 'Open' : 'Closed'}
+                      </span>
+                    </td>
+                    <td className="num">{b.staff_count}</td>
+                    <td className="num">{formatCurrency(b.revenue_30d)}</td>
+                    <td className="num">{formatCurrency(b.total_revenue)}</td>
+                    <td className="muted">{formatDateTime(b.last_sync_at)}</td>
+                    <td className="muted">{formatDate(b.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
 
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Branch</th>
-                <th>Status</th>
-                <th>Last Login</th>
-                <th>Joined</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(users || []).map((user) => (
-                <tr key={user.id}>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <div className="avatar avatar-sm">{user.full_name?.charAt(0) || '?'}</div>
-                      <span style={{ fontWeight: 600 }}>{user.full_name}</span>
-                    </div>
-                  </td>
-                  <td style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{user.email}</td>
-                  <td>
-                    <span className={`badge ${ROLE_COLORS[user.role] || 'badge-gray'}`}>{user.role}</span>
-                  </td>
-                  <td style={{ fontSize: 13 }}>
-                    {user.role === 'owner' ? <span className="muted">All branches</span> : user.branch_name || '—'}
-                  </td>
-                  <td>
-                    <span className={`badge ${user.is_active ? 'badge-green' : 'badge-red'}`}>
-                      {user.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{formatDateTime(user.last_login_at)}</td>
-                  <td style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{formatDate(user.created_at)}</td>
+        <div className="card flush">
+          <div className="card-header" style={{ paddingBottom: 14 }}>
+            <div className="card-title">Staff</div>
+            <span className="muted">{users?.length || 0} accounts</span>
+          </div>
+          <div className="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Role</th>
+                  <th>Branch</th>
+                  <th>Status</th>
+                  <th>Last sign-in</th>
+                  <th>Joined</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {(users || []).map((user) => (
+                  <tr key={user.id}>
+                    <td>
+                      <div className="cell-title">{user.full_name}</div>
+                      <div className="cell-sub">{user.email}</div>
+                    </td>
+                    <td>
+                      <span className={`badge ${ROLE_COLORS[user.role] || 'badge-gray'}`}>{user.role}</span>
+                    </td>
+                    <td>
+                      {user.role === 'owner' ? <span className="muted">All branches</span> : user.branch_name || '—'}
+                    </td>
+                    <td>
+                      <span className={`badge ${user.is_active ? 'badge-green' : 'badge-red'}`}>
+                        {user.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className="muted">{formatDateTime(user.last_login_at)}</td>
+                    <td className="muted">{formatDate(user.created_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
-
       </>)}
 
       {showModal && (
@@ -486,23 +363,23 @@ function SubscriptionModal({ tenant, onClose, onSave }) {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
-          <div className="modal-title">Manage Subscription</div>
-          <button className="modal-close" onClick={onClose}>
-            x
+          <div className="modal-title">Manage subscription</div>
+          <button className="modal-close" onClick={onClose} aria-label="Close">
+            <Icon name="close" />
           </button>
         </div>
 
         <div className="form-group">
-          <label className="form-label">Subscription Tier</label>
+          <label className="form-label">Plan</label>
           <select className="form-select" value={tier} onChange={(event) => setTier(event.target.value)}>
             <option value="free">Free</option>
-            <option value="pro">Pro - PHP 299/month</option>
-            <option value="enterprise">Enterprise - PHP 999/month</option>
+            <option value="pro">Pro · ₱299/month</option>
+            <option value="enterprise">Enterprise · ₱999/month</option>
           </select>
         </div>
 
         <div className="form-group">
-          <label className="form-label">Account Status</label>
+          <label className="form-label">Status</label>
           <select className="form-select" value={status} onChange={(event) => setStatus(event.target.value)}>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
@@ -512,12 +389,12 @@ function SubscriptionModal({ tenant, onClose, onSave }) {
         </div>
 
         {status === 'suspended' && (
-          <div className="error-banner" style={{ marginBottom: 16, fontSize: 12 }}>
-            Suspending this account immediately blocks the store from accessing the platform.
+          <div className="warn-panel" style={{ marginBottom: 16 }}>
+            The store loses access immediately.
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+        <div className="modal-actions">
           <button className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
@@ -533,7 +410,7 @@ function SubscriptionModal({ tenant, onClose, onSave }) {
               }
             }}
           >
-            {saving ? 'Saving...' : 'Save Changes'}
+            {saving ? 'Saving' : 'Save'}
           </button>
         </div>
       </div>

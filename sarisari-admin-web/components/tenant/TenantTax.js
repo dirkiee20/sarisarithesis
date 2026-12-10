@@ -74,15 +74,12 @@ export default function TenantTax({ tenant, onChanged }) {
     <div className="grid-2">
       <div className="card">
         <div className="card-header">
-          <div>
-            <div className="card-title">Tax registration</div>
-            <div className="card-subtitle">BIR details on file for this store</div>
-          </div>
+          <div className="card-title">Tax registration</div>
         </div>
         {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
         {message && <div className="note-panel" style={{ marginBottom: 12 }}>{message}</div>}
         <div className="form-group">
-          <label className="form-label" htmlFor="tax-tin">TIN (Taxpayer Identification Number)</label>
+          <label className="form-label" htmlFor="tax-tin">TIN</label>
           <input id="tax-tin" className="form-input" placeholder="123-456-789-000" value={form.tin} onChange={update('tin')} />
         </div>
         <div className="form-group">
@@ -97,7 +94,7 @@ export default function TenantTax({ tenant, onChanged }) {
             <p className="muted" style={{ marginTop: 6 }}>{taxTypes[form.taxType].description}</p>
           )}
         </div>
-        <div className="grid-2" style={{ gap: 12 }}>
+        <div className="grid-2" style={{ gap: '0 12px' }}>
           <div className="form-group">
             <label className="form-label" htmlFor="tax-rdo">RDO code</label>
             <input id="tax-rdo" className="form-input" placeholder="e.g. 081" value={form.rdoCode} onChange={update('rdoCode')} />
@@ -112,16 +109,13 @@ export default function TenantTax({ tenant, onChanged }) {
           <input id="tax-permit" className="form-input" value={form.businessPermitNumber} onChange={update('businessPermitNumber')} />
         </div>
         <button className="btn btn-primary" disabled={saving} onClick={save}>
-          {saving ? 'Saving...' : 'Save tax details'}
+          {saving ? 'Saving' : 'Save'}
         </button>
       </div>
 
       <div className="card">
         <div className="card-header">
-          <div>
-            <div className="card-title">Estimated tax</div>
-            <div className="card-subtitle">From synced gross sales</div>
-          </div>
+          <div className="card-title">Estimated tax</div>
           <select className="form-select" style={{ width: 'auto' }} value={preset} onChange={(e) => setPreset(e.target.value)} aria-label="Period">
             {Object.entries(presets).map(([key, p]) => <option key={key} value={key}>{p.label}</option>)}
           </select>
@@ -149,8 +143,8 @@ export default function TenantTax({ tenant, onChanged }) {
             {summary.warnings.map((w) => (
               <div key={w} className="warn-panel" style={{ marginTop: 12 }}>{w}</div>
             ))}
-            <div className="note-panel" style={{ marginTop: 12 }}>
-              Estimates only. They exclude input VAT, deductions and other adjustments, so confirm with an accountant before filing.
+            <div className="muted" style={{ marginTop: 12 }}>
+              Estimate only. Excludes input VAT and deductions.
             </div>
           </>
         )}

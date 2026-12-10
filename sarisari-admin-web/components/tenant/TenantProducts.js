@@ -48,10 +48,9 @@ export default function TenantProducts({ tenantId, branches = [] }) {
       <div className="card-header">
         <div>
           <div className="card-title">Products</div>
-          <div className="card-subtitle">
-            As last synced by the store&apos;s cashier app
-            {data?.lastReportedAt ? ` · updated ${formatDateTime(data.lastReportedAt)}` : ''}
-          </div>
+          {data?.lastReportedAt && (
+            <div className="card-subtitle">Synced {formatDateTime(data.lastReportedAt)}</div>
+          )}
         </div>
       </div>
 
