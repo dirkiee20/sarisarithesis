@@ -238,7 +238,11 @@ class OwnerDataService {
         'status': _stockStatus(stock, 0),
         'stockUpdatedAt': item['stock_updated_at'],
         'branchStock': _mapList(item['branches'])
-            .map((b) => {'branch': _string(b['branchName'], fallback: 'Branch'), 'stock': _int(b['stock'])})
+            .map((b) => {
+                  'branchId': _string(b['branchId']),
+                  'branch': _string(b['branchName'], fallback: 'Branch'),
+                  'stock': _int(b['stock']),
+                })
             .toList(),
       };
       final match = byName[name.trim().toLowerCase()];

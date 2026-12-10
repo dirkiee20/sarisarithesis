@@ -1,0 +1,404 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../../core/branch_scope.dart';
+import '../../core/live_service.dart';
+import '../../core/owner_data_service.dart';
+import '../../theme/owner_theme.dart';
+
+const _defaultCategories = [
+  'Snacks',
+  'Drinks',
+  'Canned Goods',
+  'Instant Noodles',
+  'Condiments',
+  'Rice & Grains',
+  'Soap & Shampoo',
+  'Detergent',
+  'Medicine',
+  'Others',
+];
+
+/// Add a product to the shared catalog, or edit one. Cashier phones pick the
+/// change up on their next sync.
+class ProductFormScreen extends StatefulWidget {
+  const ProductFormScreen({super.key, this.product, this.categories = const []});
+
+  /// The product to edit; null adds a new one.
+  final LiveProduct? product;
+
+  /// Categories already used in the store, offered as quick picks.
+  final List<String> categories;
+
+  @override
+  State<ProductFormScreen> createState() => _ProductFormScreenState();
+}
+
+class _ProductFormScreenState extends State<ProductFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _category;
+  late final TextEditingController _barcode;
+  late final TextEditingController _description;
+  late final TextEditingController _cost;
+  late final TextEditingController _price;
+  final Map<String, TextEditingController> _stock = {};
+  final _live = const LiveService();
+  bool _saving = false;
+  String? _error;
+
+  bool get _editing => widget.product != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final p = widget.product;
+    String money(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
+    _name = TextEditingController(text: p?.name ?? '');
+    _category = TextEditingController(text: p?.category ?? '');
+    _barcode = TextEditingController(text: p?.barcode ?? '');
+    _description = TextEditingController(text: p?.description ?? '');
+    _cost = TextEditingController(text: p == null ? '' : money(p.costPrice));
+    _price = TextEditingController(text: p == null ? '' : money(p.sellingPrice));
+    _cost.addListener(_refresh);
+    _price.addListener(_refresh);
+    if (!_editing) _loadBranches();
+  }
+
+  Future<void> _loadBranches() async {
+    await BranchScope.instance.ensureLoaded();
+    if (!mounted) return;
+    setState(() {
+      for (final b in BranchScope.instance.activeBranches) {
+        _stock[b.id] = TextEditingController();
+      }
+    });
+  }
+
+  void _refresh() => setState(() {});
+
+  @override
+  void dispose() {
+    for (final c in [_name, _category, _barcode, _description, _cost, _price, ..._stock.values]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  double? _amount(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '').trim());
+
+  List<String> get _categoryOptions {
+    final seen = <String>{};
+    return [...widget.categories, ..._defaultCategories]
+        .where((c) => c.trim().isNotEmpty && seen.add(c.trim().toLowerCase()))
+        .take(12)
+        .toList();
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    final draft = ProductDraft(
+      name: _name.text.trim(),
+      category: _category.text.trim(),
+      barcode: _barcode.text.trim(),
+      description: _description.text.trim(),
+      costPrice: _amount(_cost) ?? 0,
+      sellingPrice: _amount(_price) ?? 0,
+      startingStock: {
+        for (final e in _stock.entries)
+          if ((int.tryParse(e.value.text.trim()) ?? 0) > 0) e.key: int.parse(e.value.text.trim()),
+      },
+    );
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final saved = _editing
+          ? await _live.updateProduct(widget.product!.id, draft)
+          : await _live.createProduct(draft);
+      if (!mounted) return;
+      Navigator.pop(context, saved);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = OwnerDataService.errorMessage(e, fallback: 'Could not save the product.');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cost = _amount(_cost);
+    final price = _amount(_price);
+    final margin = (cost != null && price != null && price > 0) ? (price - cost) / price * 100 : null;
+    final branches = BranchScope.instance.activeBranches;
+
+    return Scaffold(
+      backgroundColor: OwnerTheme.background,
+      appBar: AppBar(
+        title: Text(_editing ? 'Edit product' : 'Add product'),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: OwnerTheme.border),
+        ),
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+          children: [
+            _Section(children: [
+              _Field(
+                label: 'Name',
+                child: TextFormField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  decoration: _input('e.g. Ligo Sardines 155g'),
+                  validator: (v) => (v ?? '').trim().isEmpty ? 'Enter the product name' : null,
+                ),
+              ),
+              _Field(
+                label: 'Category',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextFormField(
+                      controller: _category,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      decoration: _input('e.g. Canned Goods'),
+                      validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a category' : null,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _categoryOptions.map((c) {
+                        final selected = _category.text.trim().toLowerCase() == c.toLowerCase();
+                        return GestureDetector(
+                          onTap: () => setState(() => _category.text = c),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? OwnerTheme.primary.withValues(alpha: 0.1)
+                                  : OwnerTheme.surfaceVariant,
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(
+                                  color: selected ? OwnerTheme.primary : Colors.transparent),
+                            ),
+                            child: Text(c,
+                                style: GoogleFonts.inter(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: selected ? OwnerTheme.primary : OwnerTheme.textSecondary)),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+              _Field(
+                label: 'Barcode',
+                optional: true,
+                child: TextFormField(
+                  controller: _barcode,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  decoration: _input('Scan or type the number on the pack'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            _Section(children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _Field(
+                      label: 'Cost',
+                      child: _moneyField(_cost, required: true),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _Field(
+                      label: 'Selling price',
+                      child: _moneyField(_price, required: true, validator: (v) {
+                        final p = double.tryParse((v ?? '').trim());
+                        final c = _amount(_cost);
+                        if (p != null && c != null && p < c) return 'Lower than cost';
+                        return null;
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+              if (margin != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    'Profit ₱${(price! - cost!).toStringAsFixed(2)} per item · ${margin.toStringAsFixed(0)}% margin',
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: margin < 0 ? OwnerTheme.error : OwnerTheme.success,
+                    ),
+                  ),
+                ),
+            ]),
+            if (!_editing && _stock.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _Section(children: [
+                Text('Starting stock',
+                    style: GoogleFonts.inter(
+                        fontSize: 13, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary)),
+                const SizedBox(height: 10),
+                ...branches.where((b) => _stock.containsKey(b.id)).map((b) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(children: [
+                        const Icon(Icons.storefront_outlined, size: 18, color: OwnerTheme.textMuted),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(b.isMain && branches.length > 1 ? '${b.name} (main)' : b.name,
+                              style: GoogleFonts.inter(fontSize: 13.5, color: OwnerTheme.textPrimary)),
+                        ),
+                        SizedBox(
+                          width: 96,
+                          child: TextFormField(
+                            controller: _stock[b.id],
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.right,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            decoration: _input('0'),
+                          ),
+                        ),
+                      ]),
+                    )),
+              ]),
+            ],
+            const SizedBox(height: 12),
+            _Section(children: [
+              _Field(
+                label: 'Notes',
+                optional: true,
+                child: TextFormField(
+                  controller: _description,
+                  maxLines: 2,
+                  decoration: _input('Size, flavor or supplier'),
+                ),
+              ),
+            ]),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: OwnerTheme.error.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(_error!,
+                    style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.error, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: OwnerTheme.border)),
+          ),
+          child: SizedBox(
+            height: 46,
+            child: ElevatedButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text(_editing ? 'Save changes' : 'Add product'),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _moneyField(TextEditingController c, {bool required = false, FormFieldValidator<String>? validator}) {
+    return TextFormField(
+      controller: c,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+      decoration: _input('0.00', prefix: '₱ '),
+      validator: (v) {
+        final n = double.tryParse((v ?? '').trim());
+        if (required && n == null) return 'Required';
+        return validator?.call(v);
+      },
+    );
+  }
+
+  InputDecoration _input(String hint, {String? prefix}) => InputDecoration(
+        hintText: hint,
+        prefixText: prefix,
+        isDense: true,
+        hintStyle: GoogleFonts.inter(fontSize: 13.5, color: OwnerTheme.textMuted),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      );
+}
+
+class _Section extends StatelessWidget {
+  const _Section({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: OwnerTheme.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+    );
+  }
+}
+
+class _Field extends StatelessWidget {
+  const _Field({required this.label, required this.child, this.optional = false});
+  final String label;
+  final Widget child;
+  final bool optional;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(TextSpan(children: [
+            TextSpan(text: label),
+            if (optional)
+              TextSpan(
+                  text: '  optional',
+                  style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w500, color: OwnerTheme.textMuted)),
+          ]),
+              style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: OwnerTheme.textSecondary)),
+          const SizedBox(height: 6),
+          child,
+        ],
+      ),
+    );
+  }
+}

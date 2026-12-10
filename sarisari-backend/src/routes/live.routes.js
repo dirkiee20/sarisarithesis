@@ -1,5 +1,8 @@
+const crypto = require('crypto');
 const express = require('express');
 const pool = require('../config/database');
+const { getLimit, getPlan } = require('../config/plans');
+const { upgradeError } = require('../middleware/plan.middleware');
 const { authenticate, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 const {
@@ -592,7 +595,8 @@ router.get(
       branchFilter = `AND bs.branch_id = $${params.length}`;
     }
     const result = await pool.query(
-      `SELECT p.id, p.name, p.category, p.selling_price::float, p.cost_price::float,
+      `SELECT p.id, p.name, p.category, p.barcode, p.description,
+              p.selling_price::float, p.cost_price::float,
               COALESCE(SUM(bs.stock), 0)::int AS stock,
               MAX(bs.updated_at) AS stock_updated_at,
               COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock)
@@ -621,6 +625,259 @@ router.get(
     });
   })
 );
+
+// ── Owner product management ────────────────────────────────────────────────
+// The owner app edits the shared catalog directly; cashier phones pick the
+// change up on their next pull like any other phone's edit.
+
+const OWNER_STOCK_REASONS = ['restock', 'adjustment', 'damaged', 'expired', 'return'];
+
+/** The branch an owner/manager may write stock for (managers: their own). */
+async function writableBranch(req, branchId) {
+  const id = branchId ? String(branchId) : await getMainBranchId(req.tenantId);
+  if (req.user.role !== 'owner') {
+    const own = req.user.branch_id || (await getMainBranchId(req.tenantId));
+    if (id !== own) throw httpError(403, 'You can only change stock in your own branch.');
+  }
+  const branch = await findBranch(req.tenantId, id);
+  if (!branch) throw httpError(404, 'Branch not found');
+  if (!branch.is_active) throw httpError(403, 'This branch is closed.');
+  return branch;
+}
+
+function productInput(body, { partial = false } = {}) {
+  const out = {};
+  const has = (k) => body[k] !== undefined;
+  if (!partial || has('name')) {
+    out.name = text(body.name, 120);
+    if (!out.name) throw httpError(422, 'Product name is required.');
+  }
+  if (!partial || has('category')) out.category = text(body.category, 60) || 'General';
+  if (!partial || has('barcode')) out.barcode = text(body.barcode, 64);
+  if (!partial || has('description')) out.description = text(body.description, 500);
+  for (const [key, label] of [['costPrice', 'Cost price'], ['sellingPrice', 'Selling price']]) {
+    if (partial && !has(key)) continue;
+    const n = Number(body[key]);
+    if (!Number.isFinite(n) || n < 0) throw httpError(422, `${label} must be zero or more.`);
+    out[key] = money(n);
+  }
+  if (out.costPrice !== undefined && out.sellingPrice !== undefined && out.sellingPrice < out.costPrice) {
+    throw httpError(422, 'Selling price should not be lower than cost price.');
+  }
+  return out;
+}
+
+const duplicateMessage = 'Another product already uses that name (in this category) or barcode.';
+
+async function moveStock(db, req, { branchId, productId, delta, reason, reference }) {
+  if (!delta) return null;
+  await ensureStockRow(db, req.tenantId, branchId, productId, 0);
+  await db.query(
+    `INSERT INTO stock_movements
+       (id, tenant_id, branch_id, product_id, delta, reason, reference, user_id, occurred_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
+    [crypto.randomUUID(), req.tenantId, branchId, productId, delta, reason, reference || null, req.user.id]
+  );
+  const result = await db.query(
+    `UPDATE branch_stock SET stock = stock + $3, updated_at = NOW(), seq = nextval('live_change_seq')
+     WHERE branch_id = $1 AND product_id = $2 RETURNING stock`,
+    [branchId, productId, delta]
+  );
+  return result.rows[0].stock;
+}
+
+/**
+ * POST /api/live/products
+ * { name, category, barcode?, description?, costPrice, sellingPrice,
+ *   stock?: [{ branchId, quantity }] }
+ */
+router.post(
+  '/products',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const input = productInput(req.body || {});
+    const stockLines = Array.isArray(req.body?.stock) ? req.body.stock.slice(0, 50) : [];
+    const lines = [];
+    for (const line of stockLines) {
+      const quantity = Math.round(Number(line?.quantity));
+      if (!Number.isFinite(quantity) || quantity < 0) throw httpError(422, 'Stock must be zero or more.');
+      lines.push({ branch: await writableBranch(req, line.branchId), quantity });
+    }
+    if (lines.length === 0) lines.push({ branch: await writableBranch(req, null), quantity: 0 });
+
+    const limit = getLimit(req.user.subscription_tier, 'maxProducts');
+    if (limit !== null && limit !== undefined) {
+      const count = await pool.query(
+        'SELECT COUNT(*)::int AS n FROM live_products WHERE tenant_id = $1 AND NOT is_deleted',
+        [req.tenantId]
+      );
+      if (count.rows[0].n >= limit) {
+        const plan = getPlan(req.user.subscription_tier);
+        return upgradeError(res, {
+          feature: null,
+          tier: req.user.subscription_tier,
+          message: `The ${plan.name} plan allows up to ${limit} products. Upgrade to add more.`,
+        });
+      }
+    }
+
+    const id = crypto.randomUUID();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO live_products
+           (id, tenant_id, name, category, barcode, description, cost_price, selling_price, is_deleted, updated_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, $9)`,
+        [id, req.tenantId, input.name, input.category, input.barcode, input.description,
+          input.costPrice, input.sellingPrice, req.user.id]
+      );
+      for (const { branch, quantity } of lines) {
+        await ensureStockRow(client, req.tenantId, branch.id, id, 0);
+        await moveStock(client, req, { branchId: branch.id, productId: id, delta: quantity, reason: 'initial' });
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (err.code === '23505') throw httpError(409, duplicateMessage);
+      throw err;
+    } finally {
+      client.release();
+    }
+    res.status(201).json({ product: await ownerProduct(req.tenantId, id) });
+  })
+);
+
+/** GET /api/live/products/:id — one product with each branch's stock. */
+router.get(
+  '/products/:id',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
+    const product = productId && (await ownerProduct(req.tenantId, productId));
+    if (!product || product.is_deleted) throw httpError(404, 'Product not found');
+    res.json({ product });
+  })
+);
+
+/** PUT /api/live/products/:id — change name, category, barcode, prices. */
+router.put(
+  '/products/:id',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
+    if (!productId) throw httpError(404, 'Product not found');
+    const current = await ownerProduct(req.tenantId, productId);
+    if (!current || current.is_deleted) throw httpError(404, 'Product not found');
+    const input = productInput(req.body || {}, { partial: true });
+    const merged = {
+      name: input.name ?? current.name,
+      category: input.category ?? current.category,
+      barcode: input.barcode !== undefined ? input.barcode : current.barcode,
+      description: input.description !== undefined ? input.description : current.description,
+      costPrice: input.costPrice ?? current.cost_price,
+      sellingPrice: input.sellingPrice ?? current.selling_price,
+    };
+    if (merged.sellingPrice < merged.costPrice) {
+      throw httpError(422, 'Selling price should not be lower than cost price.');
+    }
+    try {
+      await pool.query(
+        `UPDATE live_products SET
+           name = $3, category = $4, barcode = $5, description = $6,
+           cost_price = $7, selling_price = $8, updated_by = $9,
+           updated_at = NOW(), seq = nextval('live_change_seq')
+         WHERE id = $1 AND tenant_id = $2`,
+        [productId, req.tenantId, merged.name, merged.category, merged.barcode, merged.description,
+          merged.costPrice, merged.sellingPrice, req.user.id]
+      );
+    } catch (err) {
+      if (err.code === '23505') throw httpError(409, duplicateMessage);
+      throw err;
+    }
+    res.json({ product: await ownerProduct(req.tenantId, productId) });
+  })
+);
+
+/** DELETE /api/live/products/:id — removes it from every branch's phones. */
+router.delete(
+  '/products/:id',
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
+    if (!productId) throw httpError(404, 'Product not found');
+    await pool.query(
+      `UPDATE live_products SET is_deleted = TRUE, updated_by = $3, updated_at = NOW(),
+              seq = nextval('live_change_seq')
+       WHERE id = $1 AND tenant_id = $2`,
+      [productId, req.tenantId, req.user.id]
+    );
+    res.json({ deleted: true });
+  })
+);
+
+/**
+ * POST /api/live/products/:id/stock
+ * { branchId, count } sets the counted stock, or { branchId, delta, reason }
+ * adds/removes units. Recorded as a stock movement either way.
+ */
+router.post(
+  '/products/:id/stock',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
+    if (!productId) throw httpError(404, 'Product not found');
+    const branch = await writableBranch(req, req.body?.branchId);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await ensureStockRow(client, req.tenantId, branch.id, productId, 0);
+      const current = await client.query(
+        'SELECT stock FROM branch_stock WHERE branch_id = $1 AND product_id = $2 FOR UPDATE',
+        [branch.id, productId]
+      );
+      let delta;
+      let reason;
+      if (req.body?.count !== undefined) {
+        const count = Math.round(Number(req.body.count));
+        if (!Number.isFinite(count) || count < 0) throw httpError(422, 'Count must be zero or more.');
+        delta = count - current.rows[0].stock;
+        reason = 'adjustment';
+      } else {
+        delta = Math.round(Number(req.body?.delta));
+        if (!Number.isFinite(delta) || delta === 0) throw httpError(422, 'Enter how many units to add or remove.');
+        reason = OWNER_STOCK_REASONS.includes(req.body?.reason) ? req.body.reason : delta > 0 ? 'restock' : 'adjustment';
+      }
+      const stock = delta
+        ? await moveStock(client, req, { branchId: branch.id, productId, delta, reason, reference: text(req.body?.note, 80) })
+        : current.rows[0].stock;
+      await client.query('COMMIT');
+      res.json({ branchId: branch.id, stock, delta });
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+async function ownerProduct(tenantId, productId) {
+  const result = await pool.query(
+    `SELECT p.id, p.name, p.category, p.barcode, p.description, p.is_deleted,
+            p.cost_price::float, p.selling_price::float,
+            COALESCE(SUM(bs.stock), 0)::int AS stock,
+            COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock)
+              ORDER BY b.is_main DESC, b.name) FILTER (WHERE bs.branch_id IS NOT NULL), '[]') AS branches
+     FROM live_products p
+     LEFT JOIN branch_stock bs ON bs.product_id = p.id
+     LEFT JOIN branches b ON b.id = bs.branch_id
+     WHERE p.id = $1 AND p.tenant_id = $2
+     GROUP BY p.id`,
+    [productId, tenantId]
+  );
+  return result.rows[0] || null;
+}
 
 /** GET /api/live/stock/:productId/movements?branchId= — why a product's stock moved. */
 router.get(

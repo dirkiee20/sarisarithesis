@@ -9,6 +9,7 @@ import '../../widgets/branch_switcher.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
 import 'product_details_screen.dart';
+import 'product_form_screen.dart';
 
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
@@ -66,6 +67,34 @@ class _ProductsScreenState extends State<ProductsScreen> {
         _loading = false;
       });
     }
+  }
+
+  List<String> get _categories {
+    final seen = <String>{};
+    return _products
+        .map((p) => (p['category'] ?? '').toString().trim())
+        .where((c) => c.isNotEmpty && c != 'Uncategorized' && seen.add(c.toLowerCase()))
+        .toList();
+  }
+
+  Future<void> _addProduct() async {
+    final saved = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ProductFormScreen(categories: _categories)),
+    );
+    if (saved == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Product added. Cashier phones get it on their next sync.')),
+    );
+    _loadProducts(quiet: true);
+  }
+
+  Future<void> _openProduct(Map<String, dynamic> p) async {
+    final changed = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ProductDetailsScreen(product: p, categories: _categories)),
+    );
+    if (changed == true && mounted) _loadProducts(quiet: true);
   }
 
   Color _statusColor(String s) {
@@ -187,9 +216,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 : _error != null
                     ? _MessageState(message: _error!, onRetry: _loadProducts)
                     : _filtered.isEmpty
-                        ? const _MessageState(
-                            message:
-                                'No product summaries found. Sync from the cashier app first.',
+                        ? _MessageState(
+                            message: _products.isEmpty
+                                ? 'No products yet. Tap Add product to start your catalog.'
+                                : 'No matching products.',
                           )
                         : ListView.builder(
               padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 12.h),
@@ -198,14 +228,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 final p = _filtered[i];
                 final statusColor = _statusColor(p['status'] as String);
                 return GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ProductDetailsScreen(product: p),
-                        ),
-                      );
-                    },
+                    onTap: () => _openProduct(p),
                     child: Container(
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.symmetric(
@@ -276,8 +299,26 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ),
         ],
       ),
-      floatingActionButton: const OwnerAssistantBubble(),
-      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            FloatingActionButton.extended(
+              heroTag: 'add-product',
+              onPressed: _addProduct,
+              backgroundColor: OwnerTheme.textPrimary,
+              foregroundColor: Colors.white,
+              elevation: 3,
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: Text('Add product',
+                  style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            ),
+            const OwnerAssistantBubble(),
+          ],
+        ),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
       bottomNavigationBar: const OwnerBottomBar(currentIndex: 2),
     );
   }

@@ -252,6 +252,77 @@ class StockMovement {
   }
 }
 
+// ── Product management ──────────────────────────────────────────────────────
+
+class BranchStockLine {
+  BranchStockLine(Map<String, dynamic> j)
+      : branchId = _str(j['branchId']),
+        branchName = _str(j['branchName'], 'Branch'),
+        stock = _int(j['stock']);
+
+  final String branchId;
+  final String branchName;
+  final int stock;
+}
+
+/// A product in the shared catalog that every branch's cashier phones use.
+class LiveProduct {
+  LiveProduct(Map<String, dynamic> j)
+      : id = _str(j['id']),
+        name = _str(j['name'], 'Product'),
+        category = _str(j['category'], 'General'),
+        barcode = _str(j['barcode']),
+        description = _str(j['description']),
+        costPrice = _num(j['cost_price']),
+        sellingPrice = _num(j['selling_price']),
+        stock = _int(j['stock']),
+        branches = _list(j['branches']).map(BranchStockLine.new).toList();
+
+  final String id;
+  final String name;
+  final String category;
+  final String barcode;
+  final String description;
+  final double costPrice;
+  final double sellingPrice;
+  final int stock;
+  final List<BranchStockLine> branches;
+
+  double get margin => sellingPrice <= 0 ? 0 : (sellingPrice - costPrice) / sellingPrice * 100;
+}
+
+/// What the owner typed in the product form.
+class ProductDraft {
+  const ProductDraft({
+    required this.name,
+    required this.category,
+    required this.barcode,
+    required this.description,
+    required this.costPrice,
+    required this.sellingPrice,
+    this.startingStock = const {},
+  });
+
+  final String name;
+  final String category;
+  final String barcode;
+  final String description;
+  final double costPrice;
+  final double sellingPrice;
+
+  /// Branch id → units on hand when the product is added.
+  final Map<String, int> startingStock;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'category': category,
+        'barcode': barcode.isEmpty ? null : barcode,
+        'description': description.isEmpty ? null : description,
+        'costPrice': costPrice,
+        'sellingPrice': sellingPrice,
+      };
+}
+
 /// The owner's window onto what cashiers do right now: shared stock, shifts
 /// and utang. Every call follows the branch picked in [BranchScope].
 class LiveService {
@@ -263,6 +334,41 @@ class LiveService {
     await BranchScope.instance.ensureLoaded();
     final r = await apiClient.get('/live/stock', queryParameters: _scope);
     return _list(_map(r.data)['products']).map(LiveStockItem.new).toList();
+  }
+
+  Future<LiveProduct> product(String id) async {
+    final r = await apiClient.get('/live/products/$id');
+    return LiveProduct(_map(_map(r.data)['product']));
+  }
+
+  Future<LiveProduct> createProduct(ProductDraft draft) async {
+    final r = await apiClient.post('/live/products', data: {
+      ...draft.toJson(),
+      'stock': draft.startingStock.entries
+          .map((e) => {'branchId': e.key, 'quantity': e.value})
+          .toList(),
+    });
+    return LiveProduct(_map(_map(r.data)['product']));
+  }
+
+  Future<LiveProduct> updateProduct(String id, ProductDraft draft) async {
+    final r = await apiClient.put('/live/products/$id', data: draft.toJson());
+    return LiveProduct(_map(_map(r.data)['product']));
+  }
+
+  Future<void> deleteProduct(String id) async {
+    await apiClient.delete('/live/products/$id');
+  }
+
+  /// Add or remove units ([delta]) or set the counted stock ([count]).
+  Future<int> changeStock(String id, String branchId, {int? delta, int? count, String? reason}) async {
+    final r = await apiClient.post('/live/products/$id/stock', data: {
+      'branchId': branchId,
+      if (count != null) 'count': count,
+      if (delta != null) 'delta': delta,
+      if (reason != null) 'reason': reason,
+    });
+    return _int(_map(r.data)['stock']);
   }
 
   Future<List<StockMovement>> movements(String productId) async {
