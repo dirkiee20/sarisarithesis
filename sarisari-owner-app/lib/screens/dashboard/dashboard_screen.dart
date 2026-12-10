@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/billing_service.dart';
 import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
@@ -39,6 +40,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // Billing status is reachable even when the store is suspended.
     final billing = await const BillingService().load().then<BillingInfo?>((b) => b).catchError((_) => null);
     if (mounted) setState(() => _billing = billing);
+    if (billing != null) {
+      // The plan can change while signed in (paid, upgraded, or moved to Free).
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('owner_tier', billing.tier);
+    }
 
     try {
       // Fresh per-branch numbers for the "Branches today" card.
@@ -63,7 +69,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   String get _storeName => _data?.storeName ?? 'My Store';
   String get _ownerName => _data?.ownerName ?? 'Owner';
-  String get _tier => _data?.tier ?? 'free';
+  String get _tier => _billing?.tier ?? _data?.tier ?? 'free';
 
   List<Map<String, dynamic>> get _kpis {
     final source = _data?.kpis ?? const [];
@@ -256,6 +262,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 0),
                 child: _BillingReminder(
+                  billing: _billing!,
+                  onTap: () async {
+                    await Navigator.pushNamed(context, AppRoutes.billing);
+                    await _loadDashboard();
+                  },
+                ),
+              ),
+            ),
+
+          if (_billing?.endedPlanName != null && _billing!.tier == 'free')
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 0),
+                child: _PlanEndedNotice(
                   billing: _billing!,
                   onTap: () async {
                     await Navigator.pushNamed(context, AppRoutes.billing);
@@ -1039,6 +1059,55 @@ class _BillingReminder extends StatelessWidget {
   }
 }
 
+/// After 30+ unpaid days the store is moved to Free; say so plainly.
+class _PlanEndedNotice extends StatelessWidget {
+  const _PlanEndedNotice({required this.billing, required this.onTap});
+  final BillingInfo billing;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const color = OwnerTheme.textSecondary;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: OwnerTheme.border),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline_rounded, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Your ${billing.endedPlanName} plan ended',
+                        style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: OwnerTheme.textPrimary)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'It was unpaid for 30 days, so your store is now on the Free plan. Your data is kept. Upgrade any time to get Pro features back.',
+                      style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              Text('Upgrade', style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: OwnerTheme.primary)),
+              const Icon(Icons.chevron_right_rounded, color: OwnerTheme.primary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Shown instead of the dashboard while the store is suspended.
 class _SuspendedView extends StatelessWidget {
   const _SuspendedView({required this.billing, required this.onPay, required this.onRetry});
@@ -1074,9 +1143,12 @@ class _SuspendedView extends StatelessWidget {
                 Text(
                   pending
                       ? 'We received your payment and are checking it. Your store reopens as soon as it is confirmed.'
-                      : (billing?.suspensionReason?.isNotEmpty ?? false)
-                          ? '${billing!.suspensionReason}\n\nPay your subscription to reopen your store. Your data is safe.'
-                          : 'Pay your subscription to reopen your store. Your data is safe.',
+                      : billing?.suspensionReason == 'violation'
+                          ? billing!.suspensionText!
+                          : [
+                              if (billing?.suspensionText != null) billing!.suspensionText!,
+                              'Pay to reopen your store right away. Your cashiers can keep selling and your data is safe.',
+                            ].join(' '),
                   textAlign: TextAlign.center,
                   style: GoogleFonts.inter(color: OwnerTheme.textSecondary, height: 1.45),
                 ),

@@ -35,19 +35,36 @@ router.get(
     const tenant = tenantResult.rows[0];
     const plan = getPlan(tenant.subscription_tier);
 
-    const [howToPay, latestSubmission] = await Promise.all([
+    const [howToPay, latestSubmission, planEnded] = await Promise.all([
       getBillingSettings(),
       pool.query(
         `SELECT * FROM payment_submissions WHERE tenant_id = $1
          ORDER BY created_at DESC LIMIT 1`,
         [req.tenantId]
       ),
+      // Rule B4 moved the store to Free in the last 30 days.
+      tenant.subscription_tier === 'free'
+        ? pool.query(
+            `SELECT from_tier, created_at FROM tenant_status_events
+             WHERE tenant_id = $1 AND event_type = 'downgraded_non_payment'
+               AND created_at > NOW() - INTERVAL '30 days'
+             ORDER BY created_at DESC LIMIT 1`,
+            [req.tenantId]
+          )
+        : { rows: [] },
     ]);
 
     res.json({
       suspensionReason: tenant.subscription_status === 'suspended' ? tenant.suspension_reason : null,
       howToPay: { ...howToPay, methods: PAYMENT_METHODS },
       latestSubmission: latestSubmission.rows[0] || null,
+      planEnded: planEnded.rows[0]
+        ? {
+            fromTier: planEnded.rows[0].from_tier,
+            fromPlanName: getPlan(planEnded.rows[0].from_tier).name,
+            at: planEnded.rows[0].created_at,
+          }
+        : null,
       plan: {
         tier: plan.tier,
         name: plan.name,

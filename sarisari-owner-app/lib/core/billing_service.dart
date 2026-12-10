@@ -72,6 +72,24 @@ class BillingInfo {
   double get monthlyPrice => _num(_plan['monthlyPrice']);
   String get status => _str(raw['status'], 'active');
   String? get suspensionReason => raw['suspensionReason']?.toString();
+
+  /// Why the store is suspended, in words the owner understands.
+  String? get suspensionText {
+    switch (suspensionReason) {
+      case 'non_payment':
+        return 'Your $planName plan payment is $daysOverdue day${daysOverdue == 1 ? '' : 's'} overdue.';
+      case 'violation':
+        return 'Your store broke the terms of use. Contact support to reopen it.';
+      case null:
+        return null;
+      default:
+        return 'Your subscription is on hold.';
+    }
+  }
+
+  /// Set when an unpaid plan was moved to Free in the last 30 days.
+  String? get endedPlanName => raw['planEnded'] is Map ? _str(_map(raw['planEnded'])['fromPlanName'], 'Pro') : null;
+  String? get endedAt => raw['planEnded'] is Map ? _map(raw['planEnded'])['at']?.toString() : null;
   bool get isSuspended => status == 'suspended';
 
   /// free, current, due_soon, due_today, grace, overdue, suspended
