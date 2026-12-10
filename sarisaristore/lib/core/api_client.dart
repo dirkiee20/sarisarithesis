@@ -6,7 +6,7 @@ class ApiClient {
   // Override API_BASE_URL with --dart-define for local/dev builds when needed.
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://sarisarithesis-production.up.railway.app/api',
+    defaultValue: 'https://sarisari-backend-production.up.railway.app/api',
   );
 
   late final Dio dio;

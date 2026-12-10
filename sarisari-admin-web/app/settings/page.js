@@ -51,7 +51,7 @@ export default function SettingsPage() {
                 label: 'API Endpoint',
                 value:
                   process.env.NEXT_PUBLIC_API_URL ||
-                  'https://sarisarithesis-production.up.railway.app',
+                  'https://sarisari-backend-production.up.railway.app',
               },
               { label: 'Environment', value: process.env.NODE_ENV || 'development' },
             ].map(item => (

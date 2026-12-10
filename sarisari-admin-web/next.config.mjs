@@ -2,7 +2,7 @@ import os from 'node:os';
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ||
-  'https://sarisarithesis-production.up.railway.app';
+  'https://sarisari-backend-production.up.railway.app';
 
 function getLocalDevOrigins() {
   const origins = new Set(['localhost', '127.0.0.1']);
