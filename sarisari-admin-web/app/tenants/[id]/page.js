@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import AiForecastPanel from '@/components/AiForecastPanel';
 import RestockRecommendationsPanel from '@/components/RestockRecommendationsPanel';
@@ -72,6 +72,8 @@ function formatCurrency(value, options = {}) {
 
 export default function TenantDetailPage() {
   const { id } = useParams();
+  const router = useRouter();
+  const [showDelete, setShowDelete] = useState(false);
   const [data, setData] = useState(null);
   const [aiInsights, setAiInsights] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -187,6 +189,7 @@ export default function TenantDetailPage() {
           <span className={`badge ${TIER_COLORS[tenant.subscription_tier] || 'badge-gray'}`}>{tenant.subscription_tier}</span>
           <span className={`badge ${STATUS_COLORS[tenant.subscription_status] || 'badge-gray'}`}>{tenant.subscription_status}</span>
           <button className="btn btn-ghost btn-sm" onClick={() => setShowModal(true)}>Manage</button>
+          <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setShowDelete(true)}>Delete</button>
         </>
       )}
     >
@@ -343,6 +346,16 @@ export default function TenantDetailPage() {
         </div>
       </>)}
 
+      {showDelete && (
+        <DeleteStoreModal
+          tenant={tenant}
+          users={users?.length || 0}
+          branches={branches.length}
+          onClose={() => setShowDelete(false)}
+          onDeleted={() => router.replace('/tenants')}
+        />
+      )}
+
       {showModal && (
         <SubscriptionModal
           tenant={tenant}
@@ -411,6 +424,71 @@ function SubscriptionModal({ tenant, onClose, onSave }) {
             }}
           >
             {saving ? 'Saving' : 'Save'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DeleteStoreModal({ tenant, users, branches, onClose, onDeleted }) {
+  const [typed, setTyped] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState('');
+  const matches = typed.trim() === tenant.business_name.trim();
+
+  const remove = async () => {
+    setDeleting(true);
+    setError('');
+    try {
+      await api.deleteTenant(tenant.id, typed.trim());
+      onDeleted();
+    } catch (err) {
+      setError(err.message);
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={deleting ? undefined : onClose}>
+      <div className="modal" onClick={(event) => event.stopPropagation()}>
+        <div className="modal-header">
+          <div className="modal-title">Delete store</div>
+          <button className="modal-close" onClick={onClose} aria-label="Close" disabled={deleting}>
+            <Icon name="close" />
+          </button>
+        </div>
+
+        <div className="warn-panel" style={{ marginBottom: 16 }}>
+          This permanently removes <strong>{tenant.business_name}</strong>: {users} staff account{users === 1 ? '' : 's'},{' '}
+          {branches} branch{branches === 1 ? '' : 'es'}, and all products, stock, sales, utang, shifts and billing records.
+          It cannot be undone.
+        </div>
+
+        <div className="form-group">
+          <label className="form-label">Type the store name to confirm</label>
+          <input
+            className="form-input"
+            value={typed}
+            placeholder={tenant.business_name}
+            onChange={(event) => setTyped(event.target.value)}
+            autoFocus
+          />
+        </div>
+
+        {error && <div className="error-banner" style={{ marginBottom: 16 }}>{error}</div>}
+
+        <div className="modal-actions">
+          <button className="btn btn-ghost" onClick={onClose} disabled={deleting}>
+            Cancel
+          </button>
+          <button
+            className="btn btn-primary"
+            style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }}
+            disabled={!matches || deleting}
+            onClick={remove}
+          >
+            {deleting ? 'Deleting' : 'Delete store'}
           </button>
         </div>
       </div>

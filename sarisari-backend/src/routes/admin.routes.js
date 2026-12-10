@@ -372,6 +372,29 @@ router.get(
 // Manual plan or status change. Billing dates follow the plan: moving to a
 // paid plan starts a billing cycle due today (the grace period applies),
 // moving to Free stops billing.
+// ── DELETE /api/admin/tenants/:id ──────────────────────────────────────────
+// Permanently removes a store and everything that belongs to it: staff
+// accounts, branches, products, stock, sales, utang, shifts and billing.
+// The caller must send the store's exact name as { confirm } to go ahead.
+router.delete(
+  '/tenants/:id',
+  asyncHandler(async (req, res) => {
+    const existing = await pool.query('SELECT id, business_name FROM tenants WHERE id = $1', [req.params.id]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ error: 'Tenant not found' });
+    }
+    const name = existing.rows[0].business_name;
+    const confirm = typeof req.body?.confirm === 'string' ? req.body.confirm.trim() : '';
+    if (confirm !== name.trim()) {
+      return res.status(400).json({ error: 'Type the store name exactly to delete it.' });
+    }
+    // Every store table cascades from tenants, so one delete removes it all.
+    await pool.query('DELETE FROM tenants WHERE id = $1', [req.params.id]);
+    console.log(`[admin] ${req.admin?.email || 'admin'} deleted store "${name}" (${req.params.id})`);
+    res.json({ deleted: true, id: req.params.id, businessName: name });
+  })
+);
+
 router.patch(
   '/tenants/:id/subscription',
   asyncHandler(async (req, res) => {

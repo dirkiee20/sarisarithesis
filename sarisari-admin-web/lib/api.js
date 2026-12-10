@@ -73,6 +73,12 @@ export const api = {
     return request(`/api/admin/users${qs ? `?${qs}` : ''}`);
   },
 
+  deleteTenant: (id, confirm) =>
+    request(`/api/admin/tenants/${id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ confirm }),
+    }),
+
   updateTenantSubscription: (id, data) =>
     request(`/api/admin/tenants/${id}/subscription`, {
       method: 'PATCH',
