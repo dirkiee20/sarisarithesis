@@ -28,19 +28,13 @@ class _TopProductsChartWidgetState extends State<TopProductsChartWidget> {
 
     return Container(
       width: double.infinity,
-      height: 35.h,
-      padding: EdgeInsets.all(4.w),
-      margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+      height: 250,
+      padding: const EdgeInsets.all(14),
+      margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: isLight ? const Color(0x0A000000) : const Color(0x1A000000),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -50,8 +44,9 @@ class _TopProductsChartWidgetState extends State<TopProductsChartWidget> {
             children: [
               Flexible(
                 child: Text(
-                  'Top Selling Products',
-                  style: theme.textTheme.titleMedium?.copyWith(
+                  'Top products',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: theme.colorScheme.onSurface,
                   ),
@@ -63,11 +58,11 @@ class _TopProductsChartWidgetState extends State<TopProductsChartWidget> {
                 iconName: 'bar_chart',
                 color:
                     isLight ? const Color(0xFF3498DB) : const Color(0xFF3498DB),
-                size: 20,
+                size: 18,
               ),
             ],
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 12),
           Expanded(
             child: widget.productData.isEmpty
                 ? _buildEmptyState(theme)
@@ -98,9 +93,9 @@ class _TopProductsChartWidgetState extends State<TopProductsChartWidget> {
           CustomIconWidget(
             iconName: 'inventory_2',
             color: const Color(0xFF95A5A6),
-            size: 48,
+            size: 30,
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 8),
           Text(
             'No product sales data',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -165,7 +160,7 @@ class _TopProductsChartWidgetState extends State<TopProductsChartWidget> {
                           color: isLight
                               ? const Color(0xFF7F8C8D)
                               : const Color(0xFFBDC3C7),
-                          fontSize: 9.sp,
+                          fontSize: 10,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -189,7 +184,7 @@ class _TopProductsChartWidgetState extends State<TopProductsChartWidget> {
                       color: isLight
                           ? const Color(0xFF7F8C8D)
                           : const Color(0xFFBDC3C7),
-                      fontSize: 10.sp,
+                      fontSize: 10,
                     ),
                   );
                 },
@@ -295,7 +290,7 @@ class _TopProductsChartWidgetState extends State<TopProductsChartWidget> {
                             '${(product['quantity'] as double).toInt()} sold',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: const Color(0xFF7F8C8D),
-                              fontSize: 9.sp,
+                              fontSize: 10,
                             ),
                           ),
                         ],

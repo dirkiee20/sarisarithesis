@@ -30,19 +30,13 @@ class _ExpenseBreakdownChartWidgetState
 
     return Container(
       width: double.infinity,
-      height: 35.h,
-      padding: EdgeInsets.all(4.w),
-      margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+      height: 250,
+      padding: const EdgeInsets.all(14),
+      margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: isLight ? const Color(0x0A000000) : const Color(0x1A000000),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -52,8 +46,9 @@ class _ExpenseBreakdownChartWidgetState
             children: [
               Flexible(
                 child: Text(
-                  'Product Cost Breakdown',
-                  style: theme.textTheme.titleMedium?.copyWith(
+                  'Cost breakdown',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: theme.colorScheme.onSurface,
                   ),
@@ -65,11 +60,11 @@ class _ExpenseBreakdownChartWidgetState
                 iconName: 'pie_chart',
                 color:
                     isLight ? const Color(0xFF3498DB) : const Color(0xFF3498DB),
-                size: 20,
+                size: 18,
               ),
             ],
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 12),
           Expanded(
             child: widget.expenseData.isEmpty
                 ? _buildEmptyState(theme)
@@ -100,9 +95,9 @@ class _ExpenseBreakdownChartWidgetState
           CustomIconWidget(
             iconName: 'shopping_cart',
             color: const Color(0xFF95A5A6),
-            size: 48,
+            size: 30,
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 8),
           Text(
             'No product cost data available',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -159,7 +154,7 @@ class _ExpenseBreakdownChartWidgetState
       final index = entry.key;
       final expense = entry.value;
       final isTouched = index == touchedIndex;
-      final fontSize = isTouched ? 14.sp : 12.sp;
+      final fontSize = isTouched ? 13.0 : 11.0;
       final radius = isTouched ? 65.0 : 55.0;
       final amount = expense['amount'] as double;
       final percentage = (amount / total * 100);
@@ -202,7 +197,7 @@ class _ExpenseBreakdownChartWidgetState
           Text(
             category,
             style: TextStyle(
-              fontSize: 10.sp,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
               color: const Color(0xFF2C3E50),
             ),
@@ -212,7 +207,7 @@ class _ExpenseBreakdownChartWidgetState
           Text(
             '₱${amount.toStringAsFixed(2)}',
             style: TextStyle(
-              fontSize: 9.sp,
+              fontSize: 10,
               color: const Color(0xFF7F8C8D),
             ),
           ),
@@ -277,14 +272,14 @@ class _ExpenseBreakdownChartWidgetState
                             '₱${amount.toStringAsFixed(2)}',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: const Color(0xFF7F8C8D),
-                              fontSize: 9.sp,
+                              fontSize: 10,
                             ),
                           ),
                           Text(
                             '${percentage.toStringAsFixed(1)}%',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: const Color(0xFF95A5A6),
-                              fontSize: 8.sp,
+                              fontSize: 10,
                             ),
                           ),
                         ],

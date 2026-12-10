@@ -95,125 +95,75 @@ class _CustomerWidgetState extends State<CustomerWidget> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    final cardDecoration = BoxDecoration(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xFFE2E8F0)),
+    );
+    final margin = EdgeInsets.fromLTRB(4.w, 0, 4.w, 12);
+
     if (_isLoading) {
       return Container(
-        margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
-        padding: EdgeInsets.all(4.w),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
+        margin: margin,
+        height: 80,
+        decoration: cardDecoration,
         child: const Center(
-          child: CircularProgressIndicator(),
+          child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2)),
         ),
       );
     }
 
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      margin: margin,
+      decoration: cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
-          Container(
-            padding: EdgeInsets.all(4.w),
-            decoration: BoxDecoration(
-              color: AppTheme.primaryLight,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(12),
-                topRight: Radius.circular(12),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
             child: Row(
               children: [
-                CustomIconWidget(
-                  iconName: 'people',
-                  color: Colors.white,
-                  size: 6.w,
-                ),
-                SizedBox(width: 2.w),
                 Expanded(
                   child: Text(
-                    'Recent Customers',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: Colors.white,
+                    'Recent customers',
+                    style: GoogleFonts.inter(
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                 ),
-                Container(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 2.w, vertical: 0.5.h),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
+                if (_recentCustomers.isNotEmpty)
+                  Text(
                     '${_recentCustomers.length}',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: Colors.white,
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
+                      color: AppTheme.textSecondaryLight,
                     ),
                   ),
-                ),
               ],
             ),
           ),
-
-          // Customer List
-          if (_recentCustomers.isEmpty) ...[
-            Container(
-              padding: EdgeInsets.all(6.w),
-              child: Center(
-                child: Column(
-                  children: [
-                    CustomIconWidget(
-                      iconName: 'person_off',
-                      color: AppTheme.textSecondaryLight,
-                      size: 10.w,
-                    ),
-                    SizedBox(height: 2.h),
-                    Text(
-                      'No customer data yet',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: AppTheme.textSecondaryLight,
-                      ),
-                    ),
-                    SizedBox(height: 1.h),
-                    Text(
-                      'Customer information will appear here when transactions include customer details',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppTheme.textSecondaryLight,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
+          if (_recentCustomers.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+              child: Text(
+                'Sales with a customer name will show here.',
+                style: GoogleFonts.inter(
+                  fontSize: 12.5,
+                  color: AppTheme.textSecondaryLight,
                 ),
               ),
-            ),
-          ] else ...[
+            )
+          else
             ListView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              padding: EdgeInsets.zero,
+              padding: const EdgeInsets.only(bottom: 4),
               itemCount: _recentCustomers.length,
               itemBuilder: (context, index) {
                 final customer = _recentCustomers[index];
@@ -221,7 +171,6 @@ class _CustomerWidgetState extends State<CustomerWidget> {
                     customer, index == _recentCustomers.length - 1);
               },
             ),
-          ],
         ],
       ),
     );
@@ -239,7 +188,7 @@ class _CustomerWidgetState extends State<CustomerWidget> {
       onTap: () => _showCustomerDetails(customer),
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        padding: EdgeInsets.all(4.w),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           border: Border(
             bottom: isLast
@@ -254,17 +203,20 @@ class _CustomerWidgetState extends State<CustomerWidget> {
           children: [
             // Customer Avatar
             Container(
-              width: 12.w,
-              height: 12.w,
-              decoration: BoxDecoration(
-                color: AppTheme.primaryLight.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(
+                color: Color(0xFFF1F5F9),
+                shape: BoxShape.circle,
               ),
               child: Center(
-                child: CustomIconWidget(
-                  iconName: 'person',
-                  color: AppTheme.primaryLight,
-                  size: 6.w,
+                child: Text(
+                  name.isNotEmpty ? name[0].toUpperCase() : '?',
+                  style: GoogleFonts.inter(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textPrimaryLight,
+                  ),
                 ),
               ),
             ),
@@ -346,7 +298,7 @@ class _CustomerWidgetState extends State<CustomerWidget> {
                     'Last: ${_formatDate(lastTransaction)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: AppTheme.textSecondaryLight,
-                      fontStyle: FontStyle.italic,
+
                     ),
                   ),
                 ],
@@ -357,7 +309,7 @@ class _CustomerWidgetState extends State<CustomerWidget> {
             CustomIconWidget(
               iconName: 'chevron_right',
               color: AppTheme.textSecondaryLight,
-              size: 5.w,
+              size: 18,
             ),
           ],
         ),

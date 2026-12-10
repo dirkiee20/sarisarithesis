@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../../core/app_export.dart';
-import '../../../widgets/custom_icon_widget.dart';
 
+/// One card that splits sales by payment method.
 class PaymentMethodCardsWidget extends StatelessWidget {
   final Map<String, double> paymentAmounts;
 
@@ -12,48 +12,62 @@ class PaymentMethodCardsWidget extends StatelessWidget {
     required this.paymentAmounts,
   });
 
+  static const _methods = [
+    ('cash', 'Cash', Color(0xFF16A34A)),
+    ('gcash', 'GCash', Color(0xFF2563EB)),
+    ('credit', 'Credit', Color(0xFF9333EA)),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final total = _methods.fold<double>(
+        0, (sum, m) => sum + (paymentAmounts[m.$1] ?? 0));
 
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+    return Container(
+      margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Payment Methods',
-            style: theme.textTheme.titleMedium?.copyWith(
+            'Payments',
+            style: GoogleFonts.inter(
+              fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface,
+              color: AppTheme.textPrimaryLight,
             ),
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: SizedBox(
+              height: 6,
+              child: total <= 0
+                  ? Container(color: const Color(0xFFF1F5F9))
+                  : Row(
+                      children: [
+                        for (final m in _methods)
+                          if ((paymentAmounts[m.$1] ?? 0) > 0)
+                            Expanded(
+                              flex: ((paymentAmounts[m.$1]! / total) * 1000)
+                                  .round()
+                                  .clamp(1, 1000),
+                              child: Container(color: m.$3),
+                            ),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
           Row(
             children: [
-              _buildPaymentCard(
-                context,
-                'Cash',
-                'payments',
-                paymentAmounts['cash'] ?? 0.0,
-                const Color(0xFF27AE60), // Green
-              ),
-              SizedBox(width: 3.w),
-              _buildPaymentCard(
-                context,
-                'GCash',
-                'account_balance_wallet',
-                paymentAmounts['gcash'] ?? 0.0,
-                const Color(0xFF3498DB), // Blue
-              ),
-              SizedBox(width: 3.w),
-              _buildPaymentCard(
-                context,
-                'Credit',
-                'credit_card',
-                paymentAmounts['credit'] ?? 0.0,
-                const Color(0xFF9B59B6), // Purple
-              ),
+              for (final m in _methods)
+                Expanded(child: _method(m.$2, paymentAmounts[m.$1] ?? 0, m.$3)),
             ],
           ),
         ],
@@ -61,82 +75,41 @@ class PaymentMethodCardsWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildPaymentCard(
-    BuildContext context,
-    String title,
-    String iconName,
-    double amount,
-    Color cardColor,
-  ) {
-    final theme = Theme.of(context);
-    final brightness = theme.brightness;
-    final isLight = brightness == Brightness.light;
-
-    return Expanded(
-      child: Container(
-        padding: EdgeInsets.all(3.w),
-        decoration: BoxDecoration(
-          color: cardColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: cardColor.withValues(alpha: 0.3),
-            width: 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _method(String label, double amount, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 8.w,
-                  height: 8.w,
-                  decoration: BoxDecoration(
-                    color: cardColor,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Center(
-                    child: CustomIconWidget(
-                      iconName: iconName,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                  ),
-                ),
-                SizedBox(width: 2.w),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
-            SizedBox(height: 1.5.h),
+            const SizedBox(width: 6),
             Text(
-              '₱${amount.toStringAsFixed(2)}',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: cardColor,
-                fontSize: 14.sp,
-              ),
-            ),
-            SizedBox(height: 0.5.h),
-            Text(
-              'Total Amount',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: isLight
-                    ? theme.colorScheme.onSurface.withValues(alpha: 0.6)
-                    : theme.colorScheme.onSurface.withValues(alpha: 0.7),
+              label,
+              style: GoogleFonts.inter(
+                fontSize: 11.5,
+                color: AppTheme.textSecondaryLight,
               ),
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '₱${amount.toStringAsFixed(2)}',
+            style: GoogleFonts.inter(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.textPrimaryLight,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

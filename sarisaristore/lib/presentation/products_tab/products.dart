@@ -255,7 +255,7 @@ class _ProductsTabState extends State<ProductsTab>
           children: [
             // Header with title
             Container(
-              padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+              padding: EdgeInsets.fromLTRB(4.w, 12, 2.w, 12),
               decoration: BoxDecoration(
                 color: colorScheme.surface,
                 border: Border(
@@ -274,15 +274,16 @@ class _ProductsTabState extends State<ProductsTab>
                       children: [
                         Text(
                           'Products',
-                          style: theme.textTheme.headlineMedium?.copyWith(
+                          style: GoogleFonts.inter(
+                            fontSize: 20,
                             color: colorScheme.onSurface,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        SizedBox(height: 0.5.h),
+                        const SizedBox(height: 2),
                         Text(
-                          '${_filteredProducts.length} items in inventory',
-                          style: theme.textTheme.bodyMedium?.copyWith(
+                          '${_products.length} item${_products.length == 1 ? '' : 's'}',
+                          style: theme.textTheme.bodySmall?.copyWith(
                             color: isLight
                                 ? AppTheme.textSecondaryLight
                                 : AppTheme.textSecondaryDark,
@@ -299,17 +300,16 @@ class _ProductsTabState extends State<ProductsTab>
                         icon: CustomIconWidget(
                           iconName: 'shopping_cart',
                           color: AppTheme.primaryLight,
-                          size: 24,
+                          size: 22,
                         ),
                         tooltip: 'Cart',
                       ),
-                      SizedBox(width: 1.w),
                       IconButton(
                         onPressed: _refreshProducts,
                         icon: CustomIconWidget(
                           iconName: 'refresh',
                           color: AppTheme.primaryLight,
-                          size: 24,
+                          size: 22,
                         ),
                         tooltip: 'Refresh',
                       ),
@@ -354,26 +354,18 @@ class _ProductsTabState extends State<ProductsTab>
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : filteredProducts.isEmpty
-                      ? EmptyStateWidget(
-                          title: _searchQuery.isNotEmpty ||
-                                  _selectedCategory != null
-                              ? 'No Products Found'
-                              : 'Start Your Inventory',
-                          subtitle: _searchQuery.isNotEmpty ||
-                                  _selectedCategory != null
-                              ? 'Try adjusting your search or filter criteria'
-                              : 'Add your first product to start managing your sari-sari store inventory',
-                          buttonText: _searchQuery.isNotEmpty ||
-                                  _selectedCategory != null
-                              ? 'Clear Filters'
-                              : 'Add Your First Product',
-                          onButtonPressed: _searchQuery.isNotEmpty ||
-                                  _selectedCategory != null
-                              ? _clearFilters
-                              : _navigateToAddProduct,
-                          illustrationUrl:
-                              "https://images.pexels.com/photos/7688336/pexels-photo-7688336.jpeg?auto=compress&cs=tinysrgb&w=800",
-                        )
+                      ? (_searchQuery.isNotEmpty || _selectedCategory != null)
+                          ? EmptyStateWidget(
+                              icon: Icons.search_off_rounded,
+                              title: 'No matching products',
+                              subtitle: 'Try a different search or category.',
+                              buttonText: 'Clear filters',
+                              onButtonPressed: _clearFilters,
+                            )
+                          : const EmptyStateWidget(
+                              title: 'No products yet',
+                              subtitle: 'Tap + to add your first product.',
+                            )
                       : RefreshIndicator(
                           onRefresh: _refreshProducts,
                           child: ListView.builder(

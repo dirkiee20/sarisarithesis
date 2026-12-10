@@ -104,30 +104,23 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         {
           "title": "Revenue",
           "value": "₱${revenue.toStringAsFixed(2)}",
-          "subtitle": "From $transactionCount transactions",
-          "changePercentage": 0.0, // Would need previous period comparison
-          "isPositive": true,
+          "subtitle": "$transactionCount sale${transactionCount == 1 ? '' : 's'}",
         },
         {
-          "title": "Total Profit",
+          "title": "Gross profit",
           "value": "₱${profit.toStringAsFixed(2)}",
           "subtitle": "${profitMargin.toStringAsFixed(1)}% margin",
-          "changePercentage": 0.0,
-          "isPositive": true,
         },
         {
           "title": "Expenses",
           "value": "₱${expenses.toStringAsFixed(2)}",
-          "subtitle": "Operational costs",
-          "changePercentage": 0.0,
-          "isPositive": false,
+          "subtitle": "Store costs",
         },
         {
-          "title": "Net Income",
+          "title": "Net income",
           "value": "₱${netIncome.toStringAsFixed(2)}",
-          "subtitle": "After all expenses",
-          "changePercentage": 0.0,
-          "isPositive": netIncome >= 0,
+          "subtitle": "After expenses",
+          "valueColor": netIncome < 0 ? const Color(0xFFDC2626) : null,
         },
       ];
 
@@ -143,30 +136,29 @@ class _AnalyticsTabState extends State<AnalyticsTab>
           .toList();
 
       _insights = [
-        {
-          "title": "Low Stock Alert",
-          "description":
-              "$lowStockCount products are running low. Restock soon to avoid lost sales.",
-          "iconName": "warning",
-          "iconColor": const Color(0xFFF39C12),
-        },
-        {
-          "title": "Profit Margin",
-          "description":
-              "Current profit margin is ${profitMargin.toStringAsFixed(1)}% for $_selectedPeriod.",
-          "iconName": "trending_up",
-          "iconColor": const Color(0xFF27AE60),
-        },
-        {
-          "title": "Top Performing Period",
-          "description":
-              "Analytics for $_selectedPeriod show ${transactionCount} transactions.",
-          "iconName": "bar_chart",
-          "iconColor": const Color(0xFF3498DB),
-        },
+        if (lowStockCount > 0)
+          {
+            "icon": Icons.warning_amber_rounded,
+            "color": const Color(0xFFD97706),
+            "text":
+                "$lowStockCount product${lowStockCount == 1 ? ' is' : 's are'} low on stock.",
+          },
+        if (transactionCount > 0)
+          {
+            "icon": Icons.receipt_long_outlined,
+            "color": const Color(0xFF2563EB),
+            "text":
+                "Average sale ₱${(revenue / transactionCount).toStringAsFixed(2)} across $transactionCount sale${transactionCount == 1 ? '' : 's'}.",
+          },
       ];
     });
   }
+
+  TextStyle get _titleStyle => GoogleFonts.inter(
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        color: AppTheme.textPrimaryLight,
+      );
 
   int _syncDaysForPeriod() {
     final now = DateTime.now();
@@ -186,24 +178,16 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final brightness = theme.brightness;
-    final isLight = brightness == Brightness.light;
 
     if (_isLoading) {
       return Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
-          title: Text(
-            'Analytics',
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
+          title: Text('Analytics', style: _titleStyle),
           backgroundColor: theme.colorScheme.surface,
           foregroundColor: theme.colorScheme.onSurface,
           elevation: 0,
-          centerTitle: true,
+          centerTitle: false,
         ),
         body: const Center(child: CircularProgressIndicator()),
         bottomNavigationBar: CustomBottomBar(
@@ -216,24 +200,19 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text(
-          'Analytics',
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
+        title: Text('Analytics', style: _titleStyle),
         backgroundColor: theme.colorScheme.surface,
         foregroundColor: theme.colorScheme.onSurface,
         elevation: 0,
-        centerTitle: true,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
         actions: [
           IconButton(
             onPressed: () => Navigator.pushNamed(context, '/expenses'),
             icon: CustomIconWidget(
               iconName: 'receipt_long',
               color: theme.colorScheme.onSurface,
-              size: 24,
+              size: 22,
             ),
             tooltip: 'Expenses',
           ),
@@ -242,7 +221,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
             icon: CustomIconWidget(
               iconName: 'assessment',
               color: theme.colorScheme.onSurface,
-              size: 24,
+              size: 22,
             ),
             tooltip: 'Reports',
           ),
@@ -262,25 +241,27 @@ class _AnalyticsTabState extends State<AnalyticsTab>
               ),
             ),
 
-            // Key Metrics Cards
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 20.h,
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: 4.w),
-                  itemCount: _metrics.length,
-                  itemBuilder: (context, index) {
+            // Key numbers
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(4.w, 0, 4.w, 12),
+              sliver: SliverGrid(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  mainAxisExtent: 86,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
                     final metric = _metrics[index];
                     return MetricCardWidget(
                       title: metric['title'] as String,
                       value: metric['value'] as String,
                       subtitle: metric['subtitle'] as String?,
-                      changePercentage: metric['changePercentage'] as double?,
-                      isPositive: metric['isPositive'] as bool,
-                      onTap: () => _showMetricDetails(metric),
+                      valueColor: metric['valueColor'] as Color?,
                     );
                   },
+                  childCount: _metrics.length,
                 ),
               ),
             ),
@@ -290,11 +271,6 @@ class _AnalyticsTabState extends State<AnalyticsTab>
               child: PaymentMethodCardsWidget(
                 paymentAmounts: _paymentMethodAmounts,
               ),
-            ),
-
-            // Customer Widget
-            SliverToBoxAdapter(
-              child: const CustomerWidget(),
             ),
 
             // Profit Trend Chart
@@ -319,40 +295,19 @@ class _AnalyticsTabState extends State<AnalyticsTab>
               ),
             ),
 
-            // Business Insights Section
+            // Recent customers
             SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
-                child: Text(
-                  'Business Insights',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                ),
-              ),
+              child: const CustomerWidget(),
             ),
 
-            // Insights Cards
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final insight = _insights[index];
-                  return InsightsCardWidget(
-                    title: insight['title'] as String,
-                    description: insight['description'] as String,
-                    iconName: insight['iconName'] as String,
-                    iconColor: insight['iconColor'] as Color?,
-                    onTap: () => _showInsightDetails(insight),
-                  );
-                },
-                childCount: _insights.length,
-              ),
+            // Notes
+            SliverToBoxAdapter(
+              child: InsightsCardWidget(insights: _insights),
             ),
 
             // Bottom padding for floating action button
             SliverToBoxAdapter(
-              child: SizedBox(height: 10.h),
+              child: SizedBox(height: 12.h),
             ),
           ],
         ),
@@ -361,26 +316,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         currentIndex: 1, // Analytics tab is at index 1
         onTap: _onBottomNavTap,
       ),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CashierAssistantBubble(small: true),
-          const SizedBox(height: 12),
-          FloatingActionButton(
-            heroTag: 'analytics-generate-reports',
-            onPressed: _showReportsScreen,
-            backgroundColor:
-                isLight ? const Color(0xFF2C3E50) : const Color(0xFF34495E),
-            foregroundColor: Colors.white,
-            tooltip: 'Generate Reports',
-            child: CustomIconWidget(
-              iconName: 'file_download',
-              color: Colors.white,
-              size: 24,
-            ),
-          ),
-        ],
-      ),
+      floatingActionButton: const CashierAssistantBubble(small: true),
     );
   }
 
@@ -668,64 +604,6 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         ),
       );
     }
-  }
-
-  void _showMetricDetails(Map<String, dynamic> metric) {
-    // Show regular metric details
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(metric['title'] as String),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Value: ${metric['value']}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            if (metric['subtitle'] != null) ...[
-              SizedBox(height: 1.h),
-              Text('Details: ${metric['subtitle']}'),
-            ],
-            if (metric['changePercentage'] != null) ...[
-              SizedBox(height: 1.h),
-              Text(
-                'Change: ${metric['isPositive'] ? '+' : ''}${metric['changePercentage']}%',
-                style: TextStyle(
-                  color: metric['isPositive']
-                      ? const Color(0xFF27AE60)
-                      : const Color(0xFFE74C3C),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showInsightDetails(Map<String, dynamic> insight) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(insight['title'] as String),
-        content: Text(insight['description'] as String),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Got it'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<String> _generateSalesReport() async {

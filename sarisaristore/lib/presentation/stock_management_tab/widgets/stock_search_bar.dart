@@ -56,16 +56,10 @@ class _StockSearchBarState extends State<StockSearchBar> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+      padding: EdgeInsets.fromLTRB(4.w, 8, 4.w, 10),
       decoration: BoxDecoration(
         color: AppTheme.lightTheme.colorScheme.surface,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border(bottom: BorderSide(color: AppTheme.dividerLight)),
       ),
       child: Column(
         children: [
@@ -75,14 +69,15 @@ class _StockSearchBarState extends State<StockSearchBar> {
               // Search field
               Expanded(
                 child: Container(
+                  height: 44,
                   decoration: BoxDecoration(
                     color: AppTheme.backgroundLight,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: _isSearchFocused
                           ? AppTheme.primaryLight
                           : AppTheme.dividerLight,
-                      width: _isSearchFocused ? 2 : 1,
+                      width: _isSearchFocused ? 1.5 : 1,
                     ),
                   ),
                   child: TextField(
@@ -93,13 +88,19 @@ class _StockSearchBarState extends State<StockSearchBar> {
                         setState(() => _isSearchFocused = false),
                     style: AppTheme.lightTheme.textTheme.bodyMedium,
                     decoration: InputDecoration(
-                      hintText: 'Search products by name or barcode...',
+                      hintText: 'Search name or barcode',
+                      filled: false,
+                      isDense: true,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      prefixIconConstraints:
+                          const BoxConstraints(minWidth: 40, minHeight: 40),
                       hintStyle:
                           AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
                         color: AppTheme.textDisabledLight,
                       ),
                       prefixIcon: Padding(
-                        padding: EdgeInsets.all(3.w),
+                        padding: const EdgeInsets.only(left: 12, right: 6),
                         child: CustomIconWidget(
                           iconName: 'search',
                           color: AppTheme.textSecondaryLight,
@@ -120,38 +121,38 @@ class _StockSearchBarState extends State<StockSearchBar> {
                             )
                           : null,
                       border: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 4.w,
-                        vertical: 2.h,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 12,
                       ),
                     ),
                   ),
                 ),
               ),
-              SizedBox(width: 3.w),
+              const SizedBox(width: 8),
 
               // Barcode scan button
               GestureDetector(
                 onTap: widget.onScanBarcode,
                 child: Container(
-                  width: 12.w,
-                  height: 12.w,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
                     color: AppTheme.primaryLight,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Center(
                     child: CustomIconWidget(
                       iconName: 'qr_code_scanner',
                       color: Colors.white,
-                      size: 24,
+                      size: 21,
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 8),
 
           // Sort and filter row
           Row(
@@ -159,10 +160,11 @@ class _StockSearchBarState extends State<StockSearchBar> {
               // Sort dropdown
               Expanded(
                 child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 3.w),
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     color: AppTheme.backgroundLight,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppTheme.dividerLight),
                   ),
                   child: DropdownButtonHideUnderline(
@@ -203,16 +205,17 @@ class _StockSearchBarState extends State<StockSearchBar> {
                   ),
                 ),
               ),
-              SizedBox(width: 3.w),
+              const SizedBox(width: 8),
 
               // Quick actions button
               GestureDetector(
                 onTap: () => _showQuickActions(context),
                 child: Container(
-                  padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     color: AppTheme.backgroundLight,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: AppTheme.dividerLight),
                   ),
                   child: Row(

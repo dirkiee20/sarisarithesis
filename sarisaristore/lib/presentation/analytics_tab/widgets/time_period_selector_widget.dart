@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
+import '../../../core/app_export.dart';
+
 class TimePeriodSelectorWidget extends StatelessWidget {
   final List<String> periods;
   final String selectedPeriod;
@@ -15,48 +17,45 @@ class TimePeriodSelectorWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final brightness = theme.brightness;
-    final isLight = brightness == Brightness.light;
-
     return Container(
-      height: 6.h,
-      margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+      height: 38,
+      margin: EdgeInsets.fromLTRB(4.w, 12, 4.w, 12),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: isLight ? const Color(0xFFFAFBFC) : const Color(0xFF2D2D2D),
-        borderRadius: BorderRadius.circular(8),
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         children: periods.map((period) {
           final isSelected = selectedPeriod == period;
-
           return Expanded(
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () => onPeriodChanged(period),
-              child: Container(
-                margin: EdgeInsets.all(0.5.h),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? (isLight
-                          ? const Color(0xFF2C3E50)
-                          : const Color(0xFF34495E))
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
+                  color: isSelected ? Colors.white : Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                  boxShadow: isSelected
+                      ? const [
+                          BoxShadow(
+                            color: Color(0x14000000),
+                            blurRadius: 3,
+                            offset: Offset(0, 1),
+                          ),
+                        ]
+                      : null,
                 ),
-                child: Center(
-                  child: Text(
-                    period,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w400,
-                      color: isSelected
-                          ? Colors.white
-                          : (isLight
-                              ? const Color(0xFF7F8C8D)
-                              : const Color(0xFFBDC3C7)),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                alignment: Alignment.center,
+                child: Text(
+                  period,
+                  style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    color: isSelected
+                        ? AppTheme.textPrimaryLight
+                        : AppTheme.textSecondaryLight,
                   ),
                 ),
               ),

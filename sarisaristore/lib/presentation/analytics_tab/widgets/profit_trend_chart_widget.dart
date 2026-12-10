@@ -30,19 +30,13 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
 
     return Container(
       width: double.infinity,
-      height: 30.h,
-      padding: EdgeInsets.all(4.w),
-      margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+      height: 230,
+      padding: const EdgeInsets.all(14),
+      margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: isLight ? const Color(0x0A000000) : const Color(0x1A000000),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        border: Border.all(color: const Color(0xFFE2E8F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -52,8 +46,9 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
             children: [
               Flexible(
                 child: Text(
-                  'Profit Trends - ${widget.period}',
-                  style: theme.textTheme.titleMedium?.copyWith(
+                  'Profit trend',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: theme.colorScheme.onSurface,
                   ),
@@ -65,11 +60,11 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
                 iconName: 'show_chart',
                 color:
                     isLight ? const Color(0xFF3498DB) : const Color(0xFF3498DB),
-                size: 20,
+                size: 18,
               ),
             ],
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 12),
           Expanded(
             child: widget.chartData.isEmpty
                 ? _buildEmptyState(theme)
@@ -88,9 +83,9 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
           CustomIconWidget(
             iconName: 'trending_up',
             color: const Color(0xFF95A5A6),
-            size: 48,
+            size: 30,
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 8),
           Text(
             'No profit data available',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -150,7 +145,7 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
                           color: isLight
                               ? const Color(0xFF7F8C8D)
                               : const Color(0xFFBDC3C7),
-                          fontSize: 10.sp,
+                          fontSize: 10,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -167,13 +162,18 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
                 interval: _calculateInterval(),
                 reservedSize: 50,
                 getTitlesWidget: (value, meta) {
+                  // Skip the axis ends when they fall between grid steps.
+                  if ((value == meta.max || value == meta.min) &&
+                      value % meta.appliedInterval != 0) {
+                    return const SizedBox.shrink();
+                  }
                   return Text(
                     '₱${_formatValue(value)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: isLight
                           ? const Color(0xFF7F8C8D)
                           : const Color(0xFFBDC3C7),
-                      fontSize: 10.sp,
+                      fontSize: 10,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

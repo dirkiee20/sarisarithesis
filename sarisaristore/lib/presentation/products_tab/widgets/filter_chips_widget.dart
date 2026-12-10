@@ -23,8 +23,8 @@ class FilterChipsWidget extends StatelessWidget {
     final isLight = brightness == Brightness.light;
 
     return Container(
-      height: 6.h,
-      margin: EdgeInsets.only(bottom: 1.h),
+      height: 34,
+      margin: const EdgeInsets.only(bottom: 8),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: 4.w),
@@ -77,27 +77,19 @@ class FilterChipsWidget extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 1.5.h),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: isSelected
                 ? AppTheme.primaryLight
                 : (isLight ? AppTheme.surfaceLight : AppTheme.surfaceDark),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(17),
             border: Border.all(
               color: isSelected
                   ? AppTheme.primaryLight
                   : (isLight ? AppTheme.dividerLight : AppTheme.dividerDark),
               width: 1,
             ),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: AppTheme.primaryLight.withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -129,7 +121,7 @@ class FilterChipsWidget extends StatelessWidget {
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: isSelected ? Colors.white : AppTheme.primaryLight,
                       fontWeight: FontWeight.w600,
-                      fontSize: 10.sp,
+                      fontSize: 10.5,
                     ),
                   ),
                 ),

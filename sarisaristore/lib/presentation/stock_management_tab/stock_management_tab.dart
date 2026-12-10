@@ -114,9 +114,10 @@ class _StockManagementTabState extends State<StockManagementTab>
           elevation: 0,
           surfaceTintColor: Colors.transparent,
           title: Text(
-            'Stock Management',
-            style: AppTheme.lightTheme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w600,
+            'Stock',
+            style: GoogleFonts.inter(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
               color: AppTheme.textPrimaryLight,
             ),
           ),
@@ -156,14 +157,15 @@ class _StockManagementTabState extends State<StockManagementTab>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Stock Management',
-              style: AppTheme.lightTheme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+              'Stock',
+              style: GoogleFonts.inter(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
                 color: AppTheme.textPrimaryLight,
               ),
             ),
             Text(
-              '${filteredProducts.length} products',
+              '${filteredProducts.length} product${filteredProducts.length == 1 ? '' : 's'}',
               style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
                 color: AppTheme.textSecondaryLight,
               ),
@@ -1119,65 +1121,42 @@ class _StockManagementTabState extends State<StockManagementTab>
   }
 
   Widget _buildEmptyState() {
+    final filtering = _searchQuery.isNotEmpty || _selectedFilter != 'All';
     return Center(
       child: Padding(
-        padding: EdgeInsets.all(8.w),
+        padding: EdgeInsets.fromLTRB(8.w, 0, 8.w, 10.h),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            CustomIconWidget(
-              iconName: 'inventory_2',
-              color: AppTheme.textDisabledLight,
-              size: 80,
-            ),
-            SizedBox(height: 3.h),
+            Icon(Icons.inventory_2_outlined,
+                color: AppTheme.textDisabledLight, size: 44),
+            const SizedBox(height: 12),
             Text(
-              _searchQuery.isNotEmpty
-                  ? 'No products found'
-                  : 'No products in stock',
-              style: AppTheme.lightTheme.textTheme.headlineSmall?.copyWith(
-                color: AppTheme.textSecondaryLight,
+              filtering ? 'No matching products' : 'No products yet',
+              style: GoogleFonts.inter(
+                fontSize: 15,
                 fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimaryLight,
               ),
               textAlign: TextAlign.center,
             ),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 4),
             Text(
-              _searchQuery.isNotEmpty
-                  ? 'Try adjusting your search or filters'
-                  : 'Start by adding products to your inventory',
-              style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
-                color: AppTheme.textDisabledLight,
+              filtering
+                  ? 'Try a different search or filter.'
+                  : 'Tap Add Product to start your inventory.',
+              style: GoogleFonts.inter(
+                fontSize: 12.5,
+                color: AppTheme.textSecondaryLight,
               ),
               textAlign: TextAlign.center,
-            ),
-            SizedBox(height: 4.h),
-            ElevatedButton.icon(
-              onPressed: () =>
-                  Navigator.pushNamed(context, '/add-product-screen'),
-              icon: CustomIconWidget(
-                iconName: 'add',
-                color: Colors.white,
-                size: 20,
-              ),
-              label: Text(
-                'Add Product',
-                style: AppTheme.lightTheme.textTheme.labelLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryLight,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
-              ),
             ),
           ],
         ),
       ),
     );
   }
+
 }
 
 class _BulkStockUpdateDialog extends StatefulWidget {

@@ -26,8 +26,8 @@ class StockFilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 6.h,
-      padding: EdgeInsets.symmetric(vertical: 1.h),
+      height: 50,
+      padding: const EdgeInsets.symmetric(vertical: 9),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: 4.w),
@@ -73,7 +73,7 @@ class StockFilterChips extends StatelessWidget {
                               ? Colors.white
                               : AppTheme.textSecondaryLight,
                           fontWeight: FontWeight.w600,
-                          fontSize: 10.sp,
+                          fontSize: 10.5,
                         ),
                       ),
                     ),
@@ -87,14 +87,17 @@ class StockFilterChips extends StatelessWidget {
               },
               backgroundColor: AppTheme.lightTheme.colorScheme.surface,
               selectedColor: _getFilterColor(filter),
-              checkmarkColor: Colors.white,
+              showCheckmark: false,
               side: BorderSide(
                 color: isSelected
                     ? _getFilterColor(filter)
                     : AppTheme.dividerLight,
                 width: 1,
               ),
-              padding: EdgeInsets.symmetric(horizontal: 3.w, vertical: 1.h),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
             ),

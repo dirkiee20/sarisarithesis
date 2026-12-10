@@ -29,8 +29,6 @@ class ProductCardWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final brightness = theme.brightness;
-    final isLight = brightness == Brightness.light;
 
     final stockLevel = (product["stock"] as int?) ?? 0;
     final profitMargin = (product["profitMargin"] as double?) ?? 0.0;
@@ -40,7 +38,7 @@ class ProductCardWidget extends StatelessWidget {
     return Dismissible(
       key: Key('product_${product["id"]}'),
       background: Container(
-        margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 1.h),
+        margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
         decoration: BoxDecoration(
           color: AppTheme.successLight,
           borderRadius: BorderRadius.circular(12),
@@ -67,7 +65,7 @@ class ProductCardWidget extends StatelessWidget {
         ),
       ),
       secondaryBackground: Container(
-        margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 1.h),
+        margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
         decoration: BoxDecoration(
           color: AppTheme.errorLight,
           borderRadius: BorderRadius.circular(12),
@@ -105,28 +103,20 @@ class ProductCardWidget extends StatelessWidget {
         onTap: onTap,
         onLongPress: () => _showContextMenu(context),
         child: Container(
-          margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 1.h),
+          margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
           decoration: BoxDecoration(
             color: colorScheme.surface,
             borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: isLight
-                    ? Colors.black.withValues(alpha: 0.05)
-                    : Colors.black.withValues(alpha: 0.2),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Padding(
-            padding: EdgeInsets.all(4.w),
+            padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
             child: Row(
               children: [
                 // Product Image
                 Container(
-                  width: 16.w,
-                  height: 16.w,
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8),
                     color: colorScheme.surface,
@@ -135,15 +125,15 @@ class ProductCardWidget extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     child: CustomImageWidget(
                       imageUrl: (product["image"] as String?) ?? "",
-                      width: 16.w,
-                      height: 16.w,
+                      width: 48,
+                      height: 48,
                       fit: BoxFit.cover,
                       semanticLabel: (product["semanticLabel"] as String?) ??
                           "Product image",
                     ),
                   ),
                 ),
-                SizedBox(width: 4.w),
+                const SizedBox(width: 12),
 
                 // Product Details
                 Expanded(
@@ -155,7 +145,8 @@ class ProductCardWidget extends StatelessWidget {
                           Expanded(
                             child: Text(
                               (product["name"] as String?) ?? "Unknown Product",
-                              style: theme.textTheme.titleMedium?.copyWith(
+                              style: GoogleFonts.inter(
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: colorScheme.onSurface,
                               ),
@@ -165,15 +156,16 @@ class ProductCardWidget extends StatelessWidget {
                           ),
                           if (isLowStock)
                             Container(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: 2.w, vertical: 0.5.h),
+                              margin: const EdgeInsets.only(left: 6),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
                                 color:
                                     AppTheme.errorLight.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                'Low Stock',
+                                stockLevel == 0 ? 'Out' : 'Low',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: AppTheme.errorLight,
                                   fontWeight: FontWeight.w500,
@@ -182,69 +174,49 @@ class ProductCardWidget extends StatelessWidget {
                             ),
                         ],
                       ),
-                      SizedBox(height: 1.h),
+                      const SizedBox(height: 4),
 
-                      Row(
-                        children: [
-                          // Stock Level
-                          CustomIconWidget(
-                            iconName: 'inventory_2',
-                            color: isLowStock
-                                ? AppTheme.errorLight
-                                : AppTheme.textSecondaryLight,
-                            size: 16,
-                          ),
-                          SizedBox(width: 1.w),
-                          Text(
-                            '$stockLevel in stock',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: isLowStock
-                                  ? AppTheme.errorLight
-                                  : AppTheme.textSecondaryLight,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          SizedBox(width: 4.w),
-
-                          // Selling Price
-                          CustomIconWidget(
-                            iconName: 'attach_money',
+                      Text.rich(
+                        TextSpan(
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
                             color: AppTheme.textSecondaryLight,
-                            size: 16,
                           ),
-                          SizedBox(width: 1.w),
-                          Text(
-                            (product["sellingPrice"] as String?) ?? "₱0.00",
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppTheme.textSecondaryLight,
-                              fontWeight: FontWeight.w500,
+                          children: [
+                            TextSpan(
+                              text: (product["sellingPrice"] as String?) ??
+                                  "₱0.00",
+                              style: GoogleFonts.inter(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppTheme.textPrimaryLight,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: 1.h),
-
-                      // Profit Margin
-                      Row(
-                        children: [
-                          CustomIconWidget(
-                            iconName: 'trending_up',
-                            color: hasGoodMargin
-                                ? AppTheme.successLight
-                                : AppTheme.warningLight,
-                            size: 16,
-                          ),
-                          SizedBox(width: 1.w),
-                          Text(
-                            '${profitMargin.toStringAsFixed(1)}% profit',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: hasGoodMargin
-                                  ? AppTheme.successLight
-                                  : AppTheme.warningLight,
-                              fontWeight: FontWeight.w600,
+                            const TextSpan(text: '  ·  '),
+                            TextSpan(
+                              text: '$stockLevel in stock',
+                              style: isLowStock
+                                  ? GoogleFonts.inter(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.errorLight,
+                                    )
+                                  : null,
                             ),
-                          ),
-                        ],
+                            const TextSpan(text: '  ·  '),
+                            TextSpan(
+                              text: '${profitMargin.toStringAsFixed(0)}% margin',
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                color: hasGoodMargin
+                                    ? AppTheme.successLight
+                                    : AppTheme.warningLight,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
@@ -270,10 +242,10 @@ class ProductCardWidget extends StatelessWidget {
                                 : AppTheme.textDisabledLight,
                             size: 20,
                           ),
-                          constraints: BoxConstraints(
-                            minWidth: 8.w,
-                            minHeight: 8.w,
-                          ),
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(
+                              width: 38, height: 34),
                           tooltip: isInCart
                               ? 'In Cart ($cartQuantity)'
                               : 'Add to Cart',
@@ -297,7 +269,7 @@ class ProductCardWidget extends StatelessWidget {
                                 style: AppTheme.lightTheme.textTheme.labelSmall
                                     ?.copyWith(
                                   color: Colors.white,
-                                  fontSize: 8.sp,
+                                  fontSize: 9,
                                   fontWeight: FontWeight.bold,
                                 ),
                                 textAlign: TextAlign.center,
@@ -314,10 +286,10 @@ class ProductCardWidget extends StatelessWidget {
                         color: AppTheme.textSecondaryLight,
                         size: 16,
                       ),
-                      constraints: BoxConstraints(
-                        minWidth: 6.w,
-                        minHeight: 6.w,
-                      ),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints.tightFor(width: 38, height: 30),
                     ),
                   ],
                 ),

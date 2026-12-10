@@ -24,7 +24,7 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('Stock Management'), findsOneWidget);
+    expect(find.text('Stock'), findsWidgets);
     expect(find.text('Add Product'), findsWidgets);
     expect(find.byTooltip('Restock by photo'), findsOneWidget);
     expect(find.byIcon(Icons.photo_camera), findsOneWidget);

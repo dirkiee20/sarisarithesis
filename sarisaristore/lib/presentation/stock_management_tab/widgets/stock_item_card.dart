@@ -31,7 +31,7 @@ class StockItemCard extends StatelessWidget {
         stockStatus == 'Low Stock' || stockStatus == 'Out of Stock';
 
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 1.h),
+      margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
       child: Slidable(
         key: ValueKey(product.id),
         startActionPane: ActionPane(
@@ -64,204 +64,87 @@ class StockItemCard extends StatelessWidget {
           onTap: onTap,
           onLongPress: () => onTap?.call(),
           child: Container(
-            padding: EdgeInsets.all(4.w),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(
               color: isSelected
                   ? AppTheme.lightTheme.colorScheme.secondary
-                      .withValues(alpha: 0.1)
-                  : AppTheme.lightTheme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: isSelected
-                  ? Border.all(
-                      color: AppTheme.lightTheme.colorScheme.secondary,
-                      width: 2)
-                  : null,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 4,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+                      .withValues(alpha: 0.08)
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isSelected
+                    ? AppTheme.lightTheme.colorScheme.secondary
+                    : const Color(0xFFE2E8F0),
+                width: isSelected ? 1.5 : 1,
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Row(
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        product.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimaryLight,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${product.category} · ₱${product.sellingPrice.toStringAsFixed(2)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          color: AppTheme.textSecondaryLight,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  product.name,
-                                  style: AppTheme
-                                      .lightTheme.textTheme.titleMedium
-                                      ?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (isLowStock)
-                                Container(
-                                  margin: EdgeInsets.only(left: 2.w),
-                                  child: CustomIconWidget(
-                                    iconName: 'warning',
-                                    color: AppTheme.errorLight,
-                                    size: 20,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          SizedBox(height: 1.h),
-                          Text(
-                            product.category,
-                            style: AppTheme.lightTheme.textTheme.bodySmall
-                                ?.copyWith(
-                              color: AppTheme.textSecondaryLight,
-                            ),
-                          ),
-                        ],
+                    Text(
+                      '$currentStock',
+                      style: GoogleFonts.inter(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: isLowStock
+                            ? statusColor
+                            : AppTheme.textPrimaryLight,
                       ),
                     ),
-                    SizedBox(width: 3.w),
+                    const SizedBox(height: 3),
                     Container(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 3.w, vertical: 1.h),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: statusColor, width: 1),
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         stockStatus,
-                        style:
-                            AppTheme.lightTheme.textTheme.labelSmall?.copyWith(
-                          color: statusColor,
+                        style: GoogleFonts.inter(
+                          fontSize: 10.5,
                           fontWeight: FontWeight.w600,
+                          color: statusColor,
                         ),
                       ),
                     ),
                   ],
                 ),
-                SizedBox(height: 2.h),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildStockInfo(
-                        'Current Stock',
-                        currentStock.toString(),
-                        CustomIconWidget(
-                          iconName: 'inventory',
-                          color: AppTheme.textSecondaryLight,
-                          size: 16,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 4.h,
-                      color: AppTheme.dividerLight,
-                    ),
-                    Expanded(
-                      child: _buildStockInfo(
-                        'Reorder Level',
-                        reorderLevel.toString(),
-                        CustomIconWidget(
-                          iconName: 'refresh',
-                          color: AppTheme.textSecondaryLight,
-                          size: 16,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      width: 1,
-                      height: 4.h,
-                      color: AppTheme.dividerLight,
-                    ),
-                    Expanded(
-                      child: _buildStockInfo(
-                        'Unit Price',
-                        '₱${product.sellingPrice.toStringAsFixed(2)}',
-                        CustomIconWidget(
-                          iconName: 'attach_money',
-                          color: AppTheme.textSecondaryLight,
-                          size: 16,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (isLowStock) ...[
-                  SizedBox(height: 2.h),
-                  Container(
-                    width: double.infinity,
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 3.w, vertical: 1.h),
-                    decoration: BoxDecoration(
-                      color: AppTheme.errorLight.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                          color: AppTheme.errorLight.withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        CustomIconWidget(
-                          iconName: 'info',
-                          color: AppTheme.errorLight,
-                          size: 16,
-                        ),
-                        SizedBox(width: 2.w),
-                        Expanded(
-                          child: Text(
-                            stockStatus == 'Out of Stock'
-                                ? 'This product is out of stock and needs immediate restocking'
-                                : 'Stock level is below reorder point. Consider restocking soon',
-                            style: AppTheme.lightTheme.textTheme.bodySmall
-                                ?.copyWith(
-                              color: AppTheme.errorLight,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildStockInfo(String label, String value, Widget icon) {
-    return Column(
-      children: [
-        icon,
-        SizedBox(height: 0.5.h),
-        Text(
-          label,
-          style: AppTheme.lightTheme.textTheme.labelSmall?.copyWith(
-            color: AppTheme.textSecondaryLight,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        SizedBox(height: 0.5.h),
-        Text(
-          value,
-          style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-          textAlign: TextAlign.center,
-        ),
-      ],
     );
   }
 

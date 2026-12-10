@@ -63,7 +63,8 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
     final isLight = brightness == Brightness.light;
 
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: 4.w, vertical: 1.h),
+      height: 46,
+      margin: EdgeInsets.fromLTRB(4.w, 10, 4.w, 8),
       decoration: BoxDecoration(
         color: isLight ? AppTheme.backgroundLight : AppTheme.backgroundDark,
         borderRadius: BorderRadius.circular(12),
@@ -71,7 +72,7 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
           color: _isSearchActive
               ? AppTheme.primaryLight
               : (isLight ? AppTheme.dividerLight : AppTheme.dividerDark),
-          width: _isSearchActive ? 2 : 1,
+          width: _isSearchActive ? 1.5 : 1,
         ),
       ),
       child: Row(
@@ -101,9 +102,13 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
                   color: AppTheme.textDisabledLight,
                 ),
                 border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: 3.w,
-                  vertical: 3.h,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 12,
                 ),
               ),
               onChanged: (value) {

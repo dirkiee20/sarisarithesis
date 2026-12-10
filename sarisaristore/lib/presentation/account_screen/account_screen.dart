@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/app_export.dart';
 import '../../services/device_branch_service.dart';
 import '../../services/live/live_sync_service.dart';
+import '../../services/plan_service.dart';
 import '../../services/shift_service.dart';
 import '../../widgets/cashier_assistant_bubble.dart';
 import '../../widgets/custom_bottom_bar.dart';
@@ -34,6 +35,16 @@ class _AccountScreenState extends State<AccountScreen> {
   void initState() {
     super.initState();
     _loadUserData();
+    _loadPlan();
+  }
+
+  /// The plan comes from the server (cached for offline), not from login.
+  Future<void> _loadPlan() async {
+    final service = PlanService();
+    final cached = await service.cached();
+    if (mounted && cached != null) setState(() => _subscriptionTier = cached.tier);
+    final fresh = await service.refresh();
+    if (mounted && fresh != null) setState(() => _subscriptionTier = fresh.tier);
   }
 
   Future<void> _loadUserData() async {
@@ -231,78 +242,77 @@ class _AccountScreenState extends State<AccountScreen> {
                           colors: [Color(0xFF1E293B), Color(0xFF334155)],
                         ),
                       ),
-                      padding: EdgeInsets.fromLTRB(5.w, 3.h, 5.w, 4.h),
-                      child: Column(
+                      padding: EdgeInsets.fromLTRB(4.w, 18, 4.w, 20),
+                      child: Row(
                         children: [
-                          // Avatar
                           Container(
-                            width: 22.w,
-                            height: 22.w,
-                            decoration: BoxDecoration(
+                            width: 52,
+                            height: 52,
+                            decoration: const BoxDecoration(
                               shape: BoxShape.circle,
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF4F46E5), Color(0xFF7C3AED)],
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF4F46E5)
-                                      .withValues(alpha: 0.4),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 8),
-                                ),
-                              ],
+                              color: Color(0xFF4F46E5),
                             ),
                             child: Center(
                               child: Text(
                                 initials,
                                 style: GoogleFonts.inter(
                                   color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
                           ),
-                          SizedBox(height: 1.5.h),
-
-                          Text(
-                            _userName.isNotEmpty ? _userName : 'Store Owner',
-                            style: GoogleFonts.inter(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _userName.isNotEmpty
+                                      ? _userName
+                                      : 'Store Owner',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _userEmail.isNotEmpty
+                                      ? _userEmail
+                                      : 'Not connected yet',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.inter(
+                                    color: Colors.white.withValues(alpha: 0.65),
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    _Badge(
+                                      label: _userRole.isNotEmpty
+                                          ? _userRole[0].toUpperCase() +
+                                              _userRole.substring(1)
+                                          : 'Owner',
+                                      color: const Color(0xFF38BDF8),
+                                    ),
+                                    if (_isOwner) ...[
+                                      const SizedBox(width: 6),
+                                      _Badge(
+                                        label: _tierLabel(),
+                                        color: _tierColor(),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 4),
-
-                          Text(
-                            _userEmail.isNotEmpty
-                                ? _userEmail
-                                : 'Not connected yet',
-                            style: GoogleFonts.inter(
-                              color: Colors.white.withValues(alpha: 0.6),
-                              fontSize: 13,
-                            ),
-                          ),
-                          SizedBox(height: 1.5.h),
-
-                          // Tier + Role badges
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              _Badge(
-                                label: _tierLabel(),
-                                color: _tierColor(),
-                              ),
-                              const SizedBox(width: 8),
-                              _Badge(
-                                label: _userRole.isNotEmpty
-                                    ? _userRole[0].toUpperCase() +
-                                        _userRole.substring(1)
-                                    : 'Owner',
-                                color: const Color(0xFF0EA5E9),
-                              ),
-                            ],
                           ),
                         ],
                       ),
@@ -321,12 +331,13 @@ class _AccountScreenState extends State<AccountScreen> {
                             label: 'Store Name',
                             value: _tenantName.isNotEmpty ? _tenantName : '—',
                           ),
-                          _InfoTile(
-                            icon: Icons.workspace_premium_outlined,
-                            label: 'Subscription',
-                            value: _tierLabel(),
-                            valueColor: _tierColor(),
-                          ),
+                          if (_isOwner)
+                            _InfoTile(
+                              icon: Icons.workspace_premium_outlined,
+                              label: 'Subscription',
+                              value: _tierLabel(),
+                              valueColor: _tierColor(),
+                            ),
                           _InfoTile(
                             icon: Icons.admin_panel_settings_outlined,
                             label: 'Your Role',
@@ -451,7 +462,8 @@ class _AccountScreenState extends State<AccountScreen> {
                     ),
                   ),
 
-                  // ── Subscription ────────────────────────────────
+                  // ── Subscription (owners only) ──────────────────
+                  if (_isOwner)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
@@ -577,18 +589,17 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         label,
         style: GoogleFonts.inter(
           color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -621,7 +632,7 @@ class _SectionCard extends StatelessWidget {
         Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: Column(children: children),
@@ -647,16 +658,16 @@ class _InfoTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: const Color(0xFF94A3B8)),
-          const SizedBox(width: 14),
+          Icon(icon, size: 19, color: const Color(0xFF94A3B8)),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               label,
               style: GoogleFonts.inter(
-                fontSize: 14,
+                fontSize: 13.5,
                 color: const Color(0xFF475569),
                 fontWeight: FontWeight.w500,
               ),
@@ -669,7 +680,7 @@ class _InfoTile extends StatelessWidget {
               textAlign: TextAlign.right,
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.inter(
-                fontSize: 14,
+                fontSize: 13.5,
                 color: valueColor ?? const Color(0xFF1E293B),
                 fontWeight: FontWeight.w600,
               ),
@@ -703,16 +714,16 @@ class _ActionTile extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: iconColor ?? const Color(0xFF94A3B8)),
-            const SizedBox(width: 14),
+            Icon(icon, size: 19, color: iconColor ?? const Color(0xFF94A3B8)),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 label,
                 style: GoogleFonts.inter(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   color: labelColor ?? const Color(0xFF1E293B),
                   fontWeight: FontWeight.w500,
                 ),

@@ -114,7 +114,7 @@ class AppTheme {
       elevation: 0, // Eliminated shadows for clean appearance
       surfaceTintColor: Colors.transparent,
       titleTextStyle: GoogleFonts.inter(
-        fontSize: 20,
+        fontSize: 18,
         fontWeight: FontWeight.w600,
         color: primaryLight,
         letterSpacing: 0.15,
@@ -385,7 +385,7 @@ class AppTheme {
       elevation: 0,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: GoogleFonts.inter(
-        fontSize: 20,
+        fontSize: 18,
         fontWeight: FontWeight.w600,
         color: onSurfaceDark,
         letterSpacing: 0.15,
@@ -602,19 +602,19 @@ class AppTheme {
     return TextTheme(
       // Display styles - Large headings for dashboard metrics
       displayLarge: GoogleFonts.inter(
-        fontSize: 57,
+        fontSize: 40,
         fontWeight: FontWeight.w700,
         color: textPrimary,
         letterSpacing: -0.25,
       ),
       displayMedium: GoogleFonts.inter(
-        fontSize: 45,
+        fontSize: 34,
         fontWeight: FontWeight.w600,
         color: textPrimary,
         letterSpacing: 0,
       ),
       displaySmall: GoogleFonts.inter(
-        fontSize: 36,
+        fontSize: 28,
         fontWeight: FontWeight.w600,
         color: textPrimary,
         letterSpacing: 0,
@@ -622,19 +622,19 @@ class AppTheme {
 
       // Headline styles - Section headers and important information
       headlineLarge: GoogleFonts.inter(
-        fontSize: 32,
+        fontSize: 24,
         fontWeight: FontWeight.w600,
         color: textPrimary,
         letterSpacing: 0,
       ),
       headlineMedium: GoogleFonts.inter(
-        fontSize: 28,
+        fontSize: 21,
         fontWeight: FontWeight.w600,
         color: textPrimary,
         letterSpacing: 0,
       ),
       headlineSmall: GoogleFonts.inter(
-        fontSize: 24,
+        fontSize: 18,
         fontWeight: FontWeight.w500,
         color: textPrimary,
         letterSpacing: 0,
@@ -642,62 +642,62 @@ class AppTheme {
 
       // Title styles - Card headers and form labels
       titleLarge: GoogleFonts.inter(
-        fontSize: 22,
+        fontSize: 17,
         fontWeight: FontWeight.w500,
         color: textPrimary,
         letterSpacing: 0,
       ),
       titleMedium: GoogleFonts.inter(
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: FontWeight.w500,
         color: textPrimary,
-        letterSpacing: 0.15,
+        letterSpacing: 0,
       ),
       titleSmall: GoogleFonts.inter(
-        fontSize: 14,
+        fontSize: 13.5,
         fontWeight: FontWeight.w500,
         color: textPrimary,
-        letterSpacing: 0.1,
+        letterSpacing: 0,
       ),
 
       // Body styles - Main content and descriptions
       bodyLarge: GoogleFonts.inter(
-        fontSize: 16,
+        fontSize: 14.5,
         fontWeight: FontWeight.w400,
         color: textPrimary,
-        letterSpacing: 0.5,
+        letterSpacing: 0,
       ),
       bodyMedium: GoogleFonts.inter(
-        fontSize: 14,
+        fontSize: 13.5,
         fontWeight: FontWeight.w400,
         color: textPrimary,
-        letterSpacing: 0.25,
+        letterSpacing: 0,
       ),
       bodySmall: GoogleFonts.inter(
         fontSize: 12,
         fontWeight: FontWeight.w400,
         color: textSecondary,
-        letterSpacing: 0.4,
+        letterSpacing: 0,
       ),
 
       // Label styles - Buttons and small text
       labelLarge: GoogleFonts.inter(
-        fontSize: 14,
+        fontSize: 13.5,
         fontWeight: FontWeight.w500,
         color: textPrimary,
-        letterSpacing: 0.1,
+        letterSpacing: 0,
       ),
       labelMedium: GoogleFonts.inter(
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: textSecondary,
-        letterSpacing: 0.5,
+        letterSpacing: 0,
       ),
       labelSmall: GoogleFonts.inter(
         fontSize: 11,
         fontWeight: FontWeight.w500,
         color: textDisabled,
-        letterSpacing: 0.5,
+        letterSpacing: 0,
       ),
     );
   }
@@ -714,7 +714,7 @@ class AppTheme {
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: textColor,
-      letterSpacing: 0.5,
+      letterSpacing: 0,
     );
   }
 
@@ -729,7 +729,7 @@ class AppTheme {
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: successColor,
-      letterSpacing: 0.1,
+      letterSpacing: 0,
     );
   }
 
@@ -744,7 +744,7 @@ class AppTheme {
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: warningColor,
-      letterSpacing: 0.1,
+      letterSpacing: 0,
     );
   }
 
@@ -759,7 +759,7 @@ class AppTheme {
       fontSize: fontSize,
       fontWeight: fontWeight,
       color: errorColor,
-      letterSpacing: 0.1,
+      letterSpacing: 0,
     );
   }
 }
