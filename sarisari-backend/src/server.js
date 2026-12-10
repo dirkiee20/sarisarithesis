@@ -18,6 +18,7 @@ const subscriptionRoutes = require('./routes/subscription.routes');
 const branchesRoutes = require('./routes/branches.routes');
 const liveRoutes = require('./routes/live.routes');
 const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
+const ensureBaseSchema = require('./database/ensure-base-schema');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
 const ensurePlatformSchema = require('./database/ensure-platform-schema');
 const ensureBranchSchema = require('./database/ensure-branch-schema');
@@ -170,6 +171,7 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 async function startServer() {
+  await ensureBaseSchema();
   await ensureSummarySchema();
   await ensurePlatformSchema();
   await ensureBranchSchema();
