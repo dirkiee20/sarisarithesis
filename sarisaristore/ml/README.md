@@ -60,6 +60,8 @@ Aim for **40 to 80 labeled items per product**. One photo can contain several pr
 4. It finds every can, pack or bottle in each photo with a detector that understands words (YOLOE), gives each box the folder's product name, and shows previews. **Check them:** every unit needs exactly one box. If a product is often missed, describe it in `DESCRIBE` (for example `"yellow instant noodle pouch"`) and run it again. Retake or hand-label photos that are still wrong.
 
    **Look-alikes in another color** (for example Mega Sardines green, not spicy, and red, spicy): set `COLOR` for the product (`{"Mega Sardines in Tomato Sauce 155g": "green"}`). Boxes whose packaging is mainly another color are left unlabeled, so the model learns the red can is not this product. Train the red can as its own product if you sell it.
+
+   **Hands, people and drawings** are never labeled: the notebook also looks for the words in `IGNORE` and leaves those boxes out. Add look-alikes per product in `PRODUCT_IGNORE` (for example `{"Plastic Cup": ["plastic bottle", "glass"]}`).
 5. It downloads `dataset.zip`, which you upload in step 4.
 
 Photos that show several different products together still need labeling by hand, as below.
