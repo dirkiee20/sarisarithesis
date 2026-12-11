@@ -4,6 +4,7 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/billing_service.dart';
 import '../../core/owner_data_service.dart';
+import '../../core/web_portal.dart';
 import '../../theme/owner_theme.dart';
 import 'pay_screen.dart';
 import 'plans_screen.dart';
@@ -57,8 +58,13 @@ class _BillingScreenState extends State<BillingScreen> {
   Future<void> _pay({String? tier}) async {
     final info = _info;
     if (info == null) return;
+    final targetTier = tier ?? (info.tier == 'free' ? 'pro' : info.tier);
+    if (WebPortal.websiteFirstBilling) {
+      await WebPortal.openPath(context, '/checkout', query: {'plan': targetTier});
+      return;
+    }
     final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => PayScreen(info: info, tier: tier ?? (info.tier == 'free' ? 'pro' : info.tier)),
+      builder: (_) => PayScreen(info: info, tier: targetTier),
     ));
     if (sent == true) await _load();
   }
@@ -66,6 +72,10 @@ class _BillingScreenState extends State<BillingScreen> {
   Future<void> _changePlan() async {
     final info = _info;
     if (info == null) return;
+    if (WebPortal.websiteFirstBilling) {
+      await WebPortal.openPath(context, '/pricing');
+      return;
+    }
     final tier = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => PlansScreen(currentTier: info.tier)),
     );
@@ -81,6 +91,13 @@ class _BillingScreenState extends State<BillingScreen> {
         title: const Text('Billing & Payments'),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
+        actions: [
+          IconButton(
+            tooltip: 'Sync subscription status',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
           child: Container(height: 1, color: OwnerTheme.border),

@@ -3,7 +3,7 @@ const { pausedEmployeeIds, seatMessage } = require('../services/plan-seats');
 const bcrypt = require('bcryptjs');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
-const { authenticate, requireRole } = require('../middleware/auth.middleware');
+const { authenticate, authenticateForBilling, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 
 const { getLimit, getPlan, hasFeature } = require('../config/plans');
@@ -19,6 +19,103 @@ async function activeBranchOrError(tenantId, branchId) {
 }
 
 const router = express.Router();
+
+// ── PUT /api/users/me/profile ──────────────────────────────────────────────
+// Allowed for inactive/suspended owners in the Customer Portal.
+router.put(
+  '/me/profile',
+  authenticateForBilling,
+  asyncHandler(async (req, res) => {
+    const { fullName, currentPassword, newPassword } = req.body;
+    const updates = [];
+    const params = [];
+    let paramIndex = 1;
+
+    if (fullName) {
+      updates.push(`full_name = $${paramIndex++}`);
+      params.push(String(fullName).trim());
+    }
+
+    if (newPassword) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Current password is required' });
+      }
+      const userResult = await pool.query(
+        'SELECT password_hash FROM users WHERE id = $1', [req.user.id]
+      );
+      const valid = await bcrypt.compare(currentPassword, userResult.rows[0].password_hash);
+      if (!valid) {
+        return res.status(401).json({ error: 'Current password is incorrect' });
+      }
+      if (newPassword.length < 6) {
+        return res.status(422).json({ error: 'Password must be at least 6 characters' });
+      }
+      const hash = await bcrypt.hash(newPassword, 12);
+      updates.push(`password_hash = $${paramIndex++}`);
+      params.push(hash);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'Nothing to update' });
+    }
+
+    updates.push('updated_at = NOW()');
+    params.push(req.user.id);
+
+    const result = await pool.query(
+      `UPDATE users SET ${updates.join(', ')} WHERE id = $${paramIndex}
+       RETURNING id, email, full_name, role`,
+      params
+    );
+
+    res.json({ user: result.rows[0] });
+  })
+);
+
+// ── PUT /api/users/me/store ────────────────────────────────────────────────
+router.put(
+  '/me/store',
+  authenticateForBilling,
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const { businessName, phone, address } = req.body || {};
+    const updates = [];
+    const params = [];
+    let idx = 1;
+
+    if (businessName !== undefined) {
+      const cleaned = String(businessName).trim();
+      if (!cleaned) {
+        return res.status(422).json({ error: 'Business name cannot be empty' });
+      }
+      updates.push(`business_name = $${idx++}`);
+      params.push(cleaned.slice(0, 120));
+    }
+    if (phone !== undefined) {
+      updates.push(`phone = $${idx++}`);
+      params.push(phone ? String(phone).trim().slice(0, 40) : null);
+    }
+    if (address !== undefined) {
+      updates.push(`address = $${idx++}`);
+      params.push(address ? String(address).trim().slice(0, 240) : null);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ error: 'Nothing to update' });
+    }
+
+    updates.push('updated_at = NOW()');
+    params.push(req.tenantId);
+
+    const result = await pool.query(
+      `UPDATE tenants SET ${updates.join(', ')} WHERE id = $${idx}
+       RETURNING id, business_name, phone, address`,
+      params
+    );
+    res.json({ tenant: result.rows[0] });
+  })
+);
+
 router.use(authenticate);
 
 // ── GET /api/users ─────────────────────────────────────────────────────────
@@ -164,56 +261,6 @@ router.put(
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
-
-    res.json({ user: result.rows[0] });
-  })
-);
-
-// ── PUT /api/users/me/profile ──────────────────────────────────────────────
-router.put(
-  '/me/profile',
-  asyncHandler(async (req, res) => {
-    const { fullName, currentPassword, newPassword } = req.body;
-    const updates = [];
-    const params = [];
-    let paramIndex = 1;
-
-    if (fullName) {
-      updates.push(`full_name = $${paramIndex++}`);
-      params.push(fullName);
-    }
-
-    if (newPassword) {
-      if (!currentPassword) {
-        return res.status(400).json({ error: 'Current password is required' });
-      }
-      const userResult = await pool.query(
-        'SELECT password_hash FROM users WHERE id = $1', [req.user.id]
-      );
-      const valid = await bcrypt.compare(currentPassword, userResult.rows[0].password_hash);
-      if (!valid) {
-        return res.status(401).json({ error: 'Current password is incorrect' });
-      }
-      if (newPassword.length < 6) {
-        return res.status(422).json({ error: 'Password must be at least 6 characters' });
-      }
-      const hash = await bcrypt.hash(newPassword, 12);
-      updates.push(`password_hash = $${paramIndex++}`);
-      params.push(hash);
-    }
-
-    if (updates.length === 0) {
-      return res.status(400).json({ error: 'Nothing to update' });
-    }
-
-    updates.push('updated_at = NOW()');
-    params.push(req.user.id);
-
-    const result = await pool.query(
-      `UPDATE users SET ${updates.join(', ')} WHERE id = $${paramIndex}
-       RETURNING id, email, full_name, role`,
-      params
-    );
 
     res.json({ user: result.rows[0] });
   })

@@ -3,6 +3,7 @@ import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/branch_scope.dart';
+import '../../core/web_portal.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
@@ -215,7 +216,9 @@ class _AccountScreenState extends State<AccountScreen> {
               child: _SectionCard(title: 'Subscription', children: [
                 _ActionRow(
                     icon: Icons.upgrade_rounded,
-                    label: 'Plan & Upgrade',
+                    label: WebPortal.websiteFirstBilling
+                        ? 'View Plans & Upgrade'
+                        : 'Plan & Upgrade',
                     iconColor: OwnerTheme.primary,
                     labelColor: OwnerTheme.primary,
                     onTap: () => Navigator.pushNamed(context, AppRoutes.billing)),
@@ -223,6 +226,10 @@ class _AccountScreenState extends State<AccountScreen> {
                     icon: Icons.receipt_outlined,
                     label: 'Billing & Payments',
                     onTap: () => Navigator.pushNamed(context, AppRoutes.billing)),
+                _ActionRow(
+                    icon: Icons.open_in_browser_rounded,
+                    label: 'Manage Account on Website',
+                    onTap: () => WebPortal.openPath(context, '/portal')),
               ]),
             ),
           ),

@@ -11,11 +11,19 @@ async function ensurePlatformSchema() {
       ADD COLUMN IF NOT EXISTS last_payment_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS suspension_reason TEXT,
       ADD COLUMN IF NOT EXISTS suspended_until TIMESTAMPTZ,
+      ADD COLUMN IF NOT EXISTS auto_renew BOOLEAN NOT NULL DEFAULT TRUE,
       ADD COLUMN IF NOT EXISTS tin TEXT,
       ADD COLUMN IF NOT EXISTS tax_type TEXT NOT NULL DEFAULT 'non_vat',
       ADD COLUMN IF NOT EXISTS rdo_code TEXT,
       ADD COLUMN IF NOT EXISTS bir_cor_number TEXT,
       ADD COLUMN IF NOT EXISTS business_permit_number TEXT
+  `);
+
+  await pool.query(`
+    ALTER TABLE refresh_tokens
+      ADD COLUMN IF NOT EXISTS device_label TEXT,
+      ADD COLUMN IF NOT EXISTS ip_address TEXT,
+      ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ
   `);
 
   await pool.query(`
@@ -163,6 +171,96 @@ async function ensurePlatformSchema() {
   await pool.query(`
     ALTER TABLE users ADD CONSTRAINT users_role_check
     CHECK (role IN ('owner', 'manager', 'cashier'))
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TIMESTAMPTZ NOT NULL,
+      used_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS checkout_sessions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tier TEXT NOT NULL CHECK (tier IN ('free', 'pro', 'enterprise')),
+      months INTEGER NOT NULL DEFAULT 1 CHECK (months BETWEEN 1 AND 24),
+      billing_cycle TEXT NOT NULL DEFAULT 'monthly' CHECK (billing_cycle IN ('monthly', 'annual')),
+      subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+      vat_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      net_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      total_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+      payment_method TEXT,
+      status TEXT NOT NULL DEFAULT 'open'
+        CHECK (status IN ('open', 'pending_verification', 'completed', 'failed', 'cancelled', 'expired')),
+      idempotency_key TEXT UNIQUE,
+      provider TEXT NOT NULL DEFAULT 'manual_reference',
+      provider_session_id TEXT,
+      provider_checkout_url TEXT,
+      payment_submission_id UUID REFERENCES payment_submissions(id) ON DELETE SET NULL,
+      payment_id UUID REFERENCES subscription_payments(id) ON DELETE SET NULL,
+      failure_reason TEXT,
+      expires_at TIMESTAMPTZ NOT NULL,
+      metadata JSONB NOT NULL DEFAULT '{}',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_checkout_sessions_tenant
+    ON checkout_sessions(tenant_id, created_at DESC)
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS download_logs (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      app_id TEXT NOT NULL,
+      version TEXT NOT NULL,
+      tier TEXT NOT NULL,
+      ip_address TEXT,
+      user_agent TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_download_logs_tenant
+    ON download_logs(tenant_id, created_at DESC)
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS support_requests (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID REFERENCES tenants(id) ON DELETE SET NULL,
+      user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      topic TEXT NOT NULL DEFAULT 'general',
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS product_analytics_events (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      event_name TEXT NOT NULL,
+      page_path TEXT,
+      tenant_id UUID REFERENCES tenants(id) ON DELETE SET NULL,
+      user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      session_id TEXT,
+      properties JSONB NOT NULL DEFAULT '{}',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
   `);
 }
 

@@ -3,6 +3,7 @@ import 'package:sizer/sizer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_export.dart';
+import '../../core/web_portal.dart';
 import '../../services/device_branch_service.dart';
 import '../../services/live/live_sync_service.dart';
 import '../../services/plan_service.dart';
@@ -471,9 +472,30 @@ class _AccountScreenState extends State<AccountScreen> {
                         title: 'Subscription & Billing',
                         children: [
                           _InfoTile(
-                            icon: Icons.receipt_long_outlined,
-                            label: 'Plan & payments',
-                            value: 'In the Owner app',
+                            icon: Icons.workspace_premium_outlined,
+                            label: 'Active plan',
+                            value: _tierLabel(),
+                            valueColor: _tierColor(),
+                          ),
+                          _ActionTile(
+                            icon: Icons.sync_rounded,
+                            label: 'Refresh plan status',
+                            onTap: () async {
+                              final messenger = ScaffoldMessenger.of(context);
+                              final fresh = await PlanService().refresh();
+                              if (!mounted) return;
+                              if (fresh != null) {
+                                setState(() => _subscriptionTier = fresh.tier);
+                                messenger.showSnackBar(
+                                  SnackBar(content: Text('Plan synced: ${fresh.name} (${fresh.status})')),
+                                );
+                              }
+                            },
+                          ),
+                          _ActionTile(
+                            icon: Icons.open_in_browser_rounded,
+                            label: 'Manage subscription on website',
+                            onTap: () => WebPortal.openPath(context, '/portal/subscription'),
                           ),
                         ],
                       ),

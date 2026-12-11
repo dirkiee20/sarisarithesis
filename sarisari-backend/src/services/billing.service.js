@@ -118,6 +118,12 @@ async function confirmSubmission(submissionId, adminId) {
       paidAt: sub.paid_on || undefined,
     }, adminId);
     await pool.query('UPDATE payment_submissions SET payment_id = $2 WHERE id = $1', [sub.id, result.payment.id]);
+    await pool.query(
+      `UPDATE checkout_sessions
+       SET status = 'completed', payment_id = $2, updated_at = NOW()
+       WHERE payment_submission_id = $1`,
+      [sub.id, result.payment.id]
+    );
     return { submission: { ...sub, payment_id: result.payment.id }, ...result };
   } catch (err) {
     await pool.query(
@@ -141,6 +147,12 @@ async function rejectSubmission(submissionId, adminId, reason) {
   if (result.rows.length === 0) {
     throw httpError(409, 'This payment was already reviewed or does not exist.');
   }
+  await pool.query(
+    `UPDATE checkout_sessions
+     SET status = 'failed', failure_reason = $2, updated_at = NOW()
+     WHERE payment_submission_id = $1`,
+    [submissionId, text.slice(0, 300)]
+  );
   return result.rows[0];
 }
 

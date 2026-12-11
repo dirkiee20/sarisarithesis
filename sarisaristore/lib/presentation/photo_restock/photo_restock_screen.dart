@@ -304,6 +304,14 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
               ),
               SizedBox(height: 1.h),
             ],
+            if (_upgradeRequired) ...[
+              ElevatedButton.icon(
+                onPressed: () => WebPortal.openPath(context, '/pricing'),
+                icon: const Icon(Icons.open_in_browser_rounded),
+                label: const Text('View plans on website'),
+              ),
+              SizedBox(height: 1.h),
+            ],
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
               child: const Text('Add stock manually instead'),

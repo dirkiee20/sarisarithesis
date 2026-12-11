@@ -9,7 +9,8 @@ const {
   VIOLATION_RULES,
   TAX_TYPES,
 } = require('../config/policies');
-const { DAYS_OVERDUE_SQL, describeBilling } = require('../services/enforcement.service');
+const { DAYS_OVERDUE_SQL, describeBilling, logStatusEvent } = require('../services/enforcement.service');
+const { getTaxSettings } = require('../services/tax.service');
 const { scansThisMonth } = require('./stock-recognition.routes');
 const {
   PAYMENT_METHODS,
@@ -73,6 +74,8 @@ router.get(
         features: plan.features,
       },
       status: tenant.subscription_status,
+      autoRenew: Boolean(tenant.auto_renew),
+      startedAt: tenant.subscription_started_at,
       billing: describeBilling(tenant),
       usage: {
         users: tenant.user_count,
@@ -146,5 +149,279 @@ router.get('/policies', (_req, res) => {
     })),
   });
 });
+
+// ── PUT /api/subscription/auto-renew ───────────────────────────────────────
+router.put(
+  '/auto-renew',
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const autoRenew = Boolean(req.body?.autoRenew);
+    const result = await pool.query(
+      `UPDATE tenants SET auto_renew = $2, updated_at = NOW()
+       WHERE id = $1
+       RETURNING subscription_tier, subscription_status, auto_renew`,
+      [req.tenantId, autoRenew]
+    );
+    await logStatusEvent(pool, {
+      tenantId: req.tenantId,
+      eventType: autoRenew ? 'auto_renew_enabled' : 'auto_renew_disabled',
+      fromTier: result.rows[0].subscription_tier,
+      toTier: result.rows[0].subscription_tier,
+      fromStatus: result.rows[0].subscription_status,
+      toStatus: result.rows[0].subscription_status,
+      reason: autoRenew ? 'Owner enabled renewal reminders/auto-renew.' : 'Owner turned off renewal.',
+      actor: 'owner',
+    });
+    res.json({ autoRenew: result.rows[0].auto_renew });
+  })
+);
+
+// ── POST /api/subscription/cancel ──────────────────────────────────────────
+router.post(
+  '/cancel',
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const immediate = Boolean(req.body?.immediate);
+    const reason = req.body?.reason ? String(req.body.reason).trim().slice(0, 300) : null;
+
+    const currentRes = await pool.query(
+      'SELECT subscription_tier, subscription_status FROM tenants WHERE id = $1',
+      [req.tenantId]
+    );
+    const current = currentRes.rows[0];
+    if (!current) return res.status(404).json({ error: 'Store not found' });
+    if (current.subscription_tier === 'free') {
+      return res.status(400).json({ error: 'Free plan does not have a paid subscription to cancel.' });
+    }
+
+    if (immediate) {
+      await pool.query(
+        `UPDATE tenants
+         SET subscription_tier = 'free',
+             subscription_status = 'active',
+             next_due_date = NULL,
+             auto_renew = FALSE,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [req.tenantId]
+      );
+      await logStatusEvent(pool, {
+        tenantId: req.tenantId,
+        eventType: 'subscription_cancelled_to_free',
+        fromTier: current.subscription_tier,
+        toTier: 'free',
+        fromStatus: current.subscription_status,
+        toStatus: 'active',
+        reason: reason || 'Owner downgraded immediately to the Free plan.',
+        actor: 'owner',
+      });
+      return res.json({
+        message: 'Subscription moved to the Free plan immediately.',
+        tier: 'free',
+        autoRenew: false,
+      });
+    }
+
+    await pool.query(
+      `UPDATE tenants SET auto_renew = FALSE, updated_at = NOW() WHERE id = $1`,
+      [req.tenantId]
+    );
+    await logStatusEvent(pool, {
+      tenantId: req.tenantId,
+      eventType: 'subscription_cancel_scheduled',
+      fromTier: current.subscription_tier,
+      toTier: current.subscription_tier,
+      fromStatus: current.subscription_status,
+      toStatus: current.subscription_status,
+      reason: reason || 'Owner turned off renewal; paid access remains until due date.',
+      actor: 'owner',
+    });
+
+    res.json({
+      message: 'Renewal cancelled. Your current plan stays active until the end of the billing period.',
+      tier: current.subscription_tier,
+      autoRenew: false,
+    });
+  })
+);
+
+// ── POST /api/subscription/activate-free ───────────────────────────────────
+router.post(
+  '/activate-free',
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const currentRes = await pool.query(
+      'SELECT subscription_tier, subscription_status FROM tenants WHERE id = $1',
+      [req.tenantId]
+    );
+    const current = currentRes.rows[0];
+    if (!current) return res.status(404).json({ error: 'Store not found' });
+    if (current.subscription_status === 'suspended' || current.subscription_status === 'cancelled') {
+      return res.status(403).json({ error: 'Account cannot activate Free plan while suspended or closed.' });
+    }
+
+    await pool.query(
+      `UPDATE tenants
+       SET subscription_tier = 'free',
+           subscription_status = 'active',
+           subscription_started_at = COALESCE(subscription_started_at, NOW()),
+           next_due_date = NULL,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [req.tenantId]
+    );
+    await logStatusEvent(pool, {
+      tenantId: req.tenantId,
+      eventType: 'free_plan_activated',
+      fromTier: current.subscription_tier,
+      toTier: 'free',
+      fromStatus: current.subscription_status,
+      toStatus: 'active',
+      reason: 'Owner activated Free plan from customer portal.',
+      actor: 'owner',
+    });
+
+    res.json({ message: 'Free plan activated.', tier: 'free', status: 'active' });
+  })
+);
+
+// ── GET /api/subscription/invoices/:id ─────────────────────────────────────
+router.get(
+  '/invoices/:id',
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const [paymentRes, tenantRes, taxSettings] = await Promise.all([
+      pool.query(
+        `SELECT * FROM subscription_payments WHERE id = $1 AND tenant_id = $2`,
+        [req.params.id, req.tenantId]
+      ),
+      pool.query(
+        `SELECT business_name, owner_email, phone, address, tin, tax_type
+         FROM tenants WHERE id = $1`,
+        [req.tenantId]
+      ),
+      getTaxSettings(),
+    ]);
+
+    if (paymentRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Invoice or receipt not found' });
+    }
+
+    const payment = paymentRes.rows[0];
+    res.json({
+      invoice: {
+        invoiceNumber: `SSP-${String(payment.id).slice(0, 8).toUpperCase()}`,
+        payment,
+        customer: tenantRes.rows[0],
+        issuer: {
+          name: taxSettings.platformBusinessName || 'Sarisari Pro',
+          tin: taxSettings.platformTin || null,
+          address: taxSettings.platformAddress || null,
+          vatRate: taxSettings.vatRate,
+          vatIncluded: taxSettings.subscriptionPricesIncludeVat,
+        },
+      },
+    });
+  })
+);
+
+// ── GET /api/subscription/activity ─────────────────────────────────────────
+router.get(
+  '/activity',
+  asyncHandler(async (req, res) => {
+    const [events, downloads] = await Promise.all([
+      pool.query(
+        `SELECT id, event_type, from_tier, to_tier, from_status, to_status, reason, actor, created_at
+         FROM tenant_status_events
+         WHERE tenant_id = $1
+         ORDER BY created_at DESC LIMIT 25`,
+        [req.tenantId]
+      ),
+      pool.query(
+        `SELECT id, app_id, version, tier, created_at
+         FROM download_logs
+         WHERE tenant_id = $1
+         ORDER BY created_at DESC LIMIT 20`,
+        [req.tenantId]
+      ),
+    ]);
+    res.json({ events: events.rows, downloads: downloads.rows });
+  })
+);
+
+// ── GET /api/subscription/devices ──────────────────────────────────────────
+router.get(
+  '/devices',
+  asyncHandler(async (req, res) => {
+    const [posDevices, sessions] = await Promise.all([
+      pool.query(
+        `SELECT
+           COALESCE(NULLIF(device_id, ''), cashier_key) AS device_identifier,
+           MAX(cashier_name) AS cashier_name,
+           MAX(b.name) AS branch_name,
+           MAX(received_at) AS last_sync_at,
+           COUNT(*)::int AS sync_count
+         FROM cashier_daily_summaries cds
+         LEFT JOIN branches b ON b.id = cds.branch_id
+         WHERE cds.tenant_id = $1
+         GROUP BY COALESCE(NULLIF(device_id, ''), cashier_key)
+         ORDER BY MAX(received_at) DESC
+         LIMIT 20`,
+        [req.tenantId]
+      ),
+      pool.query(
+        `SELECT id, device_label, ip_address, last_used_at, created_at, expires_at
+         FROM refresh_tokens
+         WHERE user_id = $1 AND expires_at > NOW()
+         ORDER BY created_at DESC LIMIT 20`,
+        [req.user.id]
+      ),
+    ]);
+
+    res.json({
+      posDevices: posDevices.rows,
+      sessions: sessions.rows,
+    });
+  })
+);
+
+// ── GET /api/subscription/support & POST /api/subscription/support ─────────
+router.get(
+  '/support',
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      `SELECT id, topic, subject, message, status, created_at
+       FROM support_requests
+       WHERE tenant_id = $1
+       ORDER BY created_at DESC LIMIT 20`,
+      [req.tenantId]
+    );
+    res.json({ tickets: result.rows });
+  })
+);
+
+router.post(
+  '/support',
+  asyncHandler(async (req, res) => {
+    const topic = String(req.body?.topic || 'general').trim().slice(0, 60);
+    const subject = String(req.body?.subject || '').trim().slice(0, 140);
+    const message = String(req.body?.message || '').trim().slice(0, 2000);
+    if (subject.length < 3 || message.length < 10) {
+      return res.status(422).json({
+        error: 'Enter a subject (3+ chars) and message (10+ chars).',
+      });
+    }
+    const result = await pool.query(
+      `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, subject, message)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, topic, subject, status, created_at`,
+      [req.tenantId, req.user.id, req.user.full_name, req.user.email, topic, subject, message]
+    );
+    res.status(201).json({
+      ticket: result.rows[0],
+      message: 'Support ticket submitted.',
+    });
+  })
+);
 
 module.exports = router;
