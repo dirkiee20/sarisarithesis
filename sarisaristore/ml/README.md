@@ -24,7 +24,7 @@ The card then says **"Read on this phone by your trained model: no internet need
 
 ## Quick demo: train from web photos
 
-To try the whole flow without taking photos, open [`train_from_web_photos.ipynb`](https://colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/train_from_web_photos.ipynb) in Colab, choose a T4 GPU and run all. It searches the web for photos of one product (set up for `Plastic Cup`), labels them automatically, trains, and downloads `sarisari_model.zip` (step 6 below). Web photos show the product in general, not your stock on your counter, so the steps below with your own photos give better results. Say in your thesis where the training photos came from.
+To try the whole flow without taking photos, open [`train_from_web_photos.ipynb`](https://colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/train_from_web_photos.ipynb) in Colab, choose a T4 GPU and run all. It searches the web for photos of each product in `PRODUCTS` (set up for `Plastic Cup` and `Mega Sardines in Tomato Sauce 155g`), labels them automatically, trains, and downloads `sarisari_model.zip` (step 6 below). Name the products in the app exactly the same. Web photos show the product in general, not your stock on your counter, so the steps below with your own photos give better results. Say in your thesis where the training photos came from.
 
 ## Step 1: Choose the products
 
@@ -58,6 +58,8 @@ Aim for **40 to 80 labeled items per product**. One photo can contain several pr
 2. Zip the folders into `photos.zip`.
 3. Open the notebook in Colab: [colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/auto_label_photos.ipynb](https://colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/auto_label_photos.ipynb). Choose **Runtime → Change runtime type → T4 GPU**, then **Runtime → Run all**, and upload `photos.zip`.
 4. It finds every can, pack or bottle in each photo with a detector that understands words (YOLOE), gives each box the folder's product name, and shows previews. **Check them:** every unit needs exactly one box. If a product is often missed, describe it in `DESCRIBE` (for example `"yellow instant noodle pouch"`) and run it again. Retake or hand-label photos that are still wrong.
+
+   **Look-alikes in another color** (for example Mega Sardines green, not spicy, and red, spicy): set `COLOR` for the product (`{"Mega Sardines in Tomato Sauce 155g": "green"}`). Boxes whose packaging is mainly another color are left unlabeled, so the model learns the red can is not this product. Train the red can as its own product if you sell it.
 5. It downloads `dataset.zip`, which you upload in step 4.
 
 Photos that show several different products together still need labeling by hand, as below.
