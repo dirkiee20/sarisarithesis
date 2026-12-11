@@ -6,7 +6,7 @@ const pool = require('../config/database');
  * `allowSuspendedOwner`: lets the owner of a suspended store through, so the
  * billing screens still work and the store can pay its way back.
  */
-const buildAuthenticate = ({ allowSuspendedOwner = false } = {}) => async (req, res, next) => {
+const buildAuthenticate = ({ allowSuspendedOwner = false, allowInactiveOwner = false } = {}) => async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -21,7 +21,8 @@ const buildAuthenticate = ({ allowSuspendedOwner = false } = {}) => async (req, 
       `SELECT u.id, u.tenant_id, u.email, u.full_name, u.role, u.is_active,
               u.branch_id, b.name AS branch_name, b.is_active AS branch_active,
               t.subscription_tier, t.subscription_status, t.business_name,
-              t.suspension_reason, t.suspended_until
+              t.suspension_reason, t.suspended_until, t.auto_renew,
+              t.subscription_started_at, t.next_due_date, t.phone, t.address
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
        LEFT JOIN branches b ON b.id = u.branch_id
@@ -75,6 +76,16 @@ const buildAuthenticate = ({ allowSuspendedOwner = false } = {}) => async (req, 
       });
     }
 
+    if (
+      user.subscription_status === 'inactive' &&
+      !(allowInactiveOwner && user.role === 'owner')
+    ) {
+      return res.status(402).json({
+        error: 'Complete your subscription setup on the website to activate your store account.',
+        code: 'SUBSCRIPTION_INACTIVE',
+      });
+    }
+
     req.user = user;
     req.tenantId = user.tenant_id;
     next();
@@ -87,7 +98,10 @@ const buildAuthenticate = ({ allowSuspendedOwner = false } = {}) => async (req, 
 };
 
 const authenticate = buildAuthenticate();
-const authenticateForBilling = buildAuthenticate({ allowSuspendedOwner: true });
+const authenticateForBilling = buildAuthenticate({
+  allowSuspendedOwner: true,
+  allowInactiveOwner: true,
+});
 
 /**
  * Middleware to verify platform admin JWT

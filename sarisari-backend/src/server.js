@@ -18,6 +18,9 @@ const subscriptionRoutes = require('./routes/subscription.routes');
 const branchesRoutes = require('./routes/branches.routes');
 const liveRoutes = require('./routes/live.routes');
 const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
+const publicRoutes = require('./routes/public.routes');
+const checkoutRoutes = require('./routes/checkout.routes');
+const releasesRoutes = require('./routes/releases.routes');
 const ensureBaseSchema = require('./database/ensure-base-schema');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
 const ensurePlatformSchema = require('./database/ensure-platform-schema');
@@ -92,7 +95,14 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '10mb' }));
+app.use(
+  express.json({
+    limit: '10mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));
 
@@ -121,7 +131,10 @@ app.get('/health', (_req, res) => {
   });
 });
 
+app.use('/api/public', publicRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/checkout', checkoutRoutes);
+app.use('/api/releases', releasesRoutes);
 app.use('/api/summaries', summariesRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/branches', branchesRoutes);

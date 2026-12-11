@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/api_client.dart';
+import '../../core/web_portal.dart';
 import '../../routes/app_routes.dart';
 import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
@@ -166,6 +167,15 @@ class _RegisterScreenState extends State<RegisterScreen>
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) {
       setState(() => _step = 0);
+      return;
+    }
+
+    if (WebPortal.websiteFirstBilling && _selectedTier != 'free') {
+      await WebPortal.openPath(
+        context,
+        '/register',
+        query: {'plan': _selectedTier},
+      );
       return;
     }
 
@@ -359,6 +369,17 @@ class _RegisterScreenState extends State<RegisterScreen>
           onSelected: _selectPlan,
         );
       default:
+        if (WebPortal.websiteFirstBilling) {
+          return _WebsiteCheckoutStep(
+            key: const ValueKey('website-checkout'),
+            selectedPlan: _selectedPlan,
+            onOpenWebsite: () => WebPortal.openPath(
+              context,
+              '/register',
+              query: {'plan': _selectedPlan.tier},
+            ),
+          );
+        }
         return _SimulationStep(
           key: const ValueKey('payment-simulation'),
           selectedPlan: _selectedPlan,

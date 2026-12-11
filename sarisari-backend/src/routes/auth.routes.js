@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { asyncHandler } = require('../middleware/error.middleware');
-const { authenticate } = require('../middleware/auth.middleware');
+const { authenticateForBilling } = require('../middleware/auth.middleware');
 
 const router = express.Router();
 
@@ -34,12 +34,17 @@ const generateTokens = (userId, tenantId, role) => {
   return { accessToken, refreshToken };
 };
 
-const storeRefreshToken = async (userId, token) => {
-  const hash = require('crypto').createHash('sha256').update(token).digest('hex');
+const storeRefreshToken = async (userId, token, req = null) => {
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const deviceLabel = req
+    ? String(req.headers['user-agent'] || 'Web / Mobile Device').slice(0, 180)
+    : null;
+  const ipAddress = req ? String(req.ip || '').slice(0, 64) : null;
   await pool.query(
-    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
-    [userId, hash, expiresAt]
+    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, device_label, ip_address, last_used_at)
+     VALUES ($1, $2, $3, $4, $5, NOW())`,
+    [userId, hash, expiresAt, deviceLabel, ipAddress]
   );
 };
 
@@ -73,14 +78,34 @@ router.post(
       phone,
       address,
       subscriptionTier = 'free',
+      websiteFlow = false,
+      paymentSimulation,
     } = req.body;
-    const selectedTier = ['free', 'pro', 'enterprise'].includes(subscriptionTier)
+    const requestedTier = ['free', 'pro', 'enterprise'].includes(subscriptionTier)
       ? subscriptionTier
       : 'free';
+
+    // Under website-first purchasing, paid tiers require verified website checkout
+    // before activation rather than client-side simulation.
+    const isLegacySimulation =
+      !websiteFlow &&
+      requestedTier !== 'free' &&
+      paymentSimulation &&
+      paymentSimulation.enabled === true;
+    const initialTier = isLegacySimulation ? requestedTier : 'free';
+    const initialStatus =
+      websiteFlow && requestedTier !== 'free' ? 'inactive' : 'active';
+
     const registrationSettings = {
       registrationPayment: {
-        mode: selectedTier === 'free' ? 'free_plan' : 'simulation',
-        status: 'approved',
+        mode:
+          initialTier === 'free'
+            ? websiteFlow && requestedTier !== 'free'
+              ? 'pending_website_checkout'
+              : 'free_plan'
+            : 'simulation',
+        intendedTier: requestedTier,
+        status: initialStatus === 'active' ? 'approved' : 'pending_checkout',
         simulatedAt: new Date().toISOString(),
       },
     };
@@ -110,17 +135,19 @@ router.post(
            next_due_date,
            settings
          )
-         VALUES ($1, $2, $3, $4, $5, 'active', NOW(),
+         VALUES ($1, $2, $3, $4, $5, $6,
+                 CASE WHEN $6 = 'active' THEN NOW() ELSE NULL END,
                  CASE WHEN $5 = 'free' THEN NULL
                       ELSE (CURRENT_DATE + INTERVAL '1 month')::date END,
-                 $6::jsonb)
+                 $7::jsonb)
          RETURNING *`,
         [
           businessName,
           email,
           phone || null,
           address || null,
-          selectedTier,
+          initialTier,
+          initialStatus,
           JSON.stringify(registrationSettings),
         ]
       );
@@ -157,7 +184,7 @@ router.post(
 
       // Generate tokens
       const { accessToken, refreshToken } = generateTokens(user.id, tenant.id, user.role);
-      await storeRefreshToken(user.id, refreshToken);
+      await storeRefreshToken(user.id, refreshToken, req);
 
       res.status(201).json({
         message: 'Registration successful',
@@ -231,7 +258,7 @@ router.post(
     await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
 
     const { accessToken, refreshToken } = generateTokens(user.id, user.tenant_id, user.role);
-    await storeRefreshToken(user.id, refreshToken);
+    await storeRefreshToken(user.id, refreshToken, req);
 
     res.json({
       accessToken,
@@ -298,7 +325,7 @@ router.post(
     const { accessToken, refreshToken: newRefreshToken } = generateTokens(
       user.id, user.tenant_id, user.role
     );
-    await storeRefreshToken(user.id, newRefreshToken);
+    await storeRefreshToken(user.id, newRefreshToken, req);
 
     res.json({ accessToken, refreshToken: newRefreshToken });
   })
@@ -307,11 +334,10 @@ router.post(
 // ── POST /api/auth/logout ──────────────────────────────────────────────────
 router.post(
   '/logout',
-  authenticate,
+  authenticateForBilling,
   asyncHandler(async (req, res) => {
     const { refreshToken } = req.body;
     if (refreshToken) {
-      const crypto = require('crypto');
       const hash = crypto.createHash('sha256').update(refreshToken).digest('hex');
       await pool.query('DELETE FROM refresh_tokens WHERE token_hash = $1', [hash]);
     }
@@ -322,9 +348,146 @@ router.post(
 // ── GET /api/auth/me ───────────────────────────────────────────────────────
 router.get(
   '/me',
-  authenticate,
+  authenticateForBilling,
   asyncHandler(async (req, res) => {
     res.json({ user: req.user });
+  })
+);
+
+// ── POST /api/auth/forgot-password ─────────────────────────────────────────
+router.post(
+  '/forgot-password',
+  [body('email').isEmail().normalizeEmail().withMessage('Valid email is required')],
+  asyncHandler(async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(422).json({ errors: errors.array() });
+    }
+
+    const { email } = req.body;
+    const userResult = await pool.query(
+      'SELECT id, email, full_name, is_active FROM users WHERE email = $1',
+      [email]
+    );
+
+    if (userResult.rows.length > 0 && userResult.rows[0].is_active) {
+      const user = userResult.rows[0];
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+      await pool.query(
+        'DELETE FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL',
+        [user.id]
+      );
+      await pool.query(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES ($1, $2, $3)`,
+        [user.id, tokenHash, expiresAt]
+      );
+
+      // Log reset instructions when an external email provider is not configured.
+      if (process.env.NODE_ENV !== 'production') {
+        console.log(`[Password Reset] ${user.email}: /reset-password?token=${rawToken}`);
+      }
+    }
+
+    res.json({
+      message:
+        'If an account matches that email, password reset instructions have been prepared.',
+    });
+  })
+);
+
+// ── POST /api/auth/reset-password ──────────────────────────────────────────
+router.post(
+  '/reset-password',
+  [
+    body('token').trim().notEmpty().withMessage('Reset token is required'),
+    body('newPassword')
+      .isLength({ min: 6 })
+      .withMessage('Password must be at least 6 characters'),
+  ],
+  asyncHandler(async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(422).json({ errors: errors.array() });
+    }
+
+    const { token, newPassword } = req.body;
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+      const resetResult = await client.query(
+        `SELECT id, user_id
+         FROM password_reset_tokens
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW()
+         FOR UPDATE`,
+        [tokenHash]
+      );
+
+      if (resetResult.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Reset token is invalid or has expired.' });
+      }
+
+      const row = resetResult.rows[0];
+      const passwordHash = await bcrypt.hash(newPassword, 12);
+
+      await client.query(
+        'UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2',
+        [passwordHash, row.user_id]
+      );
+      await client.query(
+        'UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1',
+        [row.id]
+      );
+      // Invalidate existing refresh tokens after a password reset.
+      await client.query('DELETE FROM refresh_tokens WHERE user_id = $1', [row.user_id]);
+      await client.query('COMMIT');
+
+      res.json({ message: 'Your password has been reset. You can now sign in.' });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
+// ── GET /api/auth/sessions ─────────────────────────────────────────────────
+router.get(
+  '/sessions',
+  authenticateForBilling,
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      `SELECT id, device_label, ip_address, last_used_at, created_at, expires_at
+       FROM refresh_tokens
+       WHERE user_id = $1 AND expires_at > NOW()
+       ORDER BY created_at DESC
+       LIMIT 20`,
+      [req.user.id]
+    );
+    res.json({ sessions: result.rows });
+  })
+);
+
+// ── DELETE /api/auth/sessions/:id ──────────────────────────────────────────
+router.delete(
+  '/sessions/:id',
+  authenticateForBilling,
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      'DELETE FROM refresh_tokens WHERE id = $1 AND user_id = $2 RETURNING id',
+      [req.params.id, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Session not found' });
+    }
+    res.json({ message: 'Session revoked' });
   })
 );
 

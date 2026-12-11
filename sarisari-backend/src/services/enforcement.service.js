@@ -279,6 +279,8 @@ async function recordPayment(tenantId, input, adminId) {
     const wasSuspendedForNonPayment =
       tenant.subscription_status === 'suspended' &&
       tenant.suspension_reason === 'non_payment';
+    const shouldActivate =
+      wasSuspendedForNonPayment || tenant.subscription_status === 'inactive';
 
     const updated = await client.query(
       `UPDATE tenants SET
@@ -287,11 +289,11 @@ async function recordPayment(tenantId, input, adminId) {
          last_payment_at = NOW(),
          subscription_started_at = COALESCE(subscription_started_at, NOW()),
          subscription_status = CASE WHEN $4 THEN 'active' ELSE subscription_status END,
-         suspension_reason = CASE WHEN $4 THEN NULL ELSE suspension_reason END,
+         suspension_reason = CASE WHEN $5 THEN NULL ELSE suspension_reason END,
          updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
-      [tenantId, tier, dateKey(periodEnd), wasSuspendedForNonPayment]
+      [tenantId, tier, dateKey(periodEnd), shouldActivate, wasSuspendedForNonPayment]
     );
 
     const payment = await client.query(

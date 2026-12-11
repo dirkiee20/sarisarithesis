@@ -1,0 +1,16 @@
+{
+  "name": "sarisari-download-web",
+  "version": "1.0.0",
+  "description": "SariSari Pro commercial software website, subscription platform, customer portal, and APK download center",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js",
+    "sync-apks": "node scripts/sync-apks.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "private": true
+}
