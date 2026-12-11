@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
 import '../data/models/product_model.dart';
+import 'on_device/on_device_stock_recognizer.dart';
 import 'stock_recognition_service.dart';
 
 /// Product details read from a photo of its packaging.
@@ -61,12 +62,16 @@ class ProductScanResult {
   final int scansUsed;
   final int? scanLimit;
 
+  /// True when read by the trained model on the phone (offline, no scan used).
+  final bool onDevice;
+
   const ProductScanResult({
     required this.product,
     this.existing,
     this.photoIssue,
     this.scansUsed = 0,
     this.scanLimit,
+    this.onDevice = false,
   });
 }
 
@@ -143,4 +148,78 @@ class ProductScanService implements ProductScanner {
       throw friendlyRecognitionError(e, feature: 'Scan product');
     }
   }
+}
+
+/// Scan product with the store's own trained model (see ml/README.md): finds
+/// which trained product is in the photo and counts it, on the phone. Free
+/// and offline, but it only knows the products it was trained on and cannot
+/// read a category, barcode or description.
+class OnDeviceProductScanner implements ProductScanner {
+  final StockRecognizer recognizer;
+
+  OnDeviceProductScanner(this.recognizer);
+
+  @override
+  Future<ProductScanResult> scan({
+    required Uint8List imageBytes,
+    required String mediaType,
+    required List<String> categories,
+    required List<ProductModel> catalog,
+  }) async {
+    final result = await recognizer.recognize(
+      imageBytes: imageBytes,
+      mediaType: mediaType,
+      catalog: catalog,
+    );
+    final byId = {for (final p in catalog) if (p.id != null) p.id!: p};
+    final kinds = result.unmatched.length + result.items.length;
+    final more = kinds > 1;
+
+    // Add product is for products the store does not sell yet, so a trained
+    // product that is not in the list comes first; most units wins.
+    if (result.unmatched.isNotEmpty) {
+      final pick = [...result.unmatched]..sort((a, b) => b.quantity.compareTo(a.quantity));
+      final top = pick.first;
+      return ProductScanResult(
+        product: ScannedProduct(name: top.label, quantity: top.quantity, confidence: top.confidence),
+        photoIssue: more ? _morePhotoIssue(top.label) : null,
+        onDevice: true,
+      );
+    }
+    if (result.items.isNotEmpty) {
+      final pick = [...result.items]..sort((a, b) => b.quantity.compareTo(a.quantity));
+      final top = pick.first;
+      final existing = byId[top.productId];
+      return ProductScanResult(
+        product: ScannedProduct(
+          name: top.productName,
+          category: categories.contains(existing?.category) ? existing?.category : null,
+          barcode: existing?.barcode,
+          quantity: top.quantity,
+          confidence: top.confidence,
+        ),
+        existing: existing,
+        photoIssue: more ? _morePhotoIssue(top.productName) : null,
+        onDevice: true,
+      );
+    }
+    return ProductScanResult(
+      product: null,
+      photoIssue: result.photoIssue ??
+          'None of the products your model was trained on were found in this photo.',
+      onDevice: true,
+    );
+  }
+
+  static String _morePhotoIssue(String name) =>
+      'The photo has more than one product; this is $name. Photograph one product at a time.';
+}
+
+/// Uses the trained model on the phone when one is bundled, otherwise the
+/// cloud (which needs an AI key on the server and uses a photo scan).
+Future<ProductScanner> resolveProductScanner() async {
+  if (await OnDeviceStockRecognizer.isModelBundled()) {
+    return OnDeviceProductScanner(await resolveStockRecognizer());
+  }
+  return ProductScanService();
 }

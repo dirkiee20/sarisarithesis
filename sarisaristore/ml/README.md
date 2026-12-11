@@ -1,6 +1,6 @@
 # Training the product detector (Restock by photo, on the phone)
 
-> **Status: on.** Restock by photo is on by default (Pro and Enterprise plans). To hide it, build the cashier app with `--dart-define=PHOTO_RESTOCK=false` and set `PHOTO_RESTOCK_ENABLED=false` on the backend. Without a trained model in the app it uses cloud recognition. **Scan product** on the Add product screen always uses cloud recognition, because reading a brand-new product's packaging needs a model that was not trained on it.
+> **Status: on.** Restock by photo and Scan product are on by default (Pro and Enterprise plans). To hide them, build the cashier app with `--dart-define=PHOTO_RESTOCK=false` and set `PHOTO_RESTOCK_ENABLED=false` on the backend. Without a trained model in the app, both use cloud recognition, which needs an AI key on the server.
 
 The cashier app can count delivered products from a photo **on the phone**: no internet, no API key, no cost per photo. It does this with a small object-detection model (YOLO) that you train on photos of your own products. This guide covers everything from taking photos to putting the trained model in the app.
 
@@ -13,6 +13,14 @@ Everything here is free: a phone camera, a free labeling tool, and Google Colab'
 3. The app shows the products it found with current stock → new stock. The cashier fixes any count and taps **Add to stock**.
 
 If no trained model is in the app, it falls back to cloud recognition (which needs an API key). Once you add your model, the review screen says **"Counted on this phone"**.
+
+The same model also powers **Scan product** on the **Add product** screen:
+
+1. The cashier taps **Take photo** and photographs one product.
+2. If it is a trained product the store doesn't sell yet, the name (its label) and the number of units are filled in. The cashier picks the category and enters the prices.
+3. If the store already sells it, the app offers to add the counted units to that product's stock instead.
+
+The card then says **"Read on this phone by your trained model: no internet needed, no scan used."** The model can't read a category, barcode or description; only cloud recognition fills those in.
 
 ## Step 1: Choose the products
 

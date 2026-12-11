@@ -227,7 +227,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
     try {
       final bytes = await file.readAsBytes();
       final products = await _productService.getAllProducts();
-      final result = await (widget.productScanner ?? ProductScanService()).scan(
+      final scanner = widget.productScanner ?? await resolveProductScanner();
+      final result = await scanner.scan(
         imageBytes: bytes,
         mediaType: _mediaTypeFor(file),
         categories: CategoryPickerWidget.categoryNames,
@@ -307,7 +308,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
           : 'Pick a category below.');
     }
     if (result.photoIssue != null) checks.add(result.photoIssue!);
-    checks.add('Enter the cost and selling price.');
+    checks.add(result.onDevice
+        ? 'Enter the cost and selling price. Read on this phone by your trained model: no internet needed, no scan used.'
+        : 'Enter the cost and selling price.');
     if (result.scanLimit != null) {
       checks.add('${result.scansUsed} of ${result.scanLimit} photo scans used this month.');
     }

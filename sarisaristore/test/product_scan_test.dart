@@ -65,6 +65,28 @@ class _FakeProductService extends ProductService {
   }
 }
 
+class _FakeRecognizer implements StockRecognizer {
+  final StockRecognitionResult result;
+  _FakeRecognizer(this.result);
+
+  @override
+  Future<StockRecognitionResult> recognize({
+    required Uint8List imageBytes,
+    required String mediaType,
+    required List<ProductModel> catalog,
+  }) async => result;
+}
+
+StockRecognitionResult _onPhone({
+  List<RecognizedStockItem> items = const [],
+  List<UnmatchedStockItem> unmatched = const [],
+  String? photoIssue,
+}) =>
+    StockRecognitionResult(
+      items: items, unmatched: unmatched, photoIssue: photoIssue,
+      scansUsed: 0, scanLimit: null, onDevice: true,
+    );
+
 class _FakeScanner implements ProductScanner {
   final ProductScanResult result;
   List<String>? sentCategories;
@@ -251,5 +273,63 @@ void main() {
       expect(scanner.calls, 0);
       expect(find.textContaining('not included in the Free plan'), findsOneWidget);
     });
+  });
+
+  group('OnDeviceProductScanner (trained model)', () {
+    Future<ProductScanResult> scan(StockRecognitionResult r) => OnDeviceProductScanner(_FakeRecognizer(r)).scan(
+          imageBytes: _pngBytes, mediaType: 'image/png', categories: const ['Food & Beverages'], catalog: _catalog,
+        );
+
+    test('a trained product the store does not sell yet fills in name and count', () async {
+      final result = await scan(_onPhone(unmatched: const [
+        UnmatchedStockItem(label: 'Lucky Me Pancit Canton 60g', quantity: 4, confidence: 'high'),
+      ]));
+      expect(result.onDevice, isTrue);
+      expect(result.existing, isNull);
+      expect(result.product!.name, 'Lucky Me Pancit Canton 60g');
+      expect(result.product!.quantity, 4);
+      expect(result.photoIssue, isNull);
+    });
+
+    test('a product the store already sells is offered as a restock', () async {
+      final result = await scan(_onPhone(items: const [
+        RecognizedStockItem(productId: 1, productName: 'Ligo Sardines 155g', label: 'Ligo Sardines 155g', quantity: 2, confidence: 'high'),
+      ]));
+      expect(result.existing!.id, 1);
+      expect(result.product!.category, 'Food & Beverages');
+      expect(result.product!.quantity, 2);
+    });
+
+    test('new products come first, and more than one product is pointed out', () async {
+      final result = await scan(_onPhone(
+        items: const [RecognizedStockItem(productId: 1, productName: 'Ligo Sardines 155g', label: 'x', quantity: 9, confidence: 'high')],
+        unmatched: const [
+          UnmatchedStockItem(label: 'Bear Brand 33g', quantity: 1, confidence: 'high'),
+          UnmatchedStockItem(label: 'Milo 22g', quantity: 3, confidence: 'medium'),
+        ],
+      ));
+      expect(result.product!.name, 'Milo 22g');
+      expect(result.photoIssue, contains('more than one product'));
+    });
+
+    test('nothing the model knows in the photo', () async {
+      final result = await scan(_onPhone());
+      expect(result.product, isNull);
+      expect(result.photoIssue, contains('trained on'));
+    });
+  });
+
+  testWidgets('a scan by the trained model says it used no scan', (tester) async {
+    SharedPreferences.setMockInitialValues({'auth_token': 'token-123'});
+    final scanner = OnDeviceProductScanner(_FakeRecognizer(_onPhone(unmatched: const [
+      UnmatchedStockItem(label: 'Lucky Me Pancit Canton 60g', quantity: 4, confidence: 'high'),
+    ])));
+    await _pumpScreen(tester, scanner: scanner);
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Read on this phone by your trained model'), findsOneWidget);
+    expect(find.textContaining('Pick a category below'), findsOneWidget);
+    expect(await _fieldText(tester, 'Enter product name'), 'Lucky Me Pancit Canton 60g');
+    await _settleFonts(tester);
   });
 }
