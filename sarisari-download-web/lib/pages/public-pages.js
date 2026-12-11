@@ -608,9 +608,11 @@ function renderDownloadsPage({ releases, user, entitlement }) {
       }
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:auto;">
         ${
-          canDownload && app.available
-            ? `<button type="button" class="btn ${app.id === 'owner' ? 'btn-emerald' : 'btn-primary'} btn-block" data-authorized-download="${escapeHtml(app.id)}">Download ${escapeHtml(app.shortName)} APK</button>`
-            : `<a href="${user ? '/pricing' : '/login?next=/downloads'}" class="btn btn-secondary btn-block">${user ? 'Complete Plan to Download' : 'Sign In to Download'}</a>`
+          !app.available
+            ? `<button type="button" class="btn btn-secondary btn-block" disabled>Build coming soon</button>`
+            : canDownload
+              ? `<button type="button" class="btn ${app.id === 'owner' ? 'btn-emerald' : 'btn-primary'} btn-block" data-authorized-download="${escapeHtml(app.id)}">Download ${escapeHtml(app.shortName)} APK</button>`
+              : `<a href="${user ? '/pricing' : '/login?next=/downloads'}" class="btn btn-secondary btn-block">${user ? 'Complete Plan to Download' : 'Sign In to Download'}</a>`
         }
       </div>
     </article>`;

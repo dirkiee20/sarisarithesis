@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
+import '../../core/web_portal.dart';
 import '../../services/plan_service.dart';
 import '../../services/product_service.dart';
 import '../../services/on_device/on_device_stock_recognizer.dart';

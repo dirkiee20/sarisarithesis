@@ -140,6 +140,14 @@ export const api = {
   saveBillingSettings: (data) =>
     request('/api/admin/settings/billing', { method: 'PUT', body: JSON.stringify(data) }),
 
+  // Support inbox
+  getSupportRequests: (status = '') =>
+    request(`/api/admin/support${status ? `?status=${status}` : ''}`),
+  setSupportStatus: (id, status) =>
+    request(`/api/admin/support/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  createResetLink: (id) =>
+    request(`/api/admin/support/${id}/reset-link`, { method: 'POST' }),
+
   // Reports
   getReportTypes: () => request('/api/admin/reports'),
   getReport: (type, params = {}) => {

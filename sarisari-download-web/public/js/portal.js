@@ -393,13 +393,15 @@
                 <h2 style="font-size:1.25rem;margin-top:8px;">${esc(a.name)}</h2>
                 <p class="form-hint"><code>${esc(a.packageId)}</code> &bull; v${esc(a.version)}</p>
               </div>
-              <span class="pill pill-neutral">${a.sizeBytes ? `${(a.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : 'External'}</span>
+              <span class="pill pill-neutral">${a.sizeBytes ? `${(a.sizeBytes / (1024 * 1024)).toFixed(1)} MB` : a.available ? 'Hosted' : 'Not uploaded'}</span>
             </div>
             ${a.sha256 ? `<p class="form-hint" style="word-break:break-all;">SHA-256: <code>${esc(a.sha256)}</code></p>` : ''}
             ${
-              ent.eligible && a.available
-                ? `<button type="button" class="btn ${a.id === 'owner' ? 'btn-emerald' : 'btn-primary'}" data-portal-dl="${esc(a.id)}">Download ${esc(a.shortName)} APK</button>`
-                : `<a href="/checkout?plan=pro" class="btn btn-secondary">Subscription Required</a>`
+              !a.available
+                ? `<button type="button" class="btn btn-secondary" disabled>Build coming soon</button>`
+                : ent.eligible
+                  ? `<button type="button" class="btn ${a.id === 'owner' ? 'btn-emerald' : 'btn-primary'}" data-portal-dl="${esc(a.id)}">Download ${esc(a.shortName)} APK</button>`
+                  : `<a href="/checkout?plan=pro" class="btn btn-secondary">Subscription Required</a>`
             }
           </div>`
           )

@@ -267,12 +267,12 @@ function renderCheckoutPage({ query, user, plansData }) {
                  </div>
 
                  <div id="checkout-success-area" hidden class="form-stack">
-                   <div class="alert alert-success">
+                   <div class="alert alert-success" id="co-success-box">
                      <strong id="co-success-title">Subscription Activated</strong>
                      <div id="co-success-desc" style="margin-top:4px;"></div>
                    </div>
                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                     <a href="/portal/downloads" class="btn btn-primary btn-lg">Download Software</a>
+                     <a href="/portal/downloads" class="btn btn-primary btn-lg" id="co-download-btn">Download Software</a>
                      <a href="/portal" class="btn btn-secondary btn-lg">Go to Customer Portal</a>
                    </div>
                  </div>

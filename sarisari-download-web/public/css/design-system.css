@@ -3,6 +3,12 @@
    Tokens, layout primitives, editorial sections, portal shell & motion
    ========================================================================== */
 
+/* The hidden attribute always wins over layout classes such as .form-stack
+   or an inline display, so panels toggled by script stay hidden. */
+[hidden] {
+  display: none !important;
+}
+
 :root {
   /* Brand & Accent */
   --brand-50: #eef2ff;
@@ -1230,7 +1236,7 @@ code {
   .grid-3,
   .footer-grid,
   .portal-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .portal-sidebar {
@@ -1257,11 +1263,11 @@ code {
   }
 
   .grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .hero-facts {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

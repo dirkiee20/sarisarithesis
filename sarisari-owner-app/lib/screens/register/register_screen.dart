@@ -311,6 +311,10 @@ class _RegisterScreenState extends State<RegisterScreen>
                               onBack: _previousStep,
                               onNext: _nextStep,
                               onRegister: _register,
+                              registerLabel: WebPortal.websiteFirstBilling &&
+                                      _selectedTier != 'free'
+                                  ? 'Go to website'
+                                  : 'Create Account',
                             ),
                           ],
                         ),
@@ -369,15 +373,10 @@ class _RegisterScreenState extends State<RegisterScreen>
           onSelected: _selectPlan,
         );
       default:
-        if (WebPortal.websiteFirstBilling) {
+        if (WebPortal.websiteFirstBilling && _selectedTier != 'free') {
           return _WebsiteCheckoutStep(
             key: const ValueKey('website-checkout'),
             selectedPlan: _selectedPlan,
-            onOpenWebsite: () => WebPortal.openPath(
-              context,
-              '/register',
-              query: {'plan': _selectedPlan.tier},
-            ),
           );
         }
         return _SimulationStep(
@@ -461,7 +460,9 @@ class _Header extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Choose a plan now. Payment is simulated for thesis testing.',
+                WebPortal.websiteFirstBilling
+                    ? 'Start on Free here. Paid plans are bought on the website.'
+                    : 'Choose a plan now. Payment is simulated for thesis testing.',
                 style: GoogleFonts.inter(
                   color: Colors.white.withValues(alpha: 0.62),
                   fontSize: 12,
@@ -482,7 +483,11 @@ class _StepIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const labels = ['Store', 'Plan', 'Simulation'];
+    final labels = [
+      'Store',
+      'Plan',
+      WebPortal.websiteFirstBilling ? 'Finish' : 'Simulation',
+    ];
     return Row(
       children: List.generate(labels.length, (index) {
         final active = index <= currentStep;
@@ -858,6 +863,139 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
+class _WebsiteCheckoutStep extends StatelessWidget {
+  const _WebsiteCheckoutStep({
+    super.key,
+    required this.selectedPlan,
+  });
+
+  final _PlanOption selectedPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    final host = WebPortal.buildUri('/').host;
+    return Column(
+      key: key,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle(
+          title: 'Finish on the website',
+          subtitle:
+              'Paid plans are bought on the SariSari Pro website, where you pay and get your receipt. Then sign in here with the same email.',
+        ),
+        SizedBox(height: 2.h),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: OwnerTheme.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      gradient: OwnerTheme.primaryGradient,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.open_in_browser_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          selectedPlan.title,
+                          style: GoogleFonts.inter(
+                            color: OwnerTheme.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          selectedPlan.priceLabel,
+                          style: GoogleFonts.inter(
+                            color: OwnerTheme.primary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const _MiniBadge(label: 'Website'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _StepLine(number: 1, text: 'Create your account on the website'),
+              _StepLine(number: 2, text: 'Pay with GCash, Maya or bank'),
+              _StepLine(number: 3, text: 'Sign in here once it is confirmed'),
+              if (host.isNotEmpty) _PaymentLine(label: 'Website', value: host),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StepLine extends StatelessWidget {
+  const _StepLine({required this.number, required this.text});
+
+  final int number;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: OwnerTheme.primary.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '$number',
+              style: GoogleFonts.inter(
+                color: OwnerTheme.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: GoogleFonts.inter(
+                color: OwnerTheme.textPrimary,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SimulationStep extends StatelessWidget {
   const _SimulationStep({
     super.key,
@@ -998,8 +1136,10 @@ class _ActionRow extends StatelessWidget {
     required this.onBack,
     required this.onNext,
     required this.onRegister,
+    this.registerLabel = 'Create Account',
   });
 
+  final String registerLabel;
   final int step;
   final bool loading;
   final bool paymentReady;
@@ -1045,11 +1185,7 @@ class _ActionRow extends StatelessWidget {
                       ),
                     )
                   : Text(
-                      step == 2
-                          ? paymentReady
-                              ? 'Create Account'
-                              : 'Create Account'
-                          : 'Continue',
+                      step == 2 ? registerLabel : 'Continue',
                       style: GoogleFonts.inter(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,

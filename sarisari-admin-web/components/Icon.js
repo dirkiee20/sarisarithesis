@@ -24,6 +24,12 @@ const PATHS = {
       <path d="M10 21v-5h4v5" />
     </>
   ),
+  inbox: (
+    <>
+      <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+      <path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z" />
+    </>
+  ),
   card: (
     <>
       <rect x="2" y="5" width="20" height="14" rx="2" />

@@ -1,5 +1,6 @@
 const express = require('express');
 const { seatProblem } = require('../services/plan-seats');
+const { createResetToken, resetLink } = require('../services/password-reset');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -377,23 +378,27 @@ router.post(
 
     if (userResult.rows.length > 0 && userResult.rows[0].is_active) {
       const user = userResult.rows[0];
-      const rawToken = crypto.randomBytes(32).toString('hex');
-      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-      const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+      const { rawToken } = await createResetToken(user.id);
 
+      // No email provider is set up, so the request also lands in the admin
+      // Support inbox. The admin can send the owner a fresh reset link from
+      // there. One open request per account is enough.
       await pool.query(
-        'DELETE FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL',
+        `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, subject, message)
+         SELECT u.tenant_id, u.id, u.full_name, u.email, 'password_reset',
+                'Password reset requested',
+                'Requested from the Forgot password page. Send this person a reset link.'
+         FROM users u
+         WHERE u.id = $1
+           AND NOT EXISTS (
+             SELECT 1 FROM support_requests s
+             WHERE s.user_id = u.id AND s.topic = 'password_reset' AND s.status <> 'resolved'
+           )`,
         [user.id]
       );
-      await pool.query(
-        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-         VALUES ($1, $2, $3)`,
-        [user.id, tokenHash, expiresAt]
-      );
 
-      // Log reset instructions when an external email provider is not configured.
       if (process.env.NODE_ENV !== 'production') {
-        console.log(`[Password Reset] ${user.email}: /reset-password?token=${rawToken}`);
+        console.log(`[Password Reset] ${user.email}: ${resetLink(rawToken)}`);
       }
     }
 

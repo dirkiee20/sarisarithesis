@@ -18,6 +18,7 @@ const NAV = [
       { href: '/tenants', icon: 'store', label: 'Stores' },
       { href: '/subscriptions', icon: 'card', label: 'Subscriptions' },
       { href: '/users', icon: 'users', label: 'Users' },
+      { href: '/support', icon: 'inbox', label: 'Support' },
       { href: '/reports', icon: 'file', label: 'Reports' },
       { href: '/policies', icon: 'shield', label: 'Rules & Plans' },
     ],

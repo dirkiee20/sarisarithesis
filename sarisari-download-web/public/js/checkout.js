@@ -100,18 +100,16 @@
     }
 
     if (s.status === 'pending_verification') {
-      showBanner(
-        'warning',
-        `<strong>Payment received &mdash; verification pending</strong><div>Reference <code>${s.submissionReference || '-'}</code> for <strong>${formatMoney(s.totalAmount)}</strong> is awaiting admin confirmation. Your subscription activates as soon as it is confirmed.</div>`
-      );
       successArea.hidden = false;
-      successTitle.textContent = 'Payment Submitted for Verification';
-      successDesc.textContent = `Plan: ${s.planName} (${s.months} month${s.months === 1 ? '' : 's'}). You can view status anytime in Billing & Invoices.`;
+      setSuccessTone('warning');
+      successTitle.textContent = 'Payment received — verification pending';
+      successDesc.textContent = `Reference ${s.submissionReference || '-'} for ${formatMoney(s.totalAmount)} (${s.planName}, ${s.months} month${s.months === 1 ? '' : 's'}) is awaiting confirmation. Downloads unlock as soon as it is confirmed. You can check the status anytime in Billing & Invoices.`;
       return;
     }
 
     if (s.status === 'completed') {
       successArea.hidden = false;
+      setSuccessTone('success');
       successTitle.textContent = `${s.planName} Plan Active`;
       successDesc.textContent =
         s.tier === 'free'
@@ -132,6 +130,13 @@
       showBanner('error', `<strong>Checkout ${s.status}</strong><div>${reason}</div>`);
       recoveryArea.hidden = false;
     }
+  }
+
+  function setSuccessTone(tone) {
+    const box = document.getElementById('co-success-box');
+    const dl = document.getElementById('co-download-btn');
+    if (box) box.className = `alert alert-${tone}`;
+    if (dl) dl.hidden = tone !== 'success';
   }
 
   async function createSession(tier, months, method) {
