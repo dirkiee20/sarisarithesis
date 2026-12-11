@@ -158,7 +158,7 @@ function renderHomePage({ plansData }) {
         </div>
         <div class="hero-facts">
           <div class="hero-fact">
-            <strong>Starts Free &bull; Pro ${escapeHtml(proPrice)}/mo</strong>
+            <strong>First month free &bull; Pro ${escapeHtml(proPrice)}/mo</strong>
             <span>12% VAT-inclusive PHP billing</span>
           </div>
           <div class="hero-fact">
@@ -250,7 +250,7 @@ function renderHomePage({ plansData }) {
       <div class="card" style="padding:40px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;" data-reveal>
         <div style="max-width:580px;">
           <h2 class="section-title">Ready to modernize your store?</h2>
-          <p class="lead" style="margin-top:8px;">Start on the Free plan or upgrade to Pro or Enterprise anytime on this website or in the Owner app.</p>
+          <p class="lead" style="margin-top:8px;">Your first month is free. After that, choose Pro or Enterprise on this website or in the Owner app.</p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px;">
           <a href="/pricing" class="btn btn-primary btn-lg">Compare Plans</a>
@@ -383,6 +383,7 @@ function renderPricingPage({ plansData, user }) {
       const maxBranches = plan.limits?.maxBranches;
       const historyDays = plan.limits?.reportHistoryDays;
 
+      if (plan.tier === 'free') limitItems.push('Free for your first month, then choose Pro or Enterprise');
       limitItems.push(maxProducts === null ? 'Unlimited products' : `Up to ${maxProducts} products`);
       limitItems.push(maxUsers === null ? 'Unlimited user accounts' : `Up to ${maxUsers} user account${maxUsers === 1 ? '' : 's'}`);
       limitItems.push(maxBranches === null ? 'Unlimited branches' : `${maxBranches} branch${maxBranches === 1 ? '' : 'es'}`);
@@ -419,9 +420,9 @@ function renderPricingPage({ plansData, user }) {
         <p style="color:var(--ink-600);font-size:0.9rem;min-height:44px;">${escapeHtml(plan.description)}</p>
         <div class="plan-price-row">
           <span class="plan-price tabular" data-plan-total>${plan.monthlyPrice === 0 ? 'Free' : formatPeso(plan.monthlyPrice)}</span>
-          <span class="plan-period" data-plan-period>${plan.monthlyPrice === 0 ? 'forever' : '/ 1 month'}</span>
+          <span class="plan-period" data-plan-period>${plan.monthlyPrice === 0 ? 'for 1 month' : '/ 1 month'}</span>
         </div>
-        <p class="form-hint" data-plan-vat>${plan.monthlyPrice === 0 ? 'No payment required' : 'Includes 12% VAT'}</p>
+        <p class="form-hint" data-plan-vat>${plan.monthlyPrice === 0 ? 'No payment for the first month' : 'Includes 12% VAT'}</p>
         <ul class="plan-features">
           ${limitItems.map((item) => `<li>${checkSvg()}<span>${escapeHtml(item)}</span></li>`).join('')}
         </ul>
@@ -529,7 +530,7 @@ function renderDownloadsPage({ releases }) {
       <div class="alert alert-info" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
         <div>
           <strong>Free to download, no sign-in needed</strong>
-          <div>Install the apps, then sign in with your store account. New here? Create a store account first; it starts on the Free plan.</div>
+          <div>Install the apps, then sign in with your store account. New here? Create a store account first; the first month is free.</div>
         </div>
         <a href="/pricing" class="btn btn-primary btn-sm">Create Store Account</a>
       </div>`;
@@ -670,8 +671,12 @@ const FAQ_ITEMS = [
     a: 'Yes. Pro (₱299/month) and Enterprise (₱999/month) already include 12% Philippine VAT. Confirmed payments in the Owner app (Account &rarr; Plan &amp; Upgrade) itemize the net amount and VAT.',
   },
   {
+    q: 'How long is the Free plan?',
+    a: 'One month from sign-up. After that the store pauses until you choose Pro or Enterprise: the Owner app opens only the payment screen and the Cashier app keeps selling offline but stops syncing. Nothing is deleted, and paying opens everything again.',
+  },
+  {
     q: 'What happens if a paid subscription becomes overdue?',
-    a: 'Stores receive a 7-day grace period with full access. From day 8 to 30, cloud features (Owner dashboard, sync, AI insights) pause while offline Cashier sales keep working. At day 31+, the store moves to the Free plan and retains all historical data.',
+    a: 'Stores receive a 7-day grace period with full access. From day 8 to 30, cloud features (Owner dashboard, sync, AI insights) pause while offline Cashier sales keep working. At day 31+, the store moves to the Free plan. The free month is used once, so the store stays paused until it pays; all data is kept.',
   },
 ];
 
@@ -843,7 +848,7 @@ function renderLegalPage({ kind, policies }) {
           .join('')}
         <div style="padding-top:12px;border-top:1px solid var(--border-subtle);">
           <strong>Cancellation &amp; Downgrades</strong>
-          <p class="form-hint" style="margin-top:4px;">You may turn off renewal or move to the Free plan from the Owner app at any time. Store data is preserved on downgrade.</p>
+          <p class="form-hint" style="margin-top:4px;">You may turn off renewal from the Owner app at any time. The Free plan is available for one month per store. Store data is preserved if a plan ends.</p>
         </div>
       </div>
     </div>

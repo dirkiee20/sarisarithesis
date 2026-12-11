@@ -19,6 +19,7 @@ const {
 } = require('../config/policies');
 const {
   DAYS_OVERDUE_SQL,
+  dateKey,
   describeBilling,
   logStatusEvent,
   recordPayment,
@@ -272,8 +273,9 @@ router.get(
         [req.params.id]
       ),
       pool.query(
-        `SELECT * FROM payment_submissions WHERE tenant_id = $1
-         ORDER BY created_at DESC LIMIT 20`,
+        `SELECT s.*, EXISTS (SELECT 1 FROM payment_receipts r WHERE r.submission_id = s.id) AS has_receipt
+         FROM payment_submissions s WHERE s.tenant_id = $1
+         ORDER BY s.created_at DESC LIMIT 20`,
         [req.params.id]
       ),
     ]);
@@ -398,10 +400,11 @@ router.delete(
 router.patch(
   '/tenants/:id/subscription',
   asyncHandler(async (req, res) => {
-    const { tier, status, reason } = req.body;
+    const { tier, status, reason, nextDueDate, freeEndsOn } = req.body;
 
     const allowed_tiers = ['free', 'pro', 'enterprise'];
     const allowed_statuses = ['active', 'inactive', 'suspended', 'cancelled'];
+    const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 
     if (tier && !allowed_tiers.includes(tier)) {
       return res.status(400).json({ error: 'Invalid tier' });
@@ -411,6 +414,12 @@ router.patch(
     }
     if (!tier && !status) {
       return res.status(400).json({ error: 'Provide a tier and/or status to change' });
+    }
+    if (nextDueDate !== undefined && nextDueDate !== null && !isDate(nextDueDate)) {
+      return res.status(400).json({ error: 'Paid-until date must look like 2026-01-31.' });
+    }
+    if (freeEndsOn !== undefined && freeEndsOn !== null && !isDate(freeEndsOn)) {
+      return res.status(400).json({ error: 'Free-until date must look like 2026-01-31.' });
     }
 
     const client = await pool.connect();
@@ -426,7 +435,31 @@ router.patch(
       }
       const before = current.rows[0];
       const nextTier = tier || before.subscription_tier;
-      const nextStatus = status || before.subscription_status;
+      const today = dateKey(new Date());
+
+      // Free: the admin may set when the free month ends. Moving a paid store
+      // to Free starts a new free month unless a date is given.
+      let nextFreeEndsOn = dateKey(before.free_ends_on);
+      if (nextTier === 'free') {
+        if (isDate(freeEndsOn)) nextFreeEndsOn = freeEndsOn;
+        else if (before.subscription_tier !== 'free' || !nextFreeEndsOn) {
+          const d = new Date();
+          d.setMonth(d.getMonth() + 1);
+          nextFreeEndsOn = dateKey(d);
+        }
+      }
+
+      // A store paused because its free month ended opens again when the admin
+      // gives it a paid plan or more free time, unless a status is chosen.
+      let nextStatus = status || before.subscription_status;
+      if (
+        !status &&
+        before.subscription_status === 'suspended' &&
+        before.suspension_reason === 'free_ended' &&
+        (nextTier !== 'free' || nextFreeEndsOn >= today)
+      ) {
+        nextStatus = 'active';
+      }
 
       const result = await client.query(
         `UPDATE tenants SET
@@ -434,8 +467,10 @@ router.patch(
            subscription_status = $3::text,
            next_due_date = CASE
              WHEN $2::text = 'free' THEN NULL
+             WHEN $4::date IS NOT NULL THEN $4::date
              WHEN next_due_date IS NULL OR subscription_tier = 'free' THEN CURRENT_DATE
              ELSE next_due_date END,
+           free_ends_on = $5::date,
            subscription_started_at = CASE
              WHEN $2::text <> 'free' THEN COALESCE(subscription_started_at, NOW())
              ELSE subscription_started_at END,
@@ -446,9 +481,13 @@ router.patch(
            suspended_until = CASE WHEN $3::text = 'active' THEN NULL ELSE suspended_until END,
            updated_at = NOW()
          WHERE id = $1
-         RETURNING id, business_name, subscription_tier, subscription_status, next_due_date`,
-        [req.params.id, nextTier, nextStatus]
+         RETURNING id, business_name, subscription_tier, subscription_status, next_due_date, free_ends_on`,
+        [req.params.id, nextTier, nextStatus, isDate(nextDueDate) ? nextDueDate : null, nextFreeEndsOn]
       );
+      const after = result.rows[0];
+      const dates = nextTier === 'free'
+        ? ` Free until ${dateKey(after.free_ends_on)}.`
+        : ` Paid until ${dateKey(after.next_due_date)}.`;
 
       await logStatusEvent(client, {
         tenantId: req.params.id,
@@ -457,7 +496,7 @@ router.patch(
         toTier: nextTier,
         fromStatus: before.subscription_status,
         toStatus: nextStatus,
-        reason: reason ? String(reason).slice(0, 500) : 'Changed by platform admin.',
+        reason: (reason ? String(reason).slice(0, 400) : 'Changed by platform admin.') + dates,
         actor: req.admin.email,
       });
 
@@ -585,7 +624,8 @@ router.get(
       : 'pending';
     const result = await pool.query(
       `SELECT s.*, t.business_name, t.subscription_tier AS current_tier,
-              t.subscription_status, u.full_name AS submitted_by_name
+              t.subscription_status, u.full_name AS submitted_by_name,
+              EXISTS (SELECT 1 FROM payment_receipts r WHERE r.submission_id = s.id) AS has_receipt
        FROM payment_submissions s
        JOIN tenants t ON t.id = s.tenant_id
        LEFT JOIN users u ON u.id = s.submitted_by
@@ -595,6 +635,23 @@ router.get(
       [status]
     );
     res.json({ submissions: result.rows });
+  })
+);
+
+// The receipt screenshot the owner attached, if any.
+router.get(
+  '/payment-submissions/:id/receipt',
+  asyncHandler(async (req, res) => {
+    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ error: 'No screenshot' });
+    const result = await pool.query(
+      'SELECT mime, image FROM payment_receipts WHERE submission_id = $1',
+      [req.params.id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'No screenshot was attached.' });
+    res.set('Content-Type', result.rows[0].mime);
+    res.set('Cache-Control', 'private, max-age=300');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.send(result.rows[0].image);
   })
 );
 

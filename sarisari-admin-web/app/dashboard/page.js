@@ -1,6 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import KpiCard from '@/components/KpiCard';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
@@ -15,6 +17,7 @@ const TIER_BADGES = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badg
 const STATUS_BADGES = { active: 'badge-green', inactive: 'badge-gray', suspended: 'badge-red', cancelled: 'badge-amber' };
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [stats, setStats] = useState(null);
   const [recent, setRecent] = useState([]);
   const [suspended, setSuspended] = useState([]);
@@ -57,12 +60,12 @@ export default function DashboardPage() {
   ];
 
   const kpis = [
-    { label: 'Stores', value: formatNumber(total), note: `${formatNumber(s.new_tenants_30d)} new in 30 days` },
-    { label: 'Active stores', value: formatNumber(s.active_tenants), note: `${percent(s.active_tenants, total).toFixed(0)}% of all stores` },
-    { label: 'Users', value: formatNumber(s.total_users) },
-    { label: 'Transactions', value: formatNumber(s.total_transactions) },
-    { label: 'Store sales', value: formatCurrency(s.platform_total_revenue, { decimals: 0 }), note: 'All time' },
-    { label: 'Suspended', value: formatNumber(s.suspended_tenants), alert: Number(s.suspended_tenants) > 0 },
+    { label: 'Stores', value: formatNumber(total), note: `${formatNumber(s.new_tenants_30d)} new in 30 days`, href: '/tenants' },
+    { label: 'Active stores', value: formatNumber(s.active_tenants), note: `${percent(s.active_tenants, total).toFixed(0)}% of all stores`, href: '/tenants?status=active' },
+    { label: 'Users', value: formatNumber(s.total_users), href: '/users' },
+    { label: 'Transactions', value: formatNumber(s.total_transactions), href: '/analytics' },
+    { label: 'Store sales', value: formatCurrency(s.platform_total_revenue, { decimals: 0 }), note: 'All time', href: '/analytics' },
+    { label: 'Suspended', value: formatNumber(s.suspended_tenants), alert: Number(s.suspended_tenants) > 0, href: '/tenants?status=suspended' },
   ];
 
   return (
@@ -70,13 +73,7 @@ export default function DashboardPage() {
       {error && <div className="error-banner">{error}</div>}
 
       <div className="kpi-grid">
-        {kpis.map((kpi) => (
-          <div key={kpi.label} className={`kpi-card ${kpi.alert ? 'alert' : ''}`}>
-            <div className="kpi-value">{kpi.value}</div>
-            <div className="kpi-label">{kpi.label}</div>
-            {kpi.note && <div className="kpi-change">{kpi.note}</div>}
-          </div>
-        ))}
+        {kpis.map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
       </div>
 
       <div className="grid-main-side section">
@@ -107,7 +104,7 @@ export default function DashboardPage() {
             ))}
           </div>
           {tiers.map((t) => (
-            <div key={t.key} className="info-row">
+            <Link key={t.key} href={`/tenants?tier=${t.key}`} className="info-row">
               <span className="info-row-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span className="dot" style={{ color: TIER_COLORS[t.key], width: 8, height: 8 }} />
                 {t.label}
@@ -115,7 +112,7 @@ export default function DashboardPage() {
               <span className="info-row-value">
                 {formatNumber(t.count)} <span className="muted">· {percent(t.count, total).toFixed(0)}%</span>
               </span>
-            </div>
+            </Link>
           ))}
           <div className="info-row">
             <span className="info-row-label">Payments to confirm</span>
@@ -148,9 +145,9 @@ export default function DashboardPage() {
                 {recent.length === 0 ? (
                   <tr><td colSpan={4}><div className="empty-state"><h3>No stores yet</h3></div></td></tr>
                 ) : recent.map((t) => (
-                  <tr key={t.id}>
+                  <tr key={t.id} className="clickable" onClick={() => router.push(`/tenants/${t.id}`)}>
                     <td>
-                      <Link href={`/tenants/${t.id}`} className="cell-title">{t.business_name}</Link>
+                      <Link href={`/tenants/${t.id}`} className="cell-title" onClick={(e) => e.stopPropagation()}>{t.business_name}</Link>
                       <div className="cell-sub">{t.owner_email}</div>
                     </td>
                     <td><span className={`badge ${TIER_BADGES[t.subscription_tier] || 'badge-gray'}`}>{t.subscription_tier}</span></td>
@@ -173,13 +170,13 @@ export default function DashboardPage() {
           {suspended.length === 0 ? (
             <div className="muted" style={{ padding: '12px 0' }}>No suspended stores.</div>
           ) : suspended.map((t) => (
-            <div key={t.id} className="info-row">
-              <Link href={`/tenants/${t.id}`} style={{ minWidth: 0 }}>
+            <Link key={t.id} href={`/tenants/${t.id}`} className="info-row">
+              <span style={{ minWidth: 0 }}>
                 <div className="cell-title">{t.business_name}</div>
                 <div className="cell-sub">{t.owner_email}</div>
-              </Link>
+              </span>
               <span className={`badge ${TIER_BADGES[t.subscription_tier] || 'badge-gray'}`}>{t.subscription_tier}</span>
-            </div>
+            </Link>
           ))}
         </div>
       </div>

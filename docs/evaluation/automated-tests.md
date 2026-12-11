@@ -18,7 +18,7 @@ npm test
 | --- | --- |
 | `roles-and-seats.test.js` | Only owner, manager and cashier roles exist. Free cannot add staff; Pro allows 5 accounts. A cashier cannot use owner actions. Dropping to Free pauses staff and keeps the owner; upgrading restores them. |
 | `offline-sync.test.js` | Two phones selling the last item offline both keep their sale (stock −1, visible to the owner). A repeated upload is not counted twice. The same new product added on two phones becomes one product. |
-| `billing.test.js` | Signing up for a paid plan starts on Free until paid (no free upgrade through the sign-up form), paying by GCash reference, admin confirm and reject, VAT, reused references, grace period, suspension, downgrade to Free, paying while suspended, staff cannot pay. |
+| `billing.test.js` | Signing up for a paid plan starts on Free until paid (no free upgrade through the sign-up form), Free lasts one month then pauses the store until it pays, payment screenshots (images only, admin-only viewing), admin plan changes with paid-until and free-until dates, paying by GCash reference, admin confirm and reject, VAT, reused references, grace period, suspension, downgrade to Free, paying while suspended, staff cannot pay. |
 | `support-and-reset.test.js` | Contact form and forgot-password requests reach the admin inbox. Reset links work once. Only admins can read the inbox. |
 
 ## Website (`sarisari-download-web/tests`)

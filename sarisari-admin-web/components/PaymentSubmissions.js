@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
@@ -14,6 +14,7 @@ import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 export default function PaymentSubmissions({ submissions, onChanged, showStore = true, title = 'Payments to confirm' }) {
   const [busy, setBusy] = useState(null);
   const [rejecting, setRejecting] = useState(null);
+  const [viewing, setViewing] = useState(null);
   const [error, setError] = useState('');
 
   const confirm = async (s) => {
@@ -48,6 +49,7 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
               <th>Plan</th>
               <th>Method</th>
               <th>Reference</th>
+              <th>Screenshot</th>
               <th>Paid on</th>
               <th className="num">Amount</th>
               <th />
@@ -56,7 +58,7 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
           <tbody>
             {pending.length === 0 ? (
               <tr>
-                <td colSpan={showStore ? 8 : 7} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                <td colSpan={showStore ? 9 : 8} className="muted" style={{ textAlign: 'center', padding: 24 }}>
                   No payments waiting
                 </td>
               </tr>
@@ -75,6 +77,15 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
                   <td style={{ textTransform: 'capitalize' }}>{s.tier} · {s.months} mo</td>
                   <td style={{ textTransform: 'capitalize' }}>{s.method}</td>
                   <td><code>{s.reference}</code></td>
+                  <td>
+                    {s.has_receipt ? (
+                      <button className="btn btn-ghost btn-xs" onClick={() => setViewing(s)}>
+                        <Icon name="image" size={14} /> View
+                      </button>
+                    ) : (
+                      <span className="muted" title="Sent from an older app version or without a screenshot">None</span>
+                    )}
+                  </td>
                   <td className="muted">{formatDate(s.paid_on)}</td>
                   <td className="num" style={{ fontWeight: 600 }}>{formatCurrency(s.amount)}</td>
                   <td>
@@ -93,6 +104,15 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
           </tbody>
         </table>
       </div>
+      {viewing && (
+        <ReceiptModal
+          submission={viewing}
+          busy={busy === viewing.id}
+          onClose={() => setViewing(null)}
+          onConfirm={async () => { await confirm(viewing); setViewing(null); }}
+          onReject={() => { setRejecting(viewing); setViewing(null); }}
+        />
+      )}
       {rejecting && (
         <RejectModal
           submission={rejecting}
@@ -103,6 +123,51 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
           }}
         />
       )}
+    </div>
+  );
+}
+
+function ReceiptModal({ submission, busy, onClose, onConfirm, onReject }) {
+  const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let objectUrl = '';
+    let cancelled = false;
+    api.getPaymentReceiptUrl(submission.id)
+      .then((u) => { objectUrl = u; if (!cancelled) setUrl(u); else URL.revokeObjectURL(u); })
+      .catch((err) => !cancelled && setError(err.message));
+    return () => { cancelled = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [submission.id]);
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal-wide" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Payment screenshot">
+        <div className="modal-header">
+          <div className="modal-title">Payment screenshot</div>
+          <button className="modal-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+        </div>
+        <div className="muted" style={{ marginBottom: 12 }}>
+          {submission.business_name ? `${submission.business_name} · ` : ''}
+          {formatCurrency(submission.amount)} · <span style={{ textTransform: 'capitalize' }}>{submission.method}</span> · ref <code>{submission.reference}</code>
+          {submission.paid_on ? ` · paid ${formatDate(submission.paid_on)}` : ''}
+        </div>
+        <div className="receipt-frame">
+          {error ? <div className="error-banner">{error}</div>
+            : url ? (
+              <a href={url} target="_blank" rel="noreferrer" title="Open full size">
+                <img src={url} alt={`Receipt for reference ${submission.reference}`} />
+              </a>
+            ) : <div className="spinner" />}
+        </div>
+        <div className="muted" style={{ margin: '10px 0 4px' }}>
+          Check that the amount, reference number and receiving account match before confirming.
+        </div>
+        <div className="modal-actions">
+          <button className="btn btn-ghost" onClick={onReject} disabled={busy}>Reject</button>
+          <button className="btn btn-primary" onClick={onConfirm} disabled={busy}>{busy ? 'Confirming' : 'Confirm payment'}</button>
+        </div>
+      </div>
     </div>
   );
 }

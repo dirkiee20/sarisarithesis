@@ -20,7 +20,8 @@ const PLANS = {
     tier: 'free',
     name: 'Free',
     monthlyPrice: 0,
-    description: 'Start with the basics while setting up your store.',
+    freeMonths: 1,
+    description: 'Your first month free while you set up your store.',
     limits: {
       maxProducts: 50,
       maxUsers: 1, // the owner only

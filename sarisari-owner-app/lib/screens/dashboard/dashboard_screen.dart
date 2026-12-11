@@ -1137,13 +1137,15 @@ class _SuspendedView extends StatelessWidget {
                   child: const Icon(Icons.lock_clock_rounded, color: OwnerTheme.error, size: 36),
                 ),
                 const SizedBox(height: 18),
-                Text('Your store is suspended',
+                Text(billing?.freeEnded == true ? 'Your free month has ended' : 'Your store is suspended',
                     style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),
                 Text(
                   pending
                       ? 'We received your payment and are checking it. Your store reopens as soon as it is confirmed.'
-                      : billing?.suspensionReason == 'violation'
+                      : billing?.freeEnded == true
+                          ? 'Choose Pro or Enterprise to keep using SariSari Pro. Your cashiers can keep selling offline and your data is safe.'
+                          : billing?.suspensionReason == 'violation'
                           ? billing!.suspensionText!
                           : [
                               if (billing?.suspensionText != null) billing!.suspensionText!,
@@ -1159,7 +1161,11 @@ class _SuspendedView extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: onPay,
                     icon: const Icon(Icons.payments_outlined),
-                    label: Text(pending ? 'View payment status' : 'Pay now'),
+                    label: Text(pending
+                        ? 'View payment status'
+                        : billing?.freeEnded == true
+                            ? 'Choose a plan'
+                            : 'Pay now'),
                   ),
                 ),
                 TextButton(onPressed: onRetry, child: const Text('Check again')),

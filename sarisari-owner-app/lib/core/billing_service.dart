@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 
@@ -5,8 +8,10 @@ import 'api_client.dart';
 
 double _num(dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
 int _int(dynamic v) => v is num ? v.round() : int.tryParse('$v') ?? 0;
-String _str(dynamic v, [String fallback = '']) => v == null || '$v'.isEmpty ? fallback : '$v';
-Map<String, dynamic> _map(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+String _str(dynamic v, [String fallback = '']) =>
+    v == null || '$v'.isEmpty ? fallback : '$v';
+Map<String, dynamic> _map(dynamic v) =>
+    v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
 
 final _peso = NumberFormat('#,##0.00');
 String peso(num value) => '₱${_peso.format(value)}';
@@ -27,8 +32,10 @@ class HowToPay {
   String get bankAccountName => _str(raw['bankAccountName']);
   String get bankAccountNumber => _str(raw['bankAccountNumber']);
   String get instructions => _str(raw['instructions']);
-  List<String> get methods =>
-      (raw['methods'] as List? ?? const ['gcash', 'maya', 'bank transfer', 'cash']).map((e) => '$e').toList();
+  List<String> get methods => (raw['methods'] as List? ??
+          const ['gcash', 'maya', 'bank transfer', 'cash'])
+      .map((e) => '$e')
+      .toList();
 }
 
 class PaymentSubmission {
@@ -56,7 +63,8 @@ class SubscriptionPayment {
   String get method => _str(raw['method']);
   String get reference => _str(raw['reference']);
   String get paidOn => prettyDate(raw['paid_at']);
-  String get covers => '${prettyDate(raw['period_start'])} – ${prettyDate(raw['period_end'])}';
+  String get covers =>
+      '${prettyDate(raw['period_start'])} – ${prettyDate(raw['period_end'])}';
 }
 
 /// The store's plan and billing standing.
@@ -80,6 +88,8 @@ class BillingInfo {
         return 'Your $planName plan payment is $daysOverdue day${daysOverdue == 1 ? '' : 's'} overdue.';
       case 'violation':
         return 'Your store broke the terms of use. Contact support to reopen it.';
+      case 'free_ended':
+        return 'Your free month has ended.';
       case null:
         return null;
       default:
@@ -88,24 +98,43 @@ class BillingInfo {
   }
 
   /// Set when an unpaid plan was moved to Free in the last 30 days.
-  String? get endedPlanName => raw['planEnded'] is Map ? _str(_map(raw['planEnded'])['fromPlanName'], 'Pro') : null;
-  String? get endedAt => raw['planEnded'] is Map ? _map(raw['planEnded'])['at']?.toString() : null;
+  String? get endedPlanName => raw['planEnded'] is Map
+      ? _str(_map(raw['planEnded'])['fromPlanName'], 'Pro')
+      : null;
+  String? get endedAt =>
+      raw['planEnded'] is Map ? _map(raw['planEnded'])['at']?.toString() : null;
   bool get isSuspended => status == 'suspended';
 
-  /// free, current, due_soon, due_today, grace, overdue, suspended
+  /// free, free_ended, current, due_soon, due_today, grace, overdue, suspended
   String get state => _str(_billing['state'], 'free');
+  bool get freeEnded =>
+      state == 'free_ended' || suspensionReason == 'free_ended';
+
+  /// Last day of the free month (Free plan only).
+  String? get freeEndsOn => _billing['freeEndsOn']?.toString();
+  int? get freeDaysLeft =>
+      _billing['daysLeft'] == null ? null : _int(_billing['daysLeft']);
   String get stateLabel => _str(_billing['label'], 'Free plan');
   String? get nextDueDate => _billing['nextDueDate']?.toString();
   int get daysOverdue => _int(_billing['daysOverdue']);
   HowToPay get howToPay => HowToPay(_map(raw['howToPay']));
-  PaymentSubmission? get latestSubmission =>
-      raw['latestSubmission'] == null ? null : PaymentSubmission(_map(raw['latestSubmission']));
+  PaymentSubmission? get latestSubmission => raw['latestSubmission'] == null
+      ? null
+      : PaymentSubmission(_map(raw['latestSubmission']));
 
   bool get hasPendingPayment => latestSubmission?.status == 'pending';
 
   /// Show a reminder on the dashboard.
   bool get needsAttention =>
-      const {'due_soon', 'due_today', 'grace', 'overdue', 'suspended'}.contains(state);
+      const {
+        'due_soon',
+        'due_today',
+        'grace',
+        'overdue',
+        'suspended',
+        'free_ended'
+      }.contains(state) ||
+      (state == 'free' && freeDaysLeft != null && freeDaysLeft! <= 7);
 
   String get reminderText {
     final due = prettyDate(nextDueDate);
@@ -119,6 +148,13 @@ class BillingInfo {
       case 'overdue':
       case 'suspended':
         return 'Your store is suspended for non-payment. Pay now to reactivate it right away.';
+      case 'free_ended':
+        return 'Your free month has ended. Choose Pro or Enterprise to keep using SariSari Pro.';
+      case 'free':
+        if (freeDaysLeft == null) return stateLabel;
+        return freeDaysLeft == 0
+            ? 'Your free month ends today. Choose a plan to keep going.'
+            : 'Your free month ends on ${prettyDate(freeEndsOn)} ($freeDaysLeft day${freeDaysLeft == 1 ? '' : 's'} left). Choose a plan to keep going.';
       default:
         return stateLabel;
     }
@@ -126,7 +162,11 @@ class BillingInfo {
 }
 
 class PlanOption {
-  const PlanOption({required this.tier, required this.name, required this.monthlyPrice, required this.highlights});
+  const PlanOption(
+      {required this.tier,
+      required this.name,
+      required this.monthlyPrice,
+      required this.highlights});
   final String tier;
   final String name;
   final double monthlyPrice;
@@ -141,12 +181,20 @@ class BillingService {
     return BillingInfo(_map(response.data));
   }
 
-  Future<({List<SubscriptionPayment> payments, List<PaymentSubmission> submissions})> history() async {
+  Future<
+      ({
+        List<SubscriptionPayment> payments,
+        List<PaymentSubmission> submissions
+      })> history() async {
     final response = await apiClient.get('/subscription/payments');
     final data = _map(response.data);
     return (
-      payments: (data['payments'] as List? ?? const []).map((p) => SubscriptionPayment(_map(p))).toList(),
-      submissions: (data['submissions'] as List? ?? const []).map((s) => PaymentSubmission(_map(s))).toList(),
+      payments: (data['payments'] as List? ?? const [])
+          .map((p) => SubscriptionPayment(_map(p)))
+          .toList(),
+      submissions: (data['submissions'] as List? ?? const [])
+          .map((s) => PaymentSubmission(_map(s)))
+          .toList(),
     );
   }
 
@@ -173,7 +221,10 @@ class BillingService {
         tier: tier,
         name: _str(plan['name']),
         monthlyPrice: _num(plan['monthlyPrice']),
-        highlights: actions.map((a) => describe(a, tier)).where((s) => s.isNotEmpty).toList(),
+        highlights: actions
+            .map((a) => describe(a, tier))
+            .where((s) => s.isNotEmpty)
+            .toList(),
       );
     }).toList();
   }
@@ -185,6 +236,7 @@ class BillingService {
     required String method,
     required String reference,
     DateTime? paidOn,
+    Uint8List? receipt,
   }) async {
     await apiClient.post('/subscription/payment-submissions', data: {
       'tier': tier,
@@ -193,7 +245,19 @@ class BillingService {
       'method': method,
       'reference': reference,
       if (paidOn != null) 'paidOn': DateFormat('yyyy-MM-dd').format(paidOn),
+      if (receipt != null)
+        'receiptImage':
+            'data:${receiptMime(receipt)};base64,${base64Encode(receipt)}',
     });
+  }
+
+  /// Image type from the file's first bytes (JPEG, PNG or WebP).
+  static String receiptMime(Uint8List bytes) {
+    if (bytes.length > 3 && bytes[0] == 0x89 && bytes[1] == 0x50)
+      return 'image/png';
+    if (bytes.length > 3 && bytes[0] == 0x52 && bytes[1] == 0x49)
+      return 'image/webp';
+    return 'image/jpeg';
   }
 
   /// True when the server refused because the store is suspended.
@@ -202,6 +266,7 @@ class BillingService {
     final data = error.response?.data;
     return error.response?.statusCode == 403 &&
         data is Map &&
-        (data['code'] == 'STORE_SUSPENDED' || data['code'] == 'STORE_CANCELLED');
+        (data['code'] == 'STORE_SUSPENDED' ||
+            data['code'] == 'STORE_CANCELLED');
   }
 }

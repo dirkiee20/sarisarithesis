@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import KpiCard from '@/components/KpiCard';
 import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import AiForecastPanel from '@/components/AiForecastPanel';
@@ -29,7 +31,7 @@ const STATUSES = [
 const TIER_BADGES = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
 const STATUS_BADGES = { active: 'badge-green', inactive: 'badge-gray', suspended: 'badge-red', cancelled: 'badge-amber' };
 
-function ShareRows({ rows, total, colors, format = formatNumber }) {
+function ShareRows({ rows, total, colors, format = formatNumber, hrefFor }) {
   return (
     <>
       <div className="share-bar">
@@ -37,8 +39,10 @@ function ShareRows({ rows, total, colors, format = formatNumber }) {
           <span key={r.key} style={{ width: `${percent(r.value, total)}%`, background: colors[r.key] }} />
         ))}
       </div>
-      {rows.map((r) => (
-        <div key={r.key} className="info-row">
+      {rows.map((r) => {
+        const Row = hrefFor ? Link : 'div';
+        return (
+        <Row key={r.key} className="info-row" {...(hrefFor ? { href: hrefFor(r) } : {})}>
           <span className="info-row-label" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span className="dot" style={{ color: colors[r.key], width: 8, height: 8 }} />
             {r.label}
@@ -46,13 +50,15 @@ function ShareRows({ rows, total, colors, format = formatNumber }) {
           <span className="info-row-value">
             {format(r.value)} <span className="muted">· {percent(r.value, total).toFixed(0)}%</span>
           </span>
-        </div>
-      ))}
+        </Row>
+        );
+      })}
     </>
   );
 }
 
 export default function AnalyticsPage() {
+  const router = useRouter();
   const [stats, setStats] = useState(null);
   const [tenants, setTenants] = useState([]);
   const [aiOverview, setAiOverview] = useState(null);
@@ -88,12 +94,12 @@ export default function AnalyticsPage() {
   const mrr = Number(s.pro_tenants || 0) * PLAN_PRICING.pro + Number(s.enterprise_tenants || 0) * PLAN_PRICING.enterprise;
 
   const kpis = [
-    { label: 'Store sales', value: formatCurrency(totalRevenue, { decimals: 0 }), note: 'All time' },
-    { label: 'Monthly recurring revenue', value: formatCurrency(mrr, { decimals: 0 }), note: `${formatNumber(paidTenants)} paid stores` },
-    { label: 'Paid conversion', value: `${percent(paidTenants, totalTenants).toFixed(1)}%` },
-    { label: 'Active rate', value: `${percent(s.active_tenants, totalTenants).toFixed(1)}%` },
-    { label: 'Sales per store', value: formatCurrency(totalTenants ? totalRevenue / totalTenants : 0, { decimals: 0 }) },
-    { label: 'Transactions per store', value: (totalTenants ? Number(s.total_transactions || 0) / totalTenants : 0).toFixed(1) },
+    { label: 'Store sales', value: formatCurrency(totalRevenue, { decimals: 0 }), note: 'All time', href: '#top-stores' },
+    { label: 'Monthly recurring revenue', value: formatCurrency(mrr, { decimals: 0 }), note: `${formatNumber(paidTenants)} paid stores`, href: '/subscriptions' },
+    { label: 'Paid conversion', value: `${percent(paidTenants, totalTenants).toFixed(1)}%`, href: '/subscriptions' },
+    { label: 'Active rate', value: `${percent(s.active_tenants, totalTenants).toFixed(1)}%`, href: '/tenants?status=active' },
+    { label: 'Sales per store', value: formatCurrency(totalTenants ? totalRevenue / totalTenants : 0, { decimals: 0 }), href: '#top-stores' },
+    { label: 'Transactions per store', value: (totalTenants ? Number(s.total_transactions || 0) / totalTenants : 0).toFixed(1), href: '#top-stores' },
   ];
 
   const tierRows = TIERS.map((t) => ({ ...t, value: tenants.filter((x) => x.subscription_tier === t.key).length }));
@@ -111,13 +117,7 @@ export default function AnalyticsPage() {
   return (
     <AppShell title="Analytics">
       <div className="kpi-grid">
-        {kpis.map((kpi) => (
-          <div key={kpi.label} className="kpi-card">
-            <div className="kpi-value">{kpi.value}</div>
-            <div className="kpi-label">{kpi.label}</div>
-            {kpi.note && <div className="kpi-change">{kpi.note}</div>}
-          </div>
-        ))}
+        {kpis.map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
       </div>
 
       <div className="grid-main-side section">
@@ -127,7 +127,7 @@ export default function AnalyticsPage() {
           <div className="card-header">
             <div className="card-title">Stores by plan</div>
           </div>
-          <ShareRows rows={tierRows} total={tenants.length} colors={TIER_COLORS} />
+          <ShareRows rows={tierRows} total={tenants.length} colors={TIER_COLORS} hrefFor={(r) => `/tenants?tier=${r.key}`} />
 
           <div className="card-header" style={{ marginTop: 24 }}>
             <div className="card-title">Sales by plan</div>
@@ -137,6 +137,7 @@ export default function AnalyticsPage() {
             total={tierRevenueRows.reduce((sum, r) => sum + r.value, 0)}
             colors={TIER_COLORS}
             format={(v) => formatCurrency(v, { decimals: 0 })}
+            hrefFor={(r) => `/tenants?tier=${r.key}`}
           />
         </div>
       </div>
@@ -162,11 +163,11 @@ export default function AnalyticsPage() {
           <div className="card-header">
             <div className="card-title">Account status</div>
           </div>
-          <ShareRows rows={statusRows} total={tenants.length} colors={STATUS_COLORS} />
+          <ShareRows rows={statusRows} total={tenants.length} colors={STATUS_COLORS} hrefFor={(r) => `/tenants?status=${r.key}`} />
         </div>
       </div>
 
-      <div className="card flush section">
+      <div className="card flush section" id="top-stores">
         <div className="card-header" style={{ paddingBottom: 14 }}>
           <div className="card-title">Top stores</div>
           <span className="muted">By sales</span>
@@ -185,10 +186,10 @@ export default function AnalyticsPage() {
             </thead>
             <tbody>
               {topStores.map((t, i) => (
-                <tr key={t.id}>
+                <tr key={t.id} className="clickable" onClick={() => router.push(`/tenants/${t.id}`)}>
                   <td className="muted">{i + 1}</td>
                   <td>
-                    <Link href={`/tenants/${t.id}`} className="cell-title">{t.business_name}</Link>
+                    <Link href={`/tenants/${t.id}`} className="cell-title" onClick={(e) => e.stopPropagation()}>{t.business_name}</Link>
                     <div className="cell-sub">{t.owner_email}</div>
                   </td>
                   <td><span className={`badge ${TIER_BADGES[t.subscription_tier] || 'badge-gray'}`}>{t.subscription_tier}</span></td>

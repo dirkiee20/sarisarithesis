@@ -293,6 +293,14 @@ code {
 .kpi-change.down { color: var(--danger); }
 .kpi-card.alert .kpi-value { color: var(--danger); }
 .kpi-icon { display: none; }
+a.kpi-card { color: inherit; text-decoration: none; transition: var(--transition); position: relative; }
+a.kpi-card:hover { border-color: var(--accent); box-shadow: var(--shadow-md, var(--shadow-sm)); }
+a.kpi-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kpi-more { font-size: 12px; color: var(--accent); font-weight: 500; margin-top: 2px; opacity: 0; transition: var(--transition); }
+a.kpi-card:hover .kpi-more, a.kpi-card:focus-visible .kpi-more { opacity: 1; }
+a.info-row { margin: 0 -8px; padding-left: 8px; padding-right: 8px; color: inherit; text-decoration: none; border-radius: var(--radius-sm, 6px); transition: var(--transition); }
+a.info-row:hover { background: var(--bg-elevated); }
+a.info-row:hover .info-row-label { color: var(--accent); }
 
 /* ── Grids ──────────────────────────────────────────────── */
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
@@ -511,6 +519,15 @@ textarea.form-input { resize: vertical; }
   color: var(--text-secondary);
 }
 .warn-panel { border-color: #fedf89; background: var(--warning-dim); color: var(--warning); }
+.info-panel {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  line-height: 1.5;
+  border: 1px solid #c7d2fe;
+  background: var(--accent-dim);
+  color: var(--text-secondary);
+}
 
 .muted { color: var(--text-muted); font-size: 13px; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; }
@@ -538,6 +555,13 @@ textarea.form-input { resize: vertical; }
   overflow-y: auto;
   box-shadow: var(--shadow-lg);
 }
+.modal.modal-wide { max-width: 640px; }
+.receipt-frame {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 160px; max-height: 60vh; overflow: auto;
+  background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.receipt-frame img { display: block; max-width: 100%; height: auto; }
 
 .modal-header {
   display: flex;

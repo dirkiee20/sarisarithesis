@@ -11,6 +11,59 @@
   const refInput = document.getElementById('co-reference');
   const dateInput = document.getElementById('co-paid-on');
   const submitBtn = document.getElementById('co-submit-btn');
+  const receiptInput = document.getElementById('co-receipt');
+  const receiptPreview = document.getElementById('co-receipt-preview');
+  const receiptHint = document.getElementById('co-receipt-hint');
+  let receiptImage = '';
+
+  // Shrink the screenshot in the browser (max 1600px, JPEG) so uploads stay
+  // small on mobile data. Returns a data URL.
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read the file.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('That file is not an image we can read.'));
+        img.onload = () => {
+          const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  receiptInput?.addEventListener('change', async () => {
+    receiptImage = '';
+    if (receiptPreview) receiptPreview.hidden = true;
+    const file = receiptInput.files && receiptInput.files[0];
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+      showBanner('error', 'Choose a JPG, PNG or WebP screenshot.');
+      receiptInput.value = '';
+      return;
+    }
+    try {
+      receiptImage = await shrinkImage(file);
+      if (receiptPreview) {
+        receiptPreview.src = receiptImage;
+        receiptPreview.hidden = false;
+      }
+      if (receiptHint) receiptHint.textContent = `${file.name} attached.`;
+    } catch (err) {
+      showBanner('error', err.message);
+      receiptInput.value = '';
+    }
+  });
   const cancelBtn = document.getElementById('co-cancel-btn');
   const retryBtn = document.getElementById('co-retry-btn');
 
@@ -113,7 +166,7 @@
       successTitle.textContent = `${s.planName} Plan Active`;
       successDesc.textContent =
         s.tier === 'free'
-          ? 'Your Free plan is active. Download the Android apps and sign in with your account.'
+          ? 'Your free month is active. Download the Android apps and sign in with your account.'
           : `Payment confirmed for ${s.planName} (${s.months} month${s.months === 1 ? '' : 's'}).`;
       window.sarisariTrack?.('checkout_completed', { tier: s.tier, months: s.months });
       return;
@@ -199,6 +252,11 @@
         refInput.focus();
         return;
       }
+      if (!receiptImage) {
+        showBanner('error', 'Attach a screenshot of your payment so we can confirm it.');
+        receiptInput?.focus();
+        return;
+      }
     }
 
     submitBtn.disabled = true;
@@ -214,6 +272,7 @@
             paymentMethod: methodSelect.value,
             reference: refInput.value.trim(),
             paidOn: dateInput.value,
+            receiptImage: currentSession.tier !== 'free' ? receiptImage : undefined,
           }),
         }
       );

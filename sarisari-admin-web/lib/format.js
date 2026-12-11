@@ -48,6 +48,7 @@ export const BILLING_BADGES = {
   grace: 'badge-amber',
   overdue: 'badge-red',
   suspended: 'badge-red',
+  free_ended: 'badge-red',
 };
 
 export const SEVERITY_BADGES = {

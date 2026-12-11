@@ -35,8 +35,10 @@ export default function TenantBilling({ data, policies, onChanged }) {
             ['Status', <span key="b" className={`badge plain ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>],
             ['Plan', `${plan.name}${plan.monthlyPrice ? ` · ${formatCurrency(plan.monthlyPrice, { decimals: 0 })}/month` : ''}`],
             ['Account status', tenant.subscription_status + (tenant.suspension_reason ? ` (${tenant.suspension_reason.replace(/_/g, ' ')})` : '')],
-            ['Next due date', billing.nextDueDate ? formatDate(billing.nextDueDate) : '—'],
-            ['Days overdue', billing.daysOverdue || 0],
+            ...(tenant.subscription_tier === 'free'
+              ? [['Free until', billing.freeEndsOn ? formatDate(billing.freeEndsOn) : '—']]
+              : [['Next due date', billing.nextDueDate ? formatDate(billing.nextDueDate) : '—'],
+                ['Days overdue', billing.daysOverdue || 0]]),
             ['Last payment', tenant.last_payment_at ? formatDateTime(tenant.last_payment_at) : '—'],
             ['Suspended until', tenant.suspended_until ? formatDateTime(tenant.suspended_until) : '—'],
           ].map(([label, value]) => (

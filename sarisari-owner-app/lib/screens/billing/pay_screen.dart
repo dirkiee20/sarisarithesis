@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/billing_service.dart';
@@ -36,6 +39,8 @@ class _PayScreenState extends State<PayScreen> {
   String _method = 'gcash';
   bool _saving = false;
   String? _error;
+  Uint8List? _receipt;
+  String? _receiptName;
 
   double get _expected => (_planPrices[_tier] ?? 0) * _months;
 
@@ -54,8 +59,40 @@ class _PayScreenState extends State<PayScreen> {
 
   void _updateAmount() => _amount.text = _expected.toStringAsFixed(2);
 
+  /// The GCash, Maya or bank confirmation screen, shrunk to keep the upload small.
+  Future<void> _pickReceipt() async {
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 82,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 4 * 1024 * 1024) {
+        setState(() => _error =
+            'That image is too large. Choose a screenshot under 4 MB.');
+        return;
+      }
+      setState(() {
+        _receipt = bytes;
+        _receiptName = file.name;
+        _error = null;
+      });
+    } catch (_) {
+      setState(() => _error =
+          'Could not open your photos. Allow photo access and try again.');
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_receipt == null) {
+      setState(() =>
+          _error = 'Attach a screenshot of your payment so we can confirm it.');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -68,6 +105,7 @@ class _PayScreenState extends State<PayScreen> {
         method: _method,
         reference: _reference.text.trim(),
         paidOn: DateTime.now(),
+        receipt: _receipt,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -76,7 +114,8 @@ class _PayScreenState extends State<PayScreen> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = OwnerDataService.errorMessage(e, fallback: 'Unable to send the payment.'));
+      setState(() => _error = OwnerDataService.errorMessage(e,
+          fallback: 'Unable to send the payment.'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -89,7 +128,9 @@ class _PayScreenState extends State<PayScreen> {
     return Scaffold(
       backgroundColor: OwnerTheme.background,
       appBar: AppBar(
-        title: Text(changing ? 'Pay for ${_tier == 'pro' ? 'Pro' : 'Enterprise'}' : 'Pay subscription'),
+        title: Text(changing
+            ? 'Pay for ${_tier == 'pro' ? 'Pro' : 'Enterprise'}'
+            : 'Pay subscription'),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         bottom: PreferredSize(
@@ -120,10 +161,15 @@ class _PayScreenState extends State<PayScreen> {
                   copy: how.bankAccountNumber,
                 ),
               if (how.gcashNumber.isEmpty && how.bankAccountNumber.isEmpty)
-                Text('Payment details have not been set up yet. Contact support.',
+                Text(
+                    'Payment details have not been set up yet. Contact support.',
                     style: GoogleFonts.inter(color: OwnerTheme.textSecondary)),
               const SizedBox(height: 8),
-              Text(how.instructions, style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary, height: 1.4)),
+              Text(how.instructions,
+                  style: GoogleFonts.inter(
+                      fontSize: 12.5,
+                      color: OwnerTheme.textSecondary,
+                      height: 1.4)),
             ]),
             SizedBox(height: 2.5.h),
             const _Step(number: '2', title: 'Tell us about the payment'),
@@ -134,7 +180,8 @@ class _PayScreenState extends State<PayScreen> {
               SegmentedButton<String>(
                 segments: const [
                   ButtonSegment(value: 'pro', label: Text('Pro · ₱299')),
-                  ButtonSegment(value: 'enterprise', label: Text('Enterprise · ₱999')),
+                  ButtonSegment(
+                      value: 'enterprise', label: Text('Enterprise · ₱999')),
                 ],
                 selected: {_tier},
                 onSelectionChanged: (v) => setState(() {
@@ -177,11 +224,14 @@ class _PayScreenState extends State<PayScreen> {
               const SizedBox(height: 8),
               TextFormField(
                 controller: _amount,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(prefixText: '₱ '),
                 validator: (v) {
                   final value = double.tryParse((v ?? '').replaceAll(',', ''));
-                  return value == null || value <= 0 ? 'Enter the amount you paid' : null;
+                  return value == null || value <= 0
+                      ? 'Enter the amount you paid'
+                      : null;
                 },
               ),
               const SizedBox(height: 16),
@@ -192,23 +242,62 @@ class _PayScreenState extends State<PayScreen> {
                 textCapitalization: TextCapitalization.characters,
                 decoration: InputDecoration(
                   hintText: 'From your GCash or bank receipt',
-                  hintStyle: GoogleFonts.inter(color: OwnerTheme.textMuted, fontSize: 14),
+                  hintStyle: GoogleFonts.inter(
+                      color: OwnerTheme.textMuted, fontSize: 14),
                   prefixIcon: const Icon(Icons.tag_rounded, size: 20),
                 ),
-                validator: (v) => (v ?? '').trim().length < 4 ? 'Enter the reference number' : null,
+                validator: (v) => (v ?? '').trim().length < 4
+                    ? 'Enter the reference number'
+                    : null,
               ),
+              const SizedBox(height: 16),
+              const _Label('Screenshot of the payment'),
+              const SizedBox(height: 8),
+              if (_receipt != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child:
+                      Image.memory(_receipt!, height: 180, fit: BoxFit.contain),
+                ),
+                const SizedBox(height: 6),
+                Text(_receiptName ?? 'Screenshot attached',
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                        fontSize: 12, color: OwnerTheme.textSecondary)),
+                const SizedBox(height: 6),
+              ],
+              OutlinedButton.icon(
+                onPressed: _saving ? null : _pickReceipt,
+                icon: Icon(_receipt == null
+                    ? Icons.add_photo_alternate_outlined
+                    : Icons.swap_horiz_rounded),
+                label: Text(_receipt == null
+                    ? 'Attach screenshot'
+                    : 'Change screenshot'),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                  'The confirmation screen from GCash, Maya or your bank, showing the amount and reference number.',
+                  style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: OwnerTheme.textSecondary,
+                      height: 1.4)),
             ]),
             if (_error != null) ...[
               SizedBox(height: 2.h),
-              Text(_error!, style: GoogleFonts.inter(color: OwnerTheme.error, fontWeight: FontWeight.w600)),
+              Text(_error!,
+                  style: GoogleFonts.inter(
+                      color: OwnerTheme.error, fontWeight: FontWeight.w600)),
             ],
             SizedBox(height: 3.h),
             SizedBox(
               height: 52,
               child: ElevatedButton(
                 onPressed: _saving ? null : _submit,
-                child: Text(_saving ? 'Sending...' : 'Send payment for confirmation',
-                    style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800)),
+                child: Text(
+                    _saving ? 'Sending...' : 'Send payment for confirmation',
+                    style: GoogleFonts.inter(
+                        fontSize: 15, fontWeight: FontWeight.w800)),
               ),
             ),
           ],
@@ -219,7 +308,11 @@ class _PayScreenState extends State<PayScreen> {
 }
 
 class _PayTo extends StatelessWidget {
-  const _PayTo({required this.icon, required this.title, required this.lines, required this.copy});
+  const _PayTo(
+      {required this.icon,
+      required this.title,
+      required this.lines,
+      required this.copy});
   final IconData icon;
   final String title;
   final List<String> lines;
@@ -236,9 +329,11 @@ class _PayTo extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: GoogleFonts.inter(fontWeight: FontWeight.w800)),
-                  ...lines.where((l) => l.isNotEmpty).map(
-                      (l) => Text(l, style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textSecondary))),
+                  Text(title,
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w800)),
+                  ...lines.where((l) => l.isNotEmpty).map((l) => Text(l,
+                      style: GoogleFonts.inter(
+                          fontSize: 13, color: OwnerTheme.textSecondary))),
                 ],
               ),
             ),
@@ -247,7 +342,8 @@ class _PayTo extends StatelessWidget {
               icon: const Icon(Icons.copy_rounded, size: 18),
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: copy));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(const SnackBar(content: Text('Copied')));
               },
             ),
           ],
@@ -265,10 +361,16 @@ class _Step extends StatelessWidget {
         CircleAvatar(
           radius: 12,
           backgroundColor: OwnerTheme.primary,
-          child: Text(number, style: GoogleFonts.inter(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+          child: Text(number,
+              style: GoogleFonts.inter(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800)),
         ),
         const SizedBox(width: 8),
-        Text(title, style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800)),
+        Text(title,
+            style:
+                GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800)),
       ]);
 }
 
@@ -284,7 +386,8 @@ class _Card extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: OwnerTheme.border),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, children: children),
       );
 }
 
@@ -294,5 +397,8 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(text,
-      style: GoogleFonts.inter(color: OwnerTheme.textSecondary, fontSize: 12, fontWeight: FontWeight.w700));
+      style: GoogleFonts.inter(
+          color: OwnerTheme.textSecondary,
+          fontSize: 12,
+          fontWeight: FontWeight.w700));
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
+import PlanChangeModal from '@/components/PlanChangeModal';
 import AiForecastPanel from '@/components/AiForecastPanel';
 import RestockRecommendationsPanel from '@/components/RestockRecommendationsPanel';
 import TenantProducts from '@/components/tenant/TenantProducts';
@@ -128,16 +129,9 @@ export default function TenantDetailPage() {
     };
   }, [id]);
 
-  const handleSubscriptionUpdate = async (updates) => {
-    try {
-      await api.updateTenantSubscription(id, updates);
-      setShowModal(false);
-
-      const refreshed = await api.getTenantById(id);
-      setData(refreshed);
-    } catch (err) {
-      alert(err.message);
-    }
+  const handleSubscriptionSaved = async () => {
+    setShowModal(false);
+    setData(await api.getTenantById(id));
   };
 
   if (loading) {
@@ -187,7 +181,7 @@ export default function TenantDetailPage() {
         <>
           <span className={`badge ${TIER_COLORS[tenant.subscription_tier] || 'badge-gray'}`}>{tenant.subscription_tier}</span>
           <span className={`badge ${STATUS_COLORS[tenant.subscription_status] || 'badge-gray'}`}>{tenant.subscription_status}</span>
-          <button className="btn btn-ghost btn-sm" onClick={() => setShowModal(true)}>Manage</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => setShowModal(true)}>Change plan</button>
           <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setShowDelete(true)}>Delete</button>
         </>
       )}
@@ -236,7 +230,7 @@ export default function TenantDetailPage() {
                 { label: 'Address', value: tenant.address || '—' },
                 {
                   label: 'Billing',
-                  value: billing && billing.state !== 'free'
+                  value: billing
                     ? <span className={`badge plain ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>
                     : 'Free plan',
                 },
@@ -356,77 +350,13 @@ export default function TenantDetailPage() {
       )}
 
       {showModal && (
-        <SubscriptionModal
+        <PlanChangeModal
           tenant={tenant}
           onClose={() => setShowModal(false)}
-          onSave={handleSubscriptionUpdate}
+          onSaved={handleSubscriptionSaved}
         />
       )}
     </AppShell>
-  );
-}
-
-function SubscriptionModal({ tenant, onClose, onSave }) {
-  const [tier, setTier] = useState(tenant.subscription_tier);
-  const [status, setStatus] = useState(tenant.subscription_status);
-  const [saving, setSaving] = useState(false);
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(event) => event.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title">Manage subscription</div>
-          <button className="modal-close" onClick={onClose} aria-label="Close">
-            <Icon name="close" />
-          </button>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Plan</label>
-          <select className="form-select" value={tier} onChange={(event) => setTier(event.target.value)}>
-            <option value="free">Free</option>
-            <option value="pro">Pro · ₱299/month</option>
-            <option value="enterprise">Enterprise · ₱999/month</option>
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Status</label>
-          <select className="form-select" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-            <option value="suspended">Suspended</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-        </div>
-
-        {status === 'suspended' && (
-          <div className="warn-panel" style={{ marginBottom: 16 }}>
-            The store loses access immediately.
-          </div>
-        )}
-
-        <div className="modal-actions">
-          <button className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
-          <button
-            className="btn btn-primary"
-            disabled={saving}
-            onClick={async () => {
-              setSaving(true);
-              try {
-                await onSave({ tier, status });
-              } finally {
-                setSaving(false);
-              }
-            }}
-          >
-            {saving ? 'Saving' : 'Save'}
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }
 

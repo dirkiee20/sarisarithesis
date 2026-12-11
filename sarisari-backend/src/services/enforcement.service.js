@@ -32,15 +32,45 @@ const DAYS_OVERDUE_SQL = `
   CASE WHEN t.next_due_date IS NULL THEN NULL
        ELSE (CURRENT_DATE - t.next_due_date) END`;
 
+/** Whole days from today until a DATE value (negative once it has passed). */
+function daysUntil(value) {
+  const key = dateKey(value);
+  if (!key) return null;
+  const [y, m, d] = key.split('-').map(Number);
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((Date.UTC(y, m - 1, d) - today) / 86400000);
+}
+
+/** "Jan 11, 2027" for a DATE value. */
+function prettyDay(value) {
+  const key = dateKey(value);
+  if (!key) return '';
+  return new Date(`${key}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
 function describeBilling(tenant) {
   const plan = getPlan(tenant.subscription_tier);
   if (tenant.subscription_tier === 'free') {
+    const freeEndsOn = dateKey(tenant.free_ends_on);
+    const base = { monthlyPrice: 0, nextDueDate: null, daysOverdue: 0, freeEndsOn };
+    if (tenant.subscription_status === 'suspended' && tenant.suspension_reason === 'free_ended') {
+      return { ...base, state: 'free_ended', label: `Free month ended on ${prettyDay(freeEndsOn)}. Upgrade to continue.` };
+    }
+    if (!freeEndsOn) {
+      return { ...base, state: 'free', label: 'Free plan' };
+    }
+    const left = daysUntil(freeEndsOn);
+    if (left < 0) {
+      return { ...base, state: 'free_ended', label: `Free month ended on ${prettyDay(freeEndsOn)}. Upgrade to continue.` };
+    }
     return {
+      ...base,
       state: 'free',
-      label: 'Free plan (no billing)',
-      monthlyPrice: 0,
-      nextDueDate: null,
-      daysOverdue: 0,
+      daysLeft: left,
+      label: left === 0 ? 'Free month ends today' : `Free until ${prettyDay(freeEndsOn)} (${left} day${left === 1 ? '' : 's'} left)`,
     };
   }
 
@@ -107,7 +137,7 @@ async function logStatusEvent(db, event) {
  */
 async function runEnforcement() {
   const client = await pool.connect();
-  const result = { suspended: [], downgraded: [], reactivated: [] };
+  const result = { suspended: [], downgraded: [], reactivated: [], freeEnded: [] };
 
   try {
     await client.query('BEGIN');
@@ -160,6 +190,8 @@ async function runEnforcement() {
        UPDATE tenants t
        SET subscription_tier = 'free',
            next_due_date = NULL,
+           -- The free month is used once; a store that stops paying does not get another.
+           free_ends_on = LEAST(COALESCE(t.free_ends_on, CURRENT_DATE - 1), CURRENT_DATE - 1),
            subscription_status = CASE
              WHEN targets.subscription_status = 'suspended'
               AND COALESCE(targets.suspension_reason, 'manual') <> 'non_payment'
@@ -187,6 +219,32 @@ async function runEnforcement() {
         reason: `Rule B4: ${BILLING_POLICY.downgradeAfterDays}+ days past the due date.`,
       });
       result.downgraded.push({ id: row.id, businessName: row.business_name });
+    }
+
+    // Free lasts one month. After it, the store pauses until it pays.
+    const freeEnded = await client.query(
+      `UPDATE tenants t
+       SET subscription_status = 'suspended',
+           suspension_reason = 'free_ended',
+           suspended_until = NULL,
+           updated_at = NOW()
+       WHERE t.subscription_tier = 'free'
+         AND t.subscription_status = 'active'
+         AND t.free_ends_on IS NOT NULL
+         AND t.free_ends_on < CURRENT_DATE
+       RETURNING t.id, t.business_name, t.free_ends_on`
+    );
+    for (const row of freeEnded.rows) {
+      await logStatusEvent(client, {
+        tenantId: row.id,
+        eventType: 'free_month_ended',
+        fromStatus: 'active',
+        toStatus: 'suspended',
+        fromTier: 'free',
+        toTier: 'free',
+        reason: `The free month ended on ${dateKey(row.free_ends_on)}. Upgrade to continue.`,
+      });
+      result.freeEnded.push({ id: row.id, businessName: row.business_name });
     }
 
     const reactivated = await client.query(
@@ -276,9 +334,10 @@ async function recordPayment(tenantId, input, adminId) {
     );
     const { period_start: periodStart, period_end: periodEnd } = periodResult.rows[0];
 
+    // Paying reopens a store paused for an unpaid bill or an ended free month.
     const wasSuspendedForNonPayment =
       tenant.subscription_status === 'suspended' &&
-      tenant.suspension_reason === 'non_payment';
+      ['non_payment', 'free_ended'].includes(tenant.suspension_reason);
     const shouldActivate =
       wasSuspendedForNonPayment || tenant.subscription_status === 'inactive';
 
@@ -492,7 +551,7 @@ function startEnforcementSchedule(intervalMs = 60 * 60 * 1000) {
   const run = () =>
     runEnforcement()
       .then((r) => {
-        const changed = r.suspended.length + r.downgraded.length + r.reactivated.length;
+        const changed = r.suspended.length + r.downgraded.length + r.reactivated.length + r.freeEnded.length;
         if (changed > 0) console.log('Subscription rules applied:', JSON.stringify(r));
       })
       .catch((err) => console.error('Subscription enforcement failed:', err.message));

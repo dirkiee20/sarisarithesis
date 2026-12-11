@@ -5,8 +5,8 @@ Public storefront for **SariSari Pro — Cashier** and **SariSari Pro — Owner*
 ## How buying works
 
 1. The customer picks a plan on `/pricing` and creates a store account on `/register`.
-2. Every new store starts **active on the Free plan**.
-3. Free sign-ups go to `/welcome`. Paid sign-ups go to `/checkout`, where they send a GCash, Maya or bank payment reference.
+2. Every new store starts **active on the Free plan, which lasts one month**. After that the store is paused until it pays for Pro or Enterprise (the owner app shows only the payment screen; the cashier app keeps selling offline).
+3. Free sign-ups go to `/welcome`. Paid sign-ups go to `/checkout`, where they send a GCash, Maya or bank payment reference and a screenshot of the payment.
 4. An admin confirms the payment in the admin site, and the store moves to the paid plan.
 5. The customer downloads the apps from `/downloads` and signs in with the same email and password. Plan, due date and payment history show in the Owner app under **Account → Plan & Upgrade**.
 

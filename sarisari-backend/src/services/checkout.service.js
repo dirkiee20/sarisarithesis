@@ -228,6 +228,8 @@ async function submitCheckoutSession(sessionId, tenantId, userId, input = {}) {
              subscription_status = 'active',
              subscription_started_at = COALESCE(subscription_started_at, NOW()),
              next_due_date = NULL,
+             -- The free month is given once per store.
+             free_ends_on = COALESCE(free_ends_on, (CURRENT_DATE + INTERVAL '1 month')::date),
              updated_at = NOW()
          WHERE id = $1`,
         [tenantId]
@@ -276,6 +278,7 @@ async function submitCheckoutSession(sessionId, tenantId, userId, input = {}) {
     method,
     reference: input.reference,
     paidOn: input.paidOn,
+    receiptImage: input.receiptImage,
     note: input.note || `Website checkout session ${sessionId}`,
   });
 

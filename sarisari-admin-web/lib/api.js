@@ -36,7 +36,22 @@ const request = async (path, options = {}) => {
   return data;
 };
 
+/** The receipt screenshot for a payment, as an object URL for an <img>. */
+const fetchReceiptUrl = async (submissionId) => {
+  const token = getToken();
+  const response = await fetch(`${API_URL}/api/admin/payment-submissions/${submissionId}/receipt`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try { message = (await response.json()).error || message; } catch { /* not JSON */ }
+    throw new Error(message);
+  }
+  return URL.createObjectURL(await response.blob());
+};
+
 export const api = {
+  getPaymentReceiptUrl: fetchReceiptUrl,
   adminLogin: (email, password) =>
     request('/api/admin/auth/login', {
       method: 'POST',

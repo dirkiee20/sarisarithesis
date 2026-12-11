@@ -122,12 +122,14 @@ router.post(
            subscription_status,
            subscription_started_at,
            next_due_date,
+           free_ends_on,
            settings
          )
          VALUES ($1, $2, $3, $4, $5, $6,
                  CASE WHEN $6 = 'active' THEN NOW() ELSE NULL END,
                  CASE WHEN $5 = 'free' THEN NULL
                       ELSE (CURRENT_DATE + INTERVAL '1 month')::date END,
+                 CASE WHEN $5 = 'free' THEN (CURRENT_DATE + INTERVAL '1 month')::date ELSE NULL END,
                  $7::jsonb)
          RETURNING *`,
         [
@@ -191,6 +193,7 @@ router.post(
           subscriptionTier: tenant.subscription_tier,
           subscriptionStatus: tenant.subscription_status,
           paymentMode: registrationSettings.registrationPayment.mode,
+          freeEndsOn: tenant.free_ends_on,
         },
       });
     } catch (err) {

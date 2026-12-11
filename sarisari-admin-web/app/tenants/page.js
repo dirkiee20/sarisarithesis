@@ -5,6 +5,7 @@ import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import Pagination from '@/components/Pagination';
+import PlanChangeModal from '@/components/PlanChangeModal';
 import { formatCurrency, formatDate, formatNumber } from '@/lib/format';
 
 const TIER_COLORS = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
@@ -39,9 +40,13 @@ export default function TenantsPage() {
     }
   };
 
+  // Filters can come from links elsewhere, e.g. /tenants?tier=pro or ?status=suspended.
   useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get('status');
-    if (fromUrl) setStatusFilter(fromUrl);
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('status');
+    const tier = params.get('tier');
+    if (['active', 'inactive', 'suspended', 'cancelled'].includes(status)) setStatusFilter(status);
+    if (['free', 'pro', 'enterprise'].includes(tier)) setTierFilter(tier);
   }, []);
 
   useEffect(() => { fetchTenants(); }, [page, tierFilter, statusFilter]);
@@ -51,16 +56,6 @@ export default function TenantsPage() {
     const t = setTimeout(() => { setPage(1); fetchTenants(); }, 400);
     return () => clearTimeout(t);
   }, [search]);
-
-  const handleSubscriptionUpdate = async (tenantId, updates) => {
-    try {
-      await api.updateTenantSubscription(tenantId, updates);
-      setModal(null);
-      fetchTenants();
-    } catch (err) {
-      alert(err.message);
-    }
-  };
 
   const total = pagination.total || 0;
 
@@ -161,7 +156,7 @@ export default function TenantsPage() {
                           className="btn btn-ghost btn-xs"
                           onClick={(e) => { e.stopPropagation(); setModal(t); }}
                         >
-                          Manage
+                          Change plan
                         </button>
                       </div>
                     </td>
@@ -176,72 +171,12 @@ export default function TenantsPage() {
       </div>
 
       {modal && (
-        <SubscriptionModal
+        <PlanChangeModal
           tenant={modal}
           onClose={() => setModal(null)}
-          onSave={(updates) => handleSubscriptionUpdate(modal.id, updates)}
+          onSaved={() => { setModal(null); fetchTenants(); }}
         />
       )}
     </AppShell>
-  );
-}
-
-function SubscriptionModal({ tenant, onClose, onSave }) {
-  const [tier, setTier] = useState(tenant.subscription_tier);
-  const [status, setStatus] = useState(tenant.subscription_status);
-  const [saving, setSaving] = useState(false);
-
-  const handleSave = async () => {
-    setSaving(true);
-    try { await onSave({ tier, status }); }
-    finally { setSaving(false); }
-  };
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title">Manage subscription</div>
-          <button className="modal-close" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
-        </div>
-
-        <div style={{ marginBottom: 18 }}>
-          <div className="cell-title">{tenant.business_name}</div>
-          <div className="cell-sub">{tenant.owner_email}</div>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Plan</label>
-          <select className="form-select" value={tier} onChange={(e) => setTier(e.target.value)}>
-            <option value="free">Free</option>
-            <option value="pro">Pro · ₱299/month</option>
-            <option value="enterprise">Enterprise · ₱999/month</option>
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Status</label>
-          <select className="form-select" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-            <option value="suspended">Suspended</option>
-            <option value="cancelled">Cancelled</option>
-          </select>
-        </div>
-
-        {status === 'suspended' && (
-          <div className="warn-panel" style={{ marginBottom: 16 }}>
-            The store loses access immediately.
-          </div>
-        )}
-
-        <div className="modal-actions">
-          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving' : 'Save'}
-          </button>
-        </div>
-      </div>
-    </div>
   );
 }

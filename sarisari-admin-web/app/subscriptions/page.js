@@ -3,10 +3,12 @@ import { useState, useEffect } from 'react';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
 import Link from 'next/link';
+import KpiCard from '@/components/KpiCard';
 import { BILLING_BADGES, formatCurrency, formatDate, formatNumber } from '@/lib/format';
 import PaymentSubmissions from '@/components/PaymentSubmissions';
 import Icon from '@/components/Icon';
 import Pagination from '@/components/Pagination';
+import PlanChangeModal from '@/components/PlanChangeModal';
 
 const TIER_COLORS   = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
 const STATUS_COLORS = { active: 'badge-green', inactive: 'badge-gray', suspended: 'badge-red', cancelled: 'badge-amber' };
@@ -19,6 +21,7 @@ export default function SubscriptionsPage() {
   const [submissions, setSubmissions] = useState([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [change, setChange] = useState(null); // { tenant, tier }
 
   const load = () =>
     Promise.all([
@@ -44,10 +47,10 @@ export default function SubscriptionsPage() {
 
   const kpis = [
     { label: 'Monthly recurring revenue', value: formatCurrency(estimatedMRR, { decimals: 0 }), note: 'Estimated from paid plans' },
-    { label: 'Pro', value: formatNumber(stats?.pro_tenants), note: '₱299 / month' },
-    { label: 'Enterprise', value: formatNumber(stats?.enterprise_tenants), note: '₱999 / month' },
-    { label: 'Free', value: formatNumber(stats?.free_tenants) },
-    { label: 'Suspended', value: formatNumber(stats?.suspended_tenants), alert: Number(stats?.suspended_tenants) > 0 },
+    { label: 'Pro', value: formatNumber(stats?.pro_tenants), note: '₱299 / month', href: '/tenants?tier=pro' },
+    { label: 'Enterprise', value: formatNumber(stats?.enterprise_tenants), note: '₱999 / month', href: '/tenants?tier=enterprise' },
+    { label: 'Free', value: formatNumber(stats?.free_tenants), note: 'One free month per store', href: '/tenants?tier=free' },
+    { label: 'Suspended', value: formatNumber(stats?.suspended_tenants), alert: Number(stats?.suspended_tenants) > 0, href: '/tenants?status=suspended' },
   ];
 
   const PAGE_SIZE = 15;
@@ -61,13 +64,7 @@ export default function SubscriptionsPage() {
   return (
     <AppShell title="Subscriptions">
       <div className="kpi-grid">
-        {kpis.map((kpi) => (
-          <div key={kpi.label} className={`kpi-card ${kpi.alert ? 'alert' : ''}`}>
-            <div className="kpi-value">{kpi.value}</div>
-            <div className="kpi-label">{kpi.label}</div>
-            {kpi.note && <div className="kpi-change">{kpi.note}</div>}
-          </div>
-        ))}
+        {kpis.map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
       </div>
 
       <PaymentSubmissions submissions={submissions} onChanged={load} />
@@ -119,14 +116,14 @@ export default function SubscriptionsPage() {
                       <td><span className={`badge ${TIER_COLORS[t.subscription_tier]}`}>{t.subscription_tier}</span></td>
                       <td><span className={`badge ${STATUS_COLORS[t.subscription_status]}`}>{t.subscription_status}</span></td>
                       <td>
-                        {t.billing && t.billing.state !== 'free' ? (
+                        {t.billing ? (
                           <span className={`badge plain ${BILLING_BADGES[t.billing.state] || 'badge-gray'}`}>{t.billing.label}</span>
                         ) : <span className="muted">—</span>}
                       </td>
                       <td className="num">{price > 0 ? formatCurrency(price, { decimals: 0 }) : <span className="muted">—</span>}</td>
                       <td className="muted">{formatDate(t.created_at)}</td>
                       <td>
-                        <TierQuickChange tenant={t} />
+                        <TierQuickChange tenant={t} onPick={(tier) => setChange({ tenant: t, tier })} />
                       </td>
                     </tr>
                   );
@@ -137,35 +134,28 @@ export default function SubscriptionsPage() {
         </div>
         <Pagination page={page} pageSize={PAGE_SIZE} total={filtered.length} totalPages={totalPages} onPage={setPage} />
       </div>
+
+      {change && (
+        <PlanChangeModal
+          tenant={change.tenant}
+          initialTier={change.tier}
+          onClose={() => setChange(null)}
+          onSaved={() => { setChange(null); load(); }}
+        />
+      )}
     </AppShell>
   );
 }
 
-function TierQuickChange({ tenant }) {
-  const [tier, setTier] = useState(tenant.subscription_tier);
-  const [saving, setSaving] = useState(false);
-
-  const handleChange = async (newTier) => {
-    setSaving(true);
-    setTier(newTier);
-    try {
-      await api.updateTenantSubscription(tenant.id, { tier: newTier });
-    } catch (err) {
-      alert(err.message);
-      setTier(tenant.subscription_tier);
-    } finally {
-      setSaving(false);
-    }
-  };
-
+function TierQuickChange({ tenant, onPick }) {
   return (
     <div className="segmented" role="group" aria-label="Plan">
       {['free', 'pro', 'enterprise'].map((t) => (
         <button
           key={t}
-          disabled={saving || tier === t}
-          onClick={() => handleChange(t)}
-          className={tier === t ? 'active' : ''}
+          disabled={tenant.subscription_tier === t}
+          onClick={() => onPick(t)}
+          className={tenant.subscription_tier === t ? 'active' : ''}
         >
           {t}
         </button>

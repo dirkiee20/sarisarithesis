@@ -171,6 +171,7 @@ class _PlanCard extends StatelessWidget {
         return OwnerTheme.warning;
       case 'overdue':
       case 'suspended':
+      case 'free_ended':
         return OwnerTheme.error;
       case 'due_soon':
         return OwnerTheme.primaryLight;
@@ -206,7 +207,10 @@ class _PlanCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(color: _stateColor.withValues(alpha: 0.5)),
                 ),
-                child: Text(isFree ? 'Free' : _shortState(info.state),
+                child: Text(
+                    isFree
+                        ? (info.freeEnded ? 'Ended' : 'Free')
+                        : _shortState(info.state),
                     style: GoogleFonts.inter(
                         color: _stateColor,
                         fontSize: 11.5,
@@ -217,11 +221,33 @@ class _PlanCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             isFree
-                ? 'No monthly payment'
+                ? 'One free month per store'
                 : '${peso(info.monthlyPrice)} / month · VAT included',
             style: GoogleFonts.inter(
                 color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
           ),
+          if (isFree) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _HeaderStat(
+                    label: info.freeEnded ? 'Free ended on' : 'Free until',
+                    value: prettyDate(info.freeEndsOn)),
+                _HeaderStat(
+                    label: 'Days left',
+                    value:
+                        info.freeEnded ? '0' : '${info.freeDaysLeft ?? '—'}'),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+                info.freeEnded
+                    ? 'Your free month has ended. Choose Pro or Enterprise to open your store again.'
+                    : 'After the free month, choose Pro or Enterprise to keep using SariSari Pro.',
+                style: GoogleFonts.inter(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 12.5)),
+          ],
           if (!isFree) ...[
             const SizedBox(height: 14),
             Row(

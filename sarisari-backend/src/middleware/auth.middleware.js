@@ -55,6 +55,8 @@ const buildAuthenticate = ({ allowSuspendedOwner = false, allowInactiveOwner = f
       const messages = {
         non_payment:
           'Your store is suspended because the subscription payment is overdue. Pay the balance to reactivate it right away. Sales recorded offline are kept.',
+        free_ended:
+          'Your free month has ended. The owner can choose Pro or Enterprise in the Owner app (Account → Plan & Upgrade) to keep using SariSari Pro. Sales recorded offline are kept.',
         violation: `Your store is suspended for violating the terms of use${
           user.suspended_until
             ? ` until ${new Date(user.suspended_until).toISOString().slice(0, 10)}`

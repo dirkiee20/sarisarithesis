@@ -44,7 +44,7 @@ class _RegisterScreenState extends State<RegisterScreen>
       tier: 'free',
       title: 'Free',
       monthlyPrice: 0,
-      description: 'Start with the basics while setting up your store.',
+      description: 'Your first month free while you set up your store.',
       icon: Icons.local_grocery_store_outlined,
       features: [
         '50 products',
@@ -874,10 +874,10 @@ class _PaymentInfoStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionTitle(
-          title: isFree ? 'No payment needed' : 'How payment works',
+          title: isFree ? 'Your first month is free' : 'How payment works',
           subtitle: isFree
-              ? 'The Free plan starts as soon as your account is created.'
-              : 'Your store starts on Free right away. ${selectedPlan.title} starts once our team confirms your payment, usually within one business day.',
+              ? 'Free starts as soon as your account is created and lasts one month. After that, choose Pro or Enterprise to keep going.'
+              : 'Your free month starts right away. ${selectedPlan.title} starts once our team confirms your payment, usually within one business day.',
         ),
         SizedBox(height: 2.h),
         Container(
@@ -941,7 +941,7 @@ class _PaymentInfoStep extends StatelessWidget {
                 const _StepLine(
                     number: 2, text: 'Add products and invite your cashier'),
                 const _StepLine(
-                    number: 3, text: 'Upgrade anytime from Account'),
+                    number: 3, text: 'Choose a plan before the month ends'),
               ] else ...[
                 const _StepLine(number: 1, text: 'Create your account'),
                 const _StepLine(

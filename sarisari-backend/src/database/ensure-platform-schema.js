@@ -262,6 +262,26 @@ async function ensurePlatformSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+
+  // Free lasts one month per store; after that the store must pay.
+  await pool.query('ALTER TABLE tenants ADD COLUMN IF NOT EXISTS free_ends_on DATE');
+  // Stores already on Free get their month from sign-up, but at least a week
+  // from today so nobody is cut off without warning.
+  await pool.query(`
+    UPDATE tenants
+    SET free_ends_on = GREATEST((created_at::date + INTERVAL '1 month')::date, CURRENT_DATE + 7)
+    WHERE subscription_tier = 'free' AND free_ends_on IS NULL
+  `);
+
+  // Screenshot of the payment receipt, kept apart so lists stay light.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS payment_receipts (
+      submission_id UUID PRIMARY KEY REFERENCES payment_submissions(id) ON DELETE CASCADE,
+      mime TEXT NOT NULL,
+      image BYTEA NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
 }
 
 module.exports = ensurePlatformSchema;

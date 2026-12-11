@@ -47,6 +47,7 @@ website and can:
 | Situation | What the staff member sees |
 | --- | --- |
 | Owner deactivates the account | Cannot sign in |
+| Free month ends | Store is paused (code `STORE_SUSPENDED`, reason `free_ended`). The owner sees only the payment screen; the Cashier app keeps selling offline but cannot sync until the store pays |
 | Store is suspended for non-payment | Cashier app keeps recording sales offline; a red notice says sync is paused |
 | Store drops to a plan with fewer accounts | The newest staff accounts are paused (code `PLAN_USER_LIMIT`); the earliest-added keep working |
 | Branch is closed | Cannot sync until moved to an open branch |

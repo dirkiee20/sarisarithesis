@@ -72,7 +72,8 @@ function readJsonBody(req) {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 1024 * 1024) {
+      // Room for a payment screenshot sent with checkout.
+      if (raw.length > 8 * 1024 * 1024) {
         reject(new Error('Request body too large'));
       }
     });

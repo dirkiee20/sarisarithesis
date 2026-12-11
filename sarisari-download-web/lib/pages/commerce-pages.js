@@ -14,7 +14,7 @@ function renderRegisterPage({ query, plansData }) {
       <h1 style="font-size:1.65rem;margin-top:12px;">Create your SariSari Pro account</h1>
       <p class="form-hint" style="margin-top:6px;">
         You will sign in to the SariSari Pro Owner app with this email and password.
-        Your store starts on Free right away; a paid plan unlocks once your payment is confirmed.
+        Your first month is free and starts right away; a paid plan unlocks once your payment is confirmed.
       </p>
 
       <form id="register-form" class="form-stack" style="margin-top:22px;" data-months="${escapeHtml(months)}">
@@ -216,6 +216,14 @@ function renderCheckoutPage({ query, user, plansData }) {
                          <input id="co-paid-on" type="date" class="form-input">
                        </div>
                      </div>
+
+                     <div class="form-field">
+                       <label class="form-label" for="co-receipt">Screenshot of your payment</label>
+                       <input id="co-receipt" type="file" class="form-input" accept="image/jpeg,image/png,image/webp">
+                       <p class="form-hint" id="co-receipt-hint">Upload the GCash, Maya or bank confirmation screen that shows the amount and reference number.</p>
+                       <img id="co-receipt-preview" alt="Payment screenshot preview" hidden
+                            style="margin-top:8px;max-width:220px;max-height:260px;border-radius:var(--radius-sm);border:1px solid var(--border-subtle);">
+                     </div>
                    </div>
 
                    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
@@ -229,7 +237,7 @@ function renderCheckoutPage({ query, user, plansData }) {
                      <button type="button" class="btn btn-primary" id="co-retry-btn">Try Checkout Again</button>
                      <a href="/downloads" class="btn btn-secondary">Download the Apps</a>
                    </div>
-                   <p class="form-hint">Your store account is ready on the Free plan. You can also pay later in the Owner app: Account &rarr; Plan &amp; Upgrade.</p>
+                   <p class="form-hint">Your store account is ready with one free month. You can also pay later in the Owner app: Account &rarr; Plan &amp; Upgrade.</p>
                  </div>
 
                  <div id="checkout-success-area" hidden class="form-stack">
@@ -285,11 +293,11 @@ function renderWelcomePage() {
   <section class="auth-shell">
     <div class="auth-card" style="max-width:520px;" data-reveal>
       <span class="pill pill-success">Account created</span>
-      <h1 style="font-size:1.65rem;margin-top:12px;">Your store is ready on the Free plan</h1>
+      <h1 style="font-size:1.65rem;margin-top:12px;">Your store is ready: your first month is free</h1>
       <ol class="form-hint" style="margin:18px 0 0;padding-left:20px;line-height:1.9;">
         <li>Download the SariSari Pro Owner app, and the Cashier app for your counter phone.</li>
         <li>Sign in with the email and password you just created.</li>
-        <li>Upgrade anytime in the Owner app: Account &rarr; Plan &amp; Upgrade.</li>
+        <li>Before the month ends, choose Pro or Enterprise in the Owner app: Account &rarr; Plan &amp; Upgrade. Otherwise the store pauses until it pays.</li>
       </ol>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:22px;">
         <a href="/downloads" class="btn btn-primary btn-lg">Download the Apps</a>

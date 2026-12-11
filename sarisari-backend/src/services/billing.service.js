@@ -43,6 +43,27 @@ async function saveBillingSettings(input) {
   return next;
 }
 
+const RECEIPT_TYPES = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'image/webp': [0x52, 0x49, 0x46, 0x46] };
+const MAX_RECEIPT_BYTES = 4 * 1024 * 1024;
+
+/**
+ * A screenshot of the payment receipt, sent as a data URL
+ * ("data:image/jpeg;base64,..."). Optional so older app versions still work.
+ */
+function parseReceiptImage(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(String(value));
+  if (!match) throw httpError(400, 'The screenshot must be a JPG, PNG or WebP image.');
+  const data = Buffer.from(match[2], 'base64');
+  if (data.length === 0) throw httpError(400, 'The screenshot is empty.');
+  if (data.length > MAX_RECEIPT_BYTES) throw httpError(400, 'The screenshot is too large. Use an image under 4 MB.');
+  const magic = RECEIPT_TYPES[match[1]];
+  if (!magic.every((byte, i) => data[i] === byte)) {
+    throw httpError(400, 'The screenshot file is not a valid image.');
+  }
+  return { mime: match[1], data };
+}
+
 /** An owner reports a payment they made; the admin confirms it later. */
 async function submitPayment(tenantId, userId, input) {
   const tier = String(input.tier || '');
@@ -67,6 +88,7 @@ async function submitPayment(tenantId, userId, input) {
     throw httpError(400, 'Enter the amount you paid.');
   }
   const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(input.paidOn || '')) ? input.paidOn : null;
+  const receipt = parseReceiptImage(input.receiptImage);
 
   const pending = await pool.query(
     "SELECT 1 FROM payment_submissions WHERE tenant_id = $1 AND status = 'pending'",
@@ -91,7 +113,14 @@ async function submitPayment(tenantId, userId, input) {
     [tenantId, tier, months, amount, method, reference, paidOn,
      input.note ? String(input.note).slice(0, 300) : null, userId]
   );
-  return { submission: result.rows[0], expectedAmount: expected };
+  const submission = result.rows[0];
+  if (receipt) {
+    await pool.query(
+      'INSERT INTO payment_receipts (submission_id, mime, image) VALUES ($1, $2, $3)',
+      [submission.id, receipt.mime, receipt.data]
+    );
+  }
+  return { submission: { ...submission, has_receipt: Boolean(receipt) }, expectedAmount: expected };
 }
 
 /** Admin confirms a submission: records the payment and reactivates the store if needed. */
