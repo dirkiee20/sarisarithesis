@@ -24,7 +24,7 @@ The card then says **"Read on this phone by your trained model: no internet need
 
 ## Quick demo: train from web photos
 
-To try the whole flow without taking photos, open [`train_from_web_photos.ipynb`](https://colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/train_from_web_photos.ipynb) in Colab, choose a T4 GPU and run all. It searches the web for photos of each product in `PRODUCTS` (set up for `Plastic Cup` and `Mega Sardines in Tomato Sauce 155g`), labels them automatically, trains, and downloads `sarisari_model.zip` (step 6 below). Name the products in the app exactly the same. Web photos show the product in general, not your stock on your counter, so the steps below with your own photos give better results. Say in your thesis where the training photos came from.
+To try the whole flow without taking photos, open [`train_from_web_photos.ipynb`](https://colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/train_from_web_photos.ipynb) in Colab, choose a T4 GPU and run all. It searches the web for photos of each product in `PRODUCTS` (set up for `Plastic Cup`, `Mega Sardines in Tomato Sauce 155g` and `Nature's Spring Water`), labels them automatically, trains, and downloads `sarisari_model.zip` (step 6 below). Name the products in the app exactly the same. Web photos show the product in general, not your stock on your counter, so the steps below with your own photos give better results. Say in your thesis where the training photos came from.
 
 ## Step 1: Choose the products
 
