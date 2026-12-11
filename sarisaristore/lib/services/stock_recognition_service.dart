@@ -162,36 +162,43 @@ class StockRecognitionService implements StockRecognizer {
     }
   }
 
-  StockRecognitionException _toFriendlyError(DioException e) {
-    final status = e.response?.statusCode;
-    final body = e.response?.data;
-    final serverMessage =
-        body is Map && body['error'] is String ? body['error'] as String : null;
+  StockRecognitionException _toFriendlyError(DioException e) =>
+      friendlyRecognitionError(e, feature: 'Photo restock');
+}
 
-    if (status == 402) {
+/// Turns a failed photo-scan request into a message for the cashier.
+StockRecognitionException friendlyRecognitionError(
+  DioException e, {
+  required String feature,
+}) {
+  final status = e.response?.statusCode;
+  final body = e.response?.data;
+  final serverMessage =
+      body is Map && body['error'] is String ? body['error'] as String : null;
+
+  if (status == 402) {
+    return StockRecognitionException(
+      serverMessage ?? '$feature is not included in your plan.',
+      upgradeRequired: true,
+    );
+  }
+  if (status != null && serverMessage != null) {
+    return StockRecognitionException(serverMessage);
+  }
+  switch (e.type) {
+    case DioExceptionType.connectionTimeout:
+    case DioExceptionType.connectionError:
       return StockRecognitionException(
-        serverMessage ?? 'Photo restock is not included in your plan.',
-        upgradeRequired: true,
+        '$feature needs an internet connection. Check your connection and try again, or enter the details manually.',
       );
-    }
-    if (status != null && serverMessage != null) {
-      return StockRecognitionException(serverMessage);
-    }
-    switch (e.type) {
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.connectionError:
-        return const StockRecognitionException(
-          'Photo restock needs an internet connection. Check your connection and try again, or add the stock manually.',
-        );
-      case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
-        return const StockRecognitionException(
-          'The photo is taking too long to process. Please try again.',
-        );
-      default:
-        return const StockRecognitionException(
-          'Could not read the photo right now. Please try again.',
-        );
-    }
+    case DioExceptionType.sendTimeout:
+    case DioExceptionType.receiveTimeout:
+      return const StockRecognitionException(
+        'The photo is taking too long to process. Please try again.',
+      );
+    default:
+      return const StockRecognitionException(
+        'Could not read the photo right now. Please try again.',
+      );
   }
 }

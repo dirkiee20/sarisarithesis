@@ -38,6 +38,15 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
   }
 
   @override
+  void didUpdateWidget(covariant ProductImagePickerWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The form can set the photo too (Scan product).
+    if (widget.initialImage != oldWidget.initialImage) {
+      _selectedImage = widget.initialImage;
+    }
+  }
+
+  @override
   void dispose() {
     _cameraController?.dispose();
     super.dispose();

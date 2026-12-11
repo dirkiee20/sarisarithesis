@@ -1,6 +1,6 @@
 # Training the product detector (Restock by photo, on the phone)
 
-> **Status: switched off for now.** On the thesis panel's recommendation, Restock by photo is not part of the current version. The code, this guide and the notebook are kept so it can be turned back on later: build the cashier app with `--dart-define=PHOTO_RESTOCK=true` and set `PHOTO_RESTOCK_ENABLED=true` on the backend.
+> **Status: on.** Restock by photo is on by default (Pro and Enterprise plans). To hide it, build the cashier app with `--dart-define=PHOTO_RESTOCK=false` and set `PHOTO_RESTOCK_ENABLED=false` on the backend. Without a trained model in the app it uses cloud recognition. **Scan product** on the Add product screen always uses cloud recognition, because reading a brand-new product's packaging needs a model that was not trained on it.
 
 The cashier app can count delivered products from a photo **on the phone**: no internet, no API key, no cost per photo. It does this with a small object-detection model (YOLO) that you train on photos of your own products. This guide covers everything from taking photos to putting the trained model in the app.
 

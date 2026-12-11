@@ -13,7 +13,7 @@ tables under **Rules & Plans**.
 | User accounts (owner included) | 1, the owner only | 5 | Unlimited |
 | Branches | 1 | 3 | Unlimited |
 | Report history | 30 days | 365 days | Unlimited |
-| Photo restock scans per month | — | 100 | Unlimited |
+| Photo scans per month (restock and Scan product) | — | 100 | Unlimited |
 | Offline selling, sales sync, owner dashboard, expenses | ✓ | ✓ | ✓ |
 | Staff accounts | | ✓ | ✓ |
 | AI insights | | ✓ | ✓ |

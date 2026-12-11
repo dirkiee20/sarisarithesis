@@ -19,6 +19,7 @@ request, so hiding a button in an app is never the only protection.
 | Start and end own shift | ✓ | ✓ | ✓ |
 | Record utang (credit) and payments | ✓ | ✓ | ✓ |
 | Restock by photo (Pro and Enterprise) | ✓ | ✓ | ✓ |
+| Scan product on Add product (Pro and Enterprise) | ✓ | ✓ | ✓ |
 | Send daily sales summary | ✓ | ✓ | ✓ |
 | Add a product or restock in the cashier app | ✓ | ✓ | ✓ |
 | Edit products and adjust stock with a reason (owner tools) | ✓ | ✓ | |

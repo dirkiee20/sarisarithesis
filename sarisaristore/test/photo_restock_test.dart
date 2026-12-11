@@ -234,6 +234,11 @@ void main() {
       expect(products.addedQuantities, {1: 2, 2: 2});
       expect(products.addedReason, 'Restock (photo scan)');
       expect(find.byType(PhotoRestockScreen), findsNothing);
+
+      // Fonts load in the background in tests; let their relayout run
+      // before the test ends.
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
     });
 
     testWidgets('unticked products are not added', (tester) async {

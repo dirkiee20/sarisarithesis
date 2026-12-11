@@ -60,7 +60,7 @@ function freePort() {
 }
 
 /** Starts the API. Returns { base, stop }. */
-async function startServer() {
+async function startServer(extraEnv = {}) {
   await ensureDatabase();
   const port = await freePort();
   const env = { ...process.env };
@@ -82,6 +82,7 @@ async function startServer() {
     ADMIN_PASSWORD: ADMIN.password,
     WEBSITE_URL: 'https://website.test',
     PHOTO_RESTOCK_ENABLED: 'false',
+    ...extraEnv,
   });
 
   const logFile = path.join(os.tmpdir(), `sarisari-test-server-${port}.log`);

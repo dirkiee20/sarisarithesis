@@ -110,8 +110,8 @@ const ACTION_CATALOG = [
     actions: [
       { key: 'offline_pos', type: 'feature', label: 'Record sales at the counter (works offline)' },
       { key: 'maxProducts', type: 'limit', label: 'Products in the catalog', unit: 'products' },
-      { key: 'photo_restock', type: 'feature', label: 'Restock by photo (image recognition)' },
-      { key: 'photoScansPerMonth', type: 'limit', label: 'Photo restock scans per month', unit: 'scans' },
+      { key: 'photo_restock', type: 'feature', label: 'Photo scan: restock and add products (image recognition)' },
+      { key: 'photoScansPerMonth', type: 'limit', label: 'Photo scans per month', unit: 'scans' },
     ],
   },
   {

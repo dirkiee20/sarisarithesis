@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/branch_scope.dart';
 import '../../core/live_service.dart';
 import '../../core/owner_data_service.dart';
+import '../../core/product_scan_service.dart';
 import '../../theme/owner_theme.dart';
 
 const _defaultCategories = [
@@ -23,13 +25,23 @@ const _defaultCategories = [
 /// Add a product to the shared catalog, or edit one. Cashier phones pick the
 /// change up on their next sync.
 class ProductFormScreen extends StatefulWidget {
-  const ProductFormScreen({super.key, this.product, this.categories = const []});
+  const ProductFormScreen({
+    super.key,
+    this.product,
+    this.categories = const [],
+    this.pickImage,
+    this.scanService = const ProductScanService(),
+  });
 
   /// The product to edit; null adds a new one.
   final LiveProduct? product;
 
   /// Categories already used in the store, offered as quick picks.
   final List<String> categories;
+
+  /// Test override for the camera / gallery.
+  final Future<XFile?> Function(ImageSource source)? pickImage;
+  final ProductScanService scanService;
 
   @override
   State<ProductFormScreen> createState() => _ProductFormScreenState();
@@ -47,6 +59,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   final _live = const LiveService();
   bool _saving = false;
   String? _error;
+
+  // Scan product
+  bool _scanning = false;
+  List<String> _scanNotes = const [];
+  String? _scanWarning;
 
   bool get _editing => widget.product != null;
 
@@ -94,6 +111,208 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         .where((c) => c.trim().isNotEmpty && seen.add(c.trim().toLowerCase()))
         .take(12)
         .toList();
+  }
+
+  // ── Scan product ─────────────────────────────────────────────────────────
+
+  Future<void> _scan(ImageSource source) async {
+    XFile? file;
+    try {
+      file = widget.pickImage != null
+          ? await widget.pickImage!(source)
+          : await ImagePicker().pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+    } catch (e) {
+      setState(() => _scanWarning =
+          'Could not open the ${source == ImageSource.camera ? 'camera' : 'gallery'}. Check the app\'s permissions.');
+      return;
+    }
+    if (file == null || !mounted) return;
+
+    setState(() {
+      _scanning = true;
+      _scanNotes = const [];
+      _scanWarning = null;
+    });
+    try {
+      final bytes = await file.readAsBytes();
+      final catalog = <({String id, String name})>[];
+      try {
+        for (final item in await _live.stock()) {
+          catalog.add((id: item.id, name: item.name));
+        }
+      } catch (_) {
+        // Still scan without the product list; only the duplicate check is lost.
+      }
+      final result = await widget.scanService.scan(
+        imageBytes: bytes,
+        mediaType: _mediaTypeFor(file),
+        categories: _categoryOptions,
+        catalog: catalog,
+      );
+      if (!mounted) return;
+      if (!result.found) {
+        setState(() {
+          _scanning = false;
+          _scanWarning = result.photoIssue ??
+              'No product could be recognized. Retake the photo with the label facing the camera.';
+        });
+        return;
+      }
+      _applyScan(result);
+    } on ProductScanException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scanning = false;
+        _scanWarning = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _scanning = false;
+        _scanWarning = 'Could not read the photo. Please try again.';
+      });
+    }
+  }
+
+  String _mediaTypeFor(XFile file) {
+    final mime = file.mimeType;
+    if (mime != null && mime.startsWith('image/')) return mime;
+    final name = file.name.toLowerCase();
+    if (name.endsWith('.png')) return 'image/png';
+    if (name.endsWith('.webp')) return 'image/webp';
+    return 'image/jpeg';
+  }
+
+  /// The branch that gets the units counted in the photo: the one picked in
+  /// the branch switcher, else the main branch.
+  String? get _stockBranchId {
+    final branches = BranchScope.instance.activeBranches.where((b) => _stock.containsKey(b.id)).toList();
+    if (branches.isEmpty) return null;
+    final selected = BranchScope.instance.selectedId;
+    if (selected != null && _stock.containsKey(selected)) return selected;
+    return (branches.where((b) => b.isMain).firstOrNull ?? branches.first).id;
+  }
+
+  void _applyScan(ProductScan scan) {
+    final notes = <String>['Name: ${scan.name}'];
+    _name.text = scan.name;
+    if (scan.category != null) {
+      _category.text = scan.category!;
+      notes.add('Category: ${scan.category}');
+    }
+    if (scan.barcode != null) {
+      _barcode.text = scan.barcode!;
+      notes.add('Barcode: ${scan.barcode}');
+    }
+    if (scan.description != null) _description.text = scan.description!;
+    final branchId = _stockBranchId;
+    if (scan.quantity > 0 && branchId != null) {
+      _stock[branchId]!.text = scan.quantity.toString();
+      final branch = BranchScope.instance.activeBranches.firstWhere((b) => b.id == branchId);
+      notes.add('Starting stock: ${scan.quantity} at ${branch.name}, counted in the photo');
+    }
+
+    final checks = <String>[
+      if (scan.existingName != null)
+        'This looks like "${scan.existingName}", which is already in your products. To add stock to it, open it from Products instead.',
+      if (scan.confidence == 'low') 'Some details were hard to read. Check them before saving.',
+      if (scan.photoIssue != null) scan.photoIssue!,
+      'Enter the cost and selling price.',
+      if (scan.scanLimit != null) '${scan.scansUsed} of ${scan.scanLimit} photo scans used this month.',
+    ];
+
+    setState(() {
+      _scanning = false;
+      _scanNotes = notes;
+      _scanWarning = checks.join(' ');
+    });
+    HapticFeedback.lightImpact();
+  }
+
+  Widget _scanCard() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: OwnerTheme.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: OwnerTheme.primary.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.document_scanner_outlined, color: OwnerTheme.primary, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Scan product',
+                        style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Take a photo of the product. The name, category, barcode and count are filled in for you; you add the prices.',
+                      style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_scanning)
+            Row(children: [
+              const SizedBox(
+                  width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: OwnerTheme.primary)),
+              const SizedBox(width: 10),
+              Text('Reading the packaging...', style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textPrimary)),
+            ])
+          else
+            Row(children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _scan(ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera, size: 18),
+                  label: const Text('Take photo'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _scan(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined, size: 18),
+                  label: const Text('Gallery'),
+                ),
+              ),
+            ]),
+          if (!_scanning && _scanNotes.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final note in _scanNotes)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Icon(Icons.check_circle, size: 16, color: OwnerTheme.success),
+                  const SizedBox(width: 6),
+                  Expanded(
+                      child: Text(note, style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textPrimary))),
+                ]),
+              ),
+          ],
+          if (!_scanning && _scanWarning != null) ...[
+            const SizedBox(height: 8),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.info_outline, size: 16, color: OwnerTheme.warning),
+              const SizedBox(width: 6),
+              Expanded(
+                  child: Text(_scanWarning!,
+                      style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary))),
+            ]),
+          ],
+        ],
+      ),
+    );
   }
 
   Future<void> _save() async {
@@ -152,6 +371,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: [
+            if (!_editing) ...[
+              _scanCard(),
+              const SizedBox(height: 12),
+            ],
             _Section(children: [
               _Field(
                 label: 'Name',

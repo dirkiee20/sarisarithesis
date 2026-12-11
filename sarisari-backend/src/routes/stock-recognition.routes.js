@@ -4,7 +4,7 @@ const { authenticate, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { requireFeature, upgradeError } = require('../middleware/plan.middleware');
 const { getLimit, getPlan } = require('../config/plans');
-const { recognizeStockPhoto } = require('../services/stock-recognition.service');
+const { recognizeStockPhoto, identifyProductPhoto } = require('../services/stock-recognition.service');
 
 const router = express.Router();
 router.use(authenticate);
@@ -22,6 +22,29 @@ async function scansThisMonth(tenantId) {
   return result.rows[0].used;
 }
 
+/** Refuses the scan when this month's photo scans are used up. */
+async function checkQuota(req, res) {
+  const limit = getLimit(req.user.subscription_tier, 'photoScansPerMonth');
+  const used = await scansThisMonth(req.tenantId);
+  if (limit !== null && used >= limit) {
+    upgradeError(res, {
+      feature: FEATURE,
+      tier: req.user.subscription_tier,
+      message: `You have used all ${limit} photo scans included in the ${getPlan(req.user.subscription_tier).name} plan this month.`,
+    });
+    return null;
+  }
+  return { used, limit };
+}
+
+async function recordScan(req, metadata) {
+  await pool.query(
+    `INSERT INTO ai_usage_events (tenant_id, user_id, feature, units, metadata)
+     VALUES ($1, $2, $3, 1, $4::jsonb)`,
+    [req.tenantId, req.user.id, FEATURE, JSON.stringify(metadata)]
+  );
+}
+
 // ── POST /api/stock-recognition ────────────────────────────────────────────
 // Body: { image: base64, mediaType?: 'image/jpeg', catalog: [{ ref, name, category }] }
 // Returns the catalog products found in the photo with unit counts. The app
@@ -31,36 +54,48 @@ router.post(
   requireRole('owner', 'manager', 'cashier'),
   requireFeature(FEATURE),
   asyncHandler(async (req, res) => {
-    const limit = getLimit(req.user.subscription_tier, 'photoScansPerMonth');
-    const used = await scansThisMonth(req.tenantId);
-    if (limit !== null && used >= limit) {
-      return upgradeError(res, {
-        feature: FEATURE,
-        tier: req.user.subscription_tier,
-        message: `You have used all ${limit} photo restock scans included in the ${getPlan(req.user.subscription_tier).name} plan this month.`,
-      });
-    }
+    const quota = await checkQuota(req, res);
+    if (!quota) return;
 
     const result = await recognizeStockPhoto(req.body || {});
-
-    await pool.query(
-      `INSERT INTO ai_usage_events (tenant_id, user_id, feature, units, metadata)
-       VALUES ($1, $2, $3, 1, $4::jsonb)`,
-      [
-        req.tenantId,
-        req.user.id,
-        FEATURE,
-        JSON.stringify({
-          matched: result.items.length,
-          unmatched: result.unmatched.length,
-          units: result.items.reduce((sum, item) => sum + item.quantity, 0),
-        }),
-      ]
-    );
+    await recordScan(req, {
+      kind: 'restock',
+      matched: result.items.length,
+      unmatched: result.unmatched.length,
+      units: result.items.reduce((sum, item) => sum + item.quantity, 0),
+    });
 
     res.json({
       ...result,
-      usage: { used: used + 1, limit },
+      usage: { used: quota.used + 1, limit: quota.limit },
+    });
+  })
+);
+
+// ── POST /api/stock-recognition/product ────────────────────────────────────
+// Body: { image: base64, mediaType?, categories: [string], catalog?: [{ ref, name }] }
+// Reads a new product's packaging to fill in the Add product form: name,
+// brand, size, category, description, barcode (if legible) and how many units
+// are in the photo. Counts as one photo scan.
+router.post(
+  '/product',
+  requireRole('owner', 'manager', 'cashier'),
+  requireFeature(FEATURE),
+  asyncHandler(async (req, res) => {
+    const quota = await checkQuota(req, res);
+    if (!quota) return;
+
+    const result = await identifyProductPhoto(req.body || {});
+    await recordScan(req, {
+      kind: 'new_product',
+      recognized: Boolean(result.product),
+      existing: Boolean(result.existing),
+      units: result.product?.quantity || 0,
+    });
+
+    res.json({
+      ...result,
+      usage: { used: quota.used + 1, limit: quota.limit },
     });
   })
 );

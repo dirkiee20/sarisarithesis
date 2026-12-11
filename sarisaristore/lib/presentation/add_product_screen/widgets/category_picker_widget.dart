@@ -15,12 +15,7 @@ class CategoryPickerWidget extends StatefulWidget {
     this.validator,
   });
 
-  @override
-  State<CategoryPickerWidget> createState() => _CategoryPickerWidgetState();
-}
-
-class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
-  final List<Map<String, dynamic>> _categories = [
+  static const List<Map<String, dynamic>> categories = [
     {
       'name': 'Food & Beverages',
       'icon': 'restaurant',
@@ -109,6 +104,17 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
       ]
     },
   ];
+
+  /// The category names a product can have.
+  static List<String> get categoryNames =>
+      categories.map((c) => c['name'] as String).toList();
+
+  @override
+  State<CategoryPickerWidget> createState() => _CategoryPickerWidgetState();
+}
+
+class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
+  List<Map<String, dynamic>> get _categories => CategoryPickerWidget.categories;
 
   void _showCategoryPicker() {
     showModalBottomSheet(

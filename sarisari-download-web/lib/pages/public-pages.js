@@ -345,8 +345,8 @@ function renderFeaturesPage() {
           <p style="color:var(--ink-600);margin-top:8px;font-size:0.92rem;">Pro and Enterprise stores unlock AI sales insights, restock forecasts, and built-in Cashier &amp; Owner assistants.</p>
         </div>
         <div class="card">
-          <h3>Photo Restock Recognition</h3>
-          <p style="color:var(--ink-600);margin-top:8px;font-size:0.92rem;">On supported plans, snap a photo of incoming stock to match items against your catalog and restock faster.</p>
+          <h3>Photo Scan</h3>
+          <p style="color:var(--ink-600);margin-top:8px;font-size:0.92rem;">On supported plans, snap a photo of incoming stock to restock faster, or photograph a new product and the app fills in its name, category and count for you.</p>
         </div>
       </div>
 
@@ -393,8 +393,8 @@ function renderPricingPage({ plansData, user }) {
       if (plan.features?.photo_restock) {
         limitItems.push(
           plan.limits?.photoScansPerMonth === null
-            ? 'Unlimited photo restock scans'
-            : `${plan.limits.photoScansPerMonth} photo scans/month`
+            ? 'Unlimited photo scans (restock & new products)'
+            : `${plan.limits.photoScansPerMonth} photo scans/month (restock & new products)`
         );
       }
       if (plan.features?.priority_support) limitItems.push('Priority support');
