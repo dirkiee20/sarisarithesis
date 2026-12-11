@@ -106,15 +106,22 @@ app.use(
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));
 
+// The automated tests sign in many times a minute; they set
+// DISABLE_RATE_LIMIT=true together with NODE_ENV=test. Never in production.
+const skipRateLimit = () =>
+  process.env.NODE_ENV === 'test' && process.env.DISABLE_RATE_LIMIT === 'true';
+
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
+  skip: skipRateLimit,
   message: { error: 'Too many requests, please try again later.' },
 });
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  skip: skipRateLimit,
   message: { error: 'Too many auth attempts, please try again later.' },
 });
 

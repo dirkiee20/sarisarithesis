@@ -11,7 +11,7 @@
     "seed-admin": "node src/database/seed-admin.js",
     "seed-demo-store": "node src/database/seed-demo-store.js",
     "seed-dirk-store": "node src/database/seed-dirk-store.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test --test-concurrency=1 tests/*.test.js"
   },
   "keywords": [],
   "author": "",
