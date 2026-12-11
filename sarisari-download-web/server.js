@@ -3,10 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { PORT, HOST, PATHS, SITE_URL } = require('./lib/env');
-const { APPS, resolveApkSource, getReleaseMetadata, verifyDownloadTicket } = require('./lib/apk-catalog');
+const { APPS, resolveApkSource, getReleaseMetadata } = require('./lib/apk-catalog');
 const {
   setAuthCookies,
-  clearAuthCookies,
   callBackend,
   callAuthenticatedBackend,
   fetchPublicPlans,
@@ -15,7 +14,6 @@ const {
 const { renderDocument } = require('./lib/layout');
 const publicPages = require('./lib/pages/public-pages');
 const commercePages = require('./lib/pages/commerce-pages');
-const portalPages = require('./lib/pages/portal-pages');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -122,18 +120,9 @@ function parseByteRange(rangeHeader, totalSize) {
   return { start, end };
 }
 
-function serveAuthorizedApk(req, res, appConfig, query) {
-  const ticket = query.get('ticket');
-  const check = verifyDownloadTicket(ticket, appConfig.id);
-  if (!check.valid) {
-    sendJson(res, 403, {
-      error: check.reason,
-      code: 'DOWNLOAD_UNAUTHORIZED',
-      loginUrl: '/login?next=/downloads',
-    });
-    return;
-  }
-
+// The apps are free to download: they do nothing until the store owner signs
+// in, and the plan is checked by the server on every request.
+function serveApk(req, res, appConfig) {
   const source = resolveApkSource(appConfig);
   setSecurityHeaders(res, { noIndex: true });
 
@@ -296,21 +285,6 @@ async function handleBffApi(req, res, pathname, query) {
     return;
   }
 
-  if (pathname === '/api/bff/auth/login' && req.method === 'POST') {
-    const body = await readJsonBody(req);
-    const result = await callBackend('/api/auth/login', {
-      method: 'POST',
-      body,
-      headers: { 'User-Agent': req.headers['user-agent'] || 'SariSari Web' },
-    });
-    if (result.ok && result.data?.accessToken) {
-      setAuthCookies(res, result.data.accessToken, result.data.refreshToken);
-      const { accessToken: _a, refreshToken: _r, ...safePayload } = result.data;
-      return sendJson(res, result.status, safePayload);
-    }
-    return sendJson(res, result.status, result.data);
-  }
-
   if (pathname === '/api/bff/auth/register' && req.method === 'POST') {
     const body = await readJsonBody(req);
     const result = await callBackend('/api/auth/register', {
@@ -326,12 +300,6 @@ async function handleBffApi(req, res, pathname, query) {
     return sendJson(res, result.status, result.data);
   }
 
-  if (pathname === '/api/bff/auth/logout' && req.method === 'POST') {
-    await callAuthenticatedBackend(req, res, '/api/auth/logout', { method: 'POST', body: {} }).catch(() => {});
-    clearAuthCookies(res);
-    return sendJson(res, 200, { message: 'Signed out' });
-  }
-
   if (pathname === '/api/bff/auth/forgot-password' && req.method === 'POST') {
     const body = await readJsonBody(req);
     const result = await callBackend('/api/auth/forgot-password', { method: 'POST', body });
@@ -342,6 +310,12 @@ async function handleBffApi(req, res, pathname, query) {
     const body = await readJsonBody(req);
     const result = await callBackend('/api/auth/reset-password', { method: 'POST', body });
     return sendJson(res, result.status, result.data);
+  }
+
+  // Signing up leaves a short-lived session cookie so the checkout page can
+  // create and pay its order. Nothing else is reachable through it.
+  if (!pathname.startsWith('/api/bff/checkout/')) {
+    return sendJson(res, 404, { error: 'Not found' });
   }
 
   const backendPath =
@@ -356,16 +330,6 @@ async function handleBffApi(req, res, pathname, query) {
   return sendJson(res, result.status, result.data);
 }
 
-const PORTAL_SECTIONS = {
-  '/portal': 'overview',
-  '/portal/subscription': 'subscription',
-  '/portal/billing': 'billing',
-  '/portal/downloads': 'downloads',
-  '/portal/devices': 'devices',
-  '/portal/settings': 'settings',
-  '/portal/security': 'security',
-  '/portal/support': 'support',
-};
 
 const server = http.createServer(async (req, res) => {
   const requestUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -386,7 +350,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         'text/plain; charset=utf-8',
-        `User-agent: *\nAllow: /\nDisallow: /portal\nDisallow: /checkout\nDisallow: /login\nDisallow: /register\nDisallow: /forgot-password\nDisallow: /reset-password\nDisallow: /api/\nSitemap: ${SITE_URL}/sitemap.xml\n`
+        `User-agent: *\nAllow: /\nDisallow: /checkout\nDisallow: /register\nDisallow: /welcome\nDisallow: /forgot-password\nDisallow: /reset-password\nDisallow: /api/\nSitemap: ${SITE_URL}/sitemap.xml\n`
       );
     }
 
@@ -420,11 +384,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/downloads/sarisari-cashier.apk') {
-      return serveAuthorizedApk(req, res, APPS.cashier, query);
+      return serveApk(req, res, APPS.cashier);
     }
 
     if (pathname === '/downloads/sarisari-owner.apk') {
-      return serveAuthorizedApk(req, res, APPS.owner, query);
+      return serveApk(req, res, APPS.owner);
     }
 
     if (pathname.startsWith('/api/bff/')) {
@@ -439,13 +403,21 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const user = await getCurrentSessionUser(req, res);
+    // Old links from earlier app versions and bookmarks.
+    if (pathname === '/login' || pathname === '/portal' || pathname.startsWith('/portal/')) {
+      setSecurityHeaders(res);
+      res.writeHead(302, { Location: '/downloads' });
+      res.end();
+      return;
+    }
+
+    const user = pathname === '/checkout' ? await getCurrentSessionUser(req, res) : null;
 
     if (pathname === '/') {
       const plansData = await fetchPublicPlans();
       const html = renderDocument({
         title: 'SariSari Pro — Offline POS & Live Owner Analytics for Sari-Sari Stores',
-        description: 'Official SariSari Pro software platform. Compare plans, subscribe, manage your store account, and download the Cashier and Owner Android apps.',
+        description: 'Official SariSari Pro website. Compare plans, subscribe, and download the Cashier and Owner Android apps.',
         canonicalPath: '/',
         currentPath: pathname,
         user,
@@ -513,25 +485,16 @@ const server = http.createServer(async (req, res) => {
         getReleaseMetadata(APPS.cashier),
         getReleaseMetadata(APPS.owner),
       ]);
-      let entitlement = null;
-      if (user) {
-        const entRes = await callAuthenticatedBackend(req, res, '/api/releases/entitlement').catch(() => null);
-        entitlement = entRes?.ok ? entRes.data?.entitlement : null;
-      }
       return sendHtml(
         res,
         200,
         renderDocument({
           title: 'Download Center — SariSari Pro Android APKs',
-          description: 'Download authorized Android APK installers for SariSari Pro Cashier and Owner apps.',
+          description: 'Download the SariSari Pro Cashier and Owner Android apps.',
           canonicalPath: '/downloads',
           currentPath: pathname,
           user,
-          bodyHtml: publicPages.renderDownloadsPage({
-            releases: { cashier, owner },
-            user,
-            entitlement,
-          }),
+          bodyHtml: publicPages.renderDownloadsPage({ releases: { cashier, owner } }),
         })
       );
     }
@@ -618,23 +581,6 @@ const server = http.createServer(async (req, res) => {
       );
     }
 
-    if (pathname === '/login') {
-      return sendHtml(
-        res,
-        200,
-        renderDocument({
-          title: 'Sign In — SariSari Pro',
-          description: 'Sign in to your SariSari Pro account.',
-          canonicalPath: '/login',
-          noIndex: true,
-          currentPath: pathname,
-          user,
-          bodyHtml: commercePages.renderLoginPage({ query }),
-        }),
-        { noIndex: true }
-      );
-    }
-
     if (pathname === '/register') {
       const plansData = await fetchPublicPlans();
       return sendHtml(
@@ -706,22 +652,17 @@ const server = http.createServer(async (req, res) => {
       );
     }
 
-    if (PORTAL_SECTIONS[pathname]) {
+    if (pathname === '/welcome') {
       return sendHtml(
         res,
-        user ? 200 : 401,
+        200,
         renderDocument({
-          title: 'Customer Portal — SariSari Pro',
-          description: 'Manage your SariSari Pro subscription, billing, devices, and downloads.',
-          canonicalPath: pathname,
+          title: 'Welcome — SariSari Pro',
+          description: 'Your SariSari Pro store account is ready.',
+          canonicalPath: '/welcome',
           noIndex: true,
           currentPath: pathname,
-          user,
-          bodyHtml: portalPages.renderPortalPage({
-            activeSection: PORTAL_SECTIONS[pathname],
-            user,
-          }),
-          pageScript: '/js/portal.js',
+          bodyHtml: commercePages.renderWelcomePage(),
         }),
         { noIndex: true }
       );

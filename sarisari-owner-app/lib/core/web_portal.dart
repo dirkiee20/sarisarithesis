@@ -9,11 +9,6 @@ class WebPortal {
     defaultValue: 'https://sarisari-download-web-production.up.railway.app',
   );
 
-  static const bool websiteFirstBilling = bool.fromEnvironment(
-    'WEBSITE_FIRST_BILLING',
-    defaultValue: true,
-  );
-
   static const MethodChannel _channel = MethodChannel('com.sarisaripro/browser');
 
   static Uri buildUri(String path, {Map<String, String>? query}) {

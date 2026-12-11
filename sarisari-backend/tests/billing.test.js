@@ -21,6 +21,23 @@ test.after(() => server.stop());
 
 const pay = (owner, body) => api('POST', '/api/subscription/payment-submissions', { token: owner.token, body });
 
+test('signing up for a paid plan starts on Free until a payment is confirmed', async () => {
+  const id = unique();
+  for (const extra of [{}, { paymentSimulation: { enabled: true, status: 'approved', reference: 'SIM-1' } }, { websiteFlow: true }]) {
+    const res = await api('POST', '/api/auth/register', {
+      body: { businessName: `Paid signup ${id}${Object.keys(extra).join('')}`, ownerName: 'Test Owner',
+        email: `paid-${id}-${Object.keys(extra).length ? Object.keys(extra)[0] : 'plain'}@test.local`,
+        password: 'secret123', subscriptionTier: 'enterprise', ...extra },
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.data.tenant.subscriptionTier, 'free', `no free upgrade via ${JSON.stringify(extra)}`);
+    assert.equal(res.data.tenant.paymentMode, 'pay_after_signup');
+    assert.equal(res.data.tenant.subscriptionStatus, 'active');
+    const info = await api('GET', '/api/subscription', { token: res.data.accessToken });
+    assert.equal(info.data.plan.tier, 'free');
+  }
+});
+
 test('upgrading from Free to Pro with a GCash reference', async () => {
   const owner = await registerStore(api, 'Upgrade');
   const ref = `GC${unique()}`;

@@ -31,14 +31,6 @@
 
   window.sarisariTrack = trackEvent;
 
-  // Logout
-  document.querySelectorAll('[data-logout-btn]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      await fetch('/api/bff/auth/logout', { method: 'POST' });
-      window.location.href = '/';
-    });
-  });
-
   // Copy buttons
   document.querySelectorAll('[data-copy-text]').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -172,12 +164,12 @@
     },
     entitlements: {
       badge: 'Website + Apps • Connected',
-      title: 'Purchase once on the web, unlock everywhere',
-      desc: 'Select your subscription, submit payment verification, and manage invoices in the Customer Portal. Both Android apps read your active plan automatically on sign-in.',
+      title: 'Pay on the website or in the app',
+      desc: 'Create your store and pay by GCash, Maya or bank transfer here, or from the Owner app. Sign in to the apps with the same email; your plan, due date and receipts show under Account.',
       bullets: [
-        'Single account across website, Cashier app, and Owner app',
-        'Server-verified signed APK downloads with SHA-256 checksums',
-        'Automatic entitlement refresh with offline caching for cashiers',
+        'One store account for the Owner app and the Cashier app',
+        'Plan unlocks as soon as the payment is confirmed',
+        'Plan refreshes automatically, with offline caching for cashiers',
       ],
     },
   };
@@ -263,95 +255,17 @@
     osEl.textContent = os;
   }
 
-  // Authorized download buttons
-  document.querySelectorAll('[data-authorized-download]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const appId = btn.getAttribute('data-authorized-download');
-      const original = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = 'Authorizing download...';
-      try {
-        const res = await fetch(`/api/bff/releases/${encodeURIComponent(appId)}/authorize`, {
-          method: 'POST',
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          window.sarisariToast?.(data?.error || 'Download authorization failed');
-          return;
-        }
-        trackEvent('download_authorized', { appId });
-        window.sarisariToast?.('Authorized! Starting APK download...');
-        window.location.href = data.downloadUrl;
-      } catch {
-        window.sarisariToast?.('Unable to authorize download right now');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = original;
-      }
-    });
-  });
-
-  // Activate Free Plan CTA on /downloads
-  document.getElementById('activate-free-btn')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      const res = await fetch('/api/bff/subscription/activate-free', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) {
-        window.sarisariToast?.(data?.error || 'Could not activate Free plan');
-        btn.disabled = false;
-        return;
-      }
-      window.location.reload();
-    } catch {
-      window.sarisariToast?.('Network error');
-      btn.disabled = false;
-    }
-  });
-
-  // Login Form
-  const loginForm = document.getElementById('login-form');
-  if (loginForm) {
-    loginForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const errBox = document.getElementById('auth-error');
-      const btn = document.getElementById('login-submit');
-      errBox.hidden = true;
-      btn.disabled = true;
-      btn.textContent = 'Signing in...';
-
-      const formData = new FormData(loginForm);
-      try {
-        const res = await fetch('/api/bff/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: formData.get('email'),
-            password: formData.get('password'),
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          errBox.textContent = data?.error || 'Invalid email or password';
-          errBox.hidden = false;
-          return;
-        }
-        const nextUrl = loginForm.getAttribute('data-next') || '/portal';
-        window.location.href = nextUrl.startsWith('/') ? nextUrl : '/portal';
-      } catch {
-        errBox.textContent = 'Unable to connect to authentication server.';
-        errBox.hidden = false;
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Sign In';
-      }
-    });
-  }
-
   // Register Form
   const registerForm = document.getElementById('register-form');
+  const registerPlan = document.getElementById('reg-plan');
+  const registerSubmitLabel = () =>
+    registerPlan?.value === 'free' ? 'Create Free Account' : 'Continue to Payment';
   if (registerForm) {
+    const submitBtn = document.getElementById('register-submit');
+    submitBtn.textContent = registerSubmitLabel();
+    registerPlan?.addEventListener('change', () => {
+      submitBtn.textContent = registerSubmitLabel();
+    });
     trackEvent('register_started');
     registerForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -382,7 +296,6 @@
             phone: formData.get('phone') || undefined,
             password: formData.get('password'),
             subscriptionTier: tier,
-            websiteFlow: true,
           }),
         });
         const data = await res.json();
@@ -394,13 +307,17 @@
           errBox.hidden = false;
           return;
         }
-        window.location.href = `/checkout?plan=${encodeURIComponent(tier)}&months=${encodeURIComponent(months)}`;
+        trackEvent('register_completed', { tier });
+        window.location.href =
+          tier === 'free'
+            ? '/welcome'
+            : `/checkout?plan=${encodeURIComponent(tier)}&months=${encodeURIComponent(months)}`;
       } catch {
         errBox.textContent = 'Unable to reach registration service.';
         errBox.hidden = false;
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Continue to Checkout';
+        btn.textContent = registerSubmitLabel();
       }
     });
   }
@@ -419,7 +336,9 @@
       });
       const data = await res.json();
       box.className = `alert ${res.ok ? 'alert-success' : 'alert-error'}`;
-      box.textContent = data?.message || data?.error || 'Request submitted.';
+      box.textContent = res.ok
+        ? 'Request received. If this email has a SariSari Pro account, our team will send you a reset link by text or email, usually within one business day.'
+        : data?.error || data?.errors?.[0]?.msg || 'Could not send the request.';
       box.hidden = false;
     });
   }
@@ -440,8 +359,11 @@
       });
       const data = await res.json();
       box.className = `alert ${res.ok ? 'alert-success' : 'alert-error'}`;
-      box.textContent = data?.message || data?.error || 'Done.';
+      box.textContent = res.ok
+        ? 'Your password has been changed. Sign in to the SariSari Pro app with your new password.'
+        : data?.error || data?.errors?.[0]?.msg || 'Could not reset the password.';
       box.hidden = false;
+      if (res.ok) resetForm.querySelector('button[type=submit]').disabled = true;
     });
   }
 

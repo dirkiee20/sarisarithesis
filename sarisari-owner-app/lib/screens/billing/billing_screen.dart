@@ -4,14 +4,17 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/billing_service.dart';
 import '../../core/owner_data_service.dart';
-import '../../core/web_portal.dart';
 import '../../theme/owner_theme.dart';
 import 'pay_screen.dart';
 import 'plans_screen.dart';
 
 /// The store's plan, what's due, how to pay, and past payments.
 class BillingScreen extends StatefulWidget {
-  const BillingScreen({super.key});
+  const BillingScreen({super.key, this.payTier});
+
+  /// When set (for example right after signing up for a paid plan), the
+  /// pay screen for this tier opens as soon as billing has loaded.
+  final String? payTier;
 
   @override
   State<BillingScreen> createState() => _BillingScreenState();
@@ -27,7 +30,10 @@ class _BillingScreenState extends State<BillingScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _load().then((_) {
+      final tier = widget.payTier;
+      if (mounted && tier != null && _info != null) _pay(tier: tier);
+    });
   }
 
   Future<void> _load() async {
@@ -38,7 +44,10 @@ class _BillingScreenState extends State<BillingScreen> {
     try {
       const service = BillingService();
       final results = await Future.wait([service.load(), service.history()]);
-      final history = results[1] as ({List<SubscriptionPayment> payments, List<PaymentSubmission> submissions});
+      final history = results[1] as ({
+        List<SubscriptionPayment> payments,
+        List<PaymentSubmission> submissions
+      });
       if (!mounted) return;
       setState(() {
         _info = results[0] as BillingInfo;
@@ -49,7 +58,8 @@ class _BillingScreenState extends State<BillingScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = OwnerDataService.errorMessage(e, fallback: 'Unable to load billing.');
+        _error = OwnerDataService.errorMessage(e,
+            fallback: 'Unable to load billing.');
         _loading = false;
       });
     }
@@ -59,10 +69,6 @@ class _BillingScreenState extends State<BillingScreen> {
     final info = _info;
     if (info == null) return;
     final targetTier = tier ?? (info.tier == 'free' ? 'pro' : info.tier);
-    if (WebPortal.websiteFirstBilling) {
-      await WebPortal.openPath(context, '/checkout', query: {'plan': targetTier});
-      return;
-    }
     final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => PayScreen(info: info, tier: targetTier),
     ));
@@ -72,10 +78,6 @@ class _BillingScreenState extends State<BillingScreen> {
   Future<void> _changePlan() async {
     final info = _info;
     if (info == null) return;
-    if (WebPortal.websiteFirstBilling) {
-      await WebPortal.openPath(context, '/pricing');
-      return;
-    }
     final tier = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => PlansScreen(currentTier: info.tier)),
     );
@@ -112,7 +114,8 @@ class _BillingScreenState extends State<BillingScreen> {
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text(_error!, textAlign: TextAlign.center),
                       const SizedBox(height: 12),
-                      ElevatedButton(onPressed: _load, child: const Text('Retry')),
+                      ElevatedButton(
+                          onPressed: _load, child: const Text('Retry')),
                     ]),
                   ),
                 )
@@ -121,11 +124,16 @@ class _BillingScreenState extends State<BillingScreen> {
                   child: ListView(
                     padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 4.h),
                     children: [
-                      _PlanCard(info: info!, onPay: () => _pay(), onChangePlan: _changePlan),
+                      _PlanCard(
+                          info: info!,
+                          onPay: () => _pay(),
+                          onChangePlan: _changePlan),
                       if (info.latestSubmission != null &&
                           info.latestSubmission!.status != 'confirmed') ...[
                         SizedBox(height: 1.5.h),
-                        _SubmissionBanner(submission: info.latestSubmission!, onRetry: () => _pay()),
+                        _SubmissionBanner(
+                            submission: info.latestSubmission!,
+                            onRetry: () => _pay()),
                       ],
                       SizedBox(height: 2.5.h),
                       const _SectionTitle('Payment history'),
@@ -150,7 +158,8 @@ class _BillingScreenState extends State<BillingScreen> {
 }
 
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.info, required this.onPay, required this.onChangePlan});
+  const _PlanCard(
+      {required this.info, required this.onPay, required this.onChangePlan});
   final BillingInfo info;
   final VoidCallback onPay;
   final VoidCallback onChangePlan;
@@ -175,43 +184,60 @@ class _PlanCard extends StatelessWidget {
     final isFree = info.tier == 'free';
     return Container(
       padding: EdgeInsets.all(4.w),
-      decoration: BoxDecoration(gradient: OwnerTheme.headerGradient, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+          gradient: OwnerTheme.headerGradient,
+          borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Text('${info.planName} plan',
-                  style: GoogleFonts.inter(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                  style: GoogleFonts.inter(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800)),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: _stateColor.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(99),
                   border: Border.all(color: _stateColor.withValues(alpha: 0.5)),
                 ),
                 child: Text(isFree ? 'Free' : _shortState(info.state),
-                    style: GoogleFonts.inter(color: _stateColor, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                    style: GoogleFonts.inter(
+                        color: _stateColor,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800)),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            isFree ? 'No monthly payment' : '${peso(info.monthlyPrice)} / month · VAT included',
-            style: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+            isFree
+                ? 'No monthly payment'
+                : '${peso(info.monthlyPrice)} / month · VAT included',
+            style: GoogleFonts.inter(
+                color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
           ),
           if (!isFree) ...[
             const SizedBox(height: 14),
             Row(
               children: [
-                _HeaderStat(label: 'Next due date', value: prettyDate(info.nextDueDate)),
-                _HeaderStat(label: 'Amount due', value: peso(info.monthlyPrice)),
+                _HeaderStat(
+                    label: 'Next due date',
+                    value: prettyDate(info.nextDueDate)),
+                _HeaderStat(
+                    label: 'Amount due', value: peso(info.monthlyPrice)),
               ],
             ),
             const SizedBox(height: 12),
             Text(info.stateLabel,
-                style: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5)),
+                style: GoogleFonts.inter(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 12.5)),
           ],
           const SizedBox(height: 16),
           Row(
@@ -221,11 +247,13 @@ class _PlanCard extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: info.hasPendingPayment ? null : onPay,
                     icon: const Icon(Icons.payments_outlined, size: 18),
-                    label: Text(info.hasPendingPayment ? 'Payment sent' : 'Pay now'),
+                    label: Text(
+                        info.hasPendingPayment ? 'Payment sent' : 'Pay now'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: OwnerTheme.primary,
-                      disabledBackgroundColor: Colors.white.withValues(alpha: 0.3),
+                      disabledBackgroundColor:
+                          Colors.white.withValues(alpha: 0.3),
                       disabledForegroundColor: Colors.white,
                     ),
                   ),
@@ -236,7 +264,8 @@ class _PlanCard extends StatelessWidget {
                   onPressed: info.hasPendingPayment ? null : onChangePlan,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+                    side:
+                        BorderSide(color: Colors.white.withValues(alpha: 0.5)),
                   ),
                   child: Text(isFree ? 'Upgrade plan' : 'Change plan'),
                 ),
@@ -248,7 +277,8 @@ class _PlanCard extends StatelessWidget {
     );
   }
 
-  static String _shortState(String state) => const {
+  static String _shortState(String state) =>
+      const {
         'current': 'Paid up',
         'due_soon': 'Due soon',
         'due_today': 'Due today',
@@ -267,8 +297,14 @@ class _HeaderStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(value, style: GoogleFonts.inter(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-          Text(label, style: GoogleFonts.inter(color: Colors.white.withValues(alpha: 0.6), fontSize: 11.5)),
+          Text(value,
+              style: GoogleFonts.inter(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700)),
+          Text(label,
+              style: GoogleFonts.inter(
+                  color: Colors.white.withValues(alpha: 0.6), fontSize: 11.5)),
         ]),
       );
 }
@@ -293,31 +329,44 @@ class _SubmissionBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(rejected ? Icons.error_outline_rounded : Icons.hourglass_top_rounded, color: color),
+          Icon(
+              rejected
+                  ? Icons.error_outline_rounded
+                  : Icons.hourglass_top_rounded,
+              color: color),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(rejected ? 'Payment not accepted' : 'Waiting for confirmation',
-                    style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: color)),
+                Text(
+                    rejected
+                        ? 'Payment not accepted'
+                        : 'Waiting for confirmation',
+                    style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w800, color: color)),
                 const SizedBox(height: 2),
                 Text(
                   '${peso(submission.amount)} by ${submission.method} · ref ${submission.reference} · sent ${submission.sentOn}',
-                  style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary),
+                  style: GoogleFonts.inter(
+                      fontSize: 12.5, color: OwnerTheme.textSecondary),
                 ),
                 if (rejected && submission.reviewNote.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(submission.reviewNote, style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textPrimary)),
+                  Text(submission.reviewNote,
+                      style: GoogleFonts.inter(
+                          fontSize: 12.5, color: OwnerTheme.textPrimary)),
                 ],
                 if (!rejected)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text('We usually confirm within one business day.',
-                        style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textMuted)),
+                        style: GoogleFonts.inter(
+                            fontSize: 12, color: OwnerTheme.textMuted)),
                   ),
                 if (rejected && onRetry != null)
-                  TextButton(onPressed: onRetry, child: const Text('Send again')),
+                  TextButton(
+                      onPressed: onRetry, child: const Text('Send again')),
               ],
             ),
           ),
@@ -351,26 +400,36 @@ class _PaymentTile extends StatelessWidget {
               color: OwnerTheme.accent.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(Icons.receipt_long_rounded, color: OwnerTheme.accent),
+            child: const Icon(Icons.receipt_long_rounded,
+                color: OwnerTheme.accent),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${p.tier[0].toUpperCase()}${p.tier.substring(1)} · ${p.months} month${p.months == 1 ? '' : 's'}',
-                    style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 13.5)),
-                Text(p.covers, style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary)),
-                Text('Paid ${p.paidOn} · ${p.method}${p.reference.isEmpty ? '' : ' · ${p.reference}'}',
-                    style: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.textMuted)),
+                Text(
+                    '${p.tier[0].toUpperCase()}${p.tier.substring(1)} · ${p.months} month${p.months == 1 ? '' : 's'}',
+                    style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700, fontSize: 13.5)),
+                Text(p.covers,
+                    style: GoogleFonts.inter(
+                        fontSize: 12, color: OwnerTheme.textSecondary)),
+                Text(
+                    'Paid ${p.paidOn} · ${p.method}${p.reference.isEmpty ? '' : ' · ${p.reference}'}',
+                    style: GoogleFonts.inter(
+                        fontSize: 11.5, color: OwnerTheme.textMuted)),
               ],
             ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(peso(p.amount), style: GoogleFonts.inter(fontWeight: FontWeight.w800)),
-              Text('VAT ${peso(p.vat)}', style: GoogleFonts.inter(fontSize: 11, color: OwnerTheme.textMuted)),
+              Text(peso(p.amount),
+                  style: GoogleFonts.inter(fontWeight: FontWeight.w800)),
+              Text('VAT ${peso(p.vat)}',
+                  style: GoogleFonts.inter(
+                      fontSize: 11, color: OwnerTheme.textMuted)),
             ],
           ),
         ],
@@ -385,7 +444,10 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(text,
-      style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary));
+      style: GoogleFonts.inter(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: OwnerTheme.textPrimary));
 }
 
 class _Empty extends StatelessWidget {
@@ -400,6 +462,8 @@ class _Empty extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: OwnerTheme.border),
         ),
-        child: Text(text, style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textMuted)),
+        child: Text(text,
+            style:
+                GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textMuted)),
       );
 }

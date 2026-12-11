@@ -28,10 +28,7 @@ function renderHeader({ currentPath, user }) {
     return `<a href="${item.href}" class="${active ? 'is-active' : ''}">${escapeHtml(item.label)}</a>`;
   }).join('');
 
-  const authActions = user
-    ? `<a href="/portal" class="btn btn-secondary btn-sm">Customer Portal</a>
-       <button type="button" class="btn btn-primary btn-sm" data-logout-btn>Sign Out</button>`
-    : `<a href="/login" class="btn btn-ghost btn-sm">Sign In</a>
+  const actions = `<a href="/downloads" class="btn btn-ghost btn-sm">Download Apps</a>
        <a href="/pricing" class="btn btn-primary btn-sm">Get Started</a>`;
 
   return `
@@ -47,7 +44,7 @@ function renderHeader({ currentPath, user }) {
         ${navLinks}
       </nav>
       <div class="nav-actions">
-        ${authActions}
+        ${actions}
       </div>
       <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle navigation menu">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -58,14 +55,10 @@ function renderHeader({ currentPath, user }) {
     <div class="mobile-drawer" id="mobile-drawer">
       <div class="mobile-drawer-links">
         ${mobileLinks}
-        ${user ? '<a href="/portal">Customer Portal</a>' : '<a href="/login">Sign In</a>'}
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        ${
-          user
-            ? '<a href="/portal/downloads" class="btn btn-primary btn-block">Download Apps</a>'
-            : '<a href="/pricing" class="btn btn-primary btn-block">Get Started</a>'
-        }
+        <a href="/downloads" class="btn btn-secondary btn-block">Download Apps</a>
+        <a href="/pricing" class="btn btn-primary btn-block">Get Started</a>
       </div>
     </div>
   </header>`;
@@ -101,7 +94,6 @@ function renderFooter() {
             <li><a href="/help">Help Center</a></li>
             <li><a href="/faq">Frequently Asked Questions</a></li>
             <li><a href="/contact">Contact Support</a></li>
-            <li><a href="/portal">Customer Portal</a></li>
           </ul>
         </div>
         <div class="footer-col">
@@ -161,7 +153,7 @@ function renderDocument({
   <link rel="stylesheet" href="/css/design-system.css">
   ${jsonLd}
 </head>
-<body data-authenticated="${user ? 'true' : 'false'}">
+<body>
   ${renderHeader({ currentPath, user })}
   <main id="main-content">${bodyHtml}</main>
   ${renderFooter()}

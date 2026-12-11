@@ -103,7 +103,7 @@
       successArea.hidden = false;
       setSuccessTone('warning');
       successTitle.textContent = 'Payment received — verification pending';
-      successDesc.textContent = `Reference ${s.submissionReference || '-'} for ${formatMoney(s.totalAmount)} (${s.planName}, ${s.months} month${s.months === 1 ? '' : 's'}) is awaiting confirmation. Downloads unlock as soon as it is confirmed. You can check the status anytime in Billing & Invoices.`;
+      successDesc.textContent = `Reference ${s.submissionReference || '-'} for ${formatMoney(s.totalAmount)} (${s.planName}, ${s.months} month${s.months === 1 ? '' : 's'}) is awaiting confirmation, usually within one business day. You can sign in to the app now: the store runs on Free until then, and the app shows the payment status under Account.`;
       return;
     }
 
@@ -134,9 +134,7 @@
 
   function setSuccessTone(tone) {
     const box = document.getElementById('co-success-box');
-    const dl = document.getElementById('co-download-btn');
     if (box) box.className = `alert alert-${tone}`;
-    if (dl) dl.hidden = tone !== 'success';
   }
 
   async function createSession(tier, months, method) {

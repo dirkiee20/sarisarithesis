@@ -80,35 +80,22 @@ router.post(
       phone,
       address,
       subscriptionTier = 'free',
-      websiteFlow = false,
-      paymentSimulation,
     } = req.body;
+    // Every new store starts active on the Free plan, whether it signs up in
+    // the owner app or on the website. A paid plan starts only when an admin
+    // confirms the payment (GCash, Maya or bank reference), so nothing the
+    // client sends can unlock a paid plan by itself.
     const requestedTier = ['free', 'pro', 'enterprise'].includes(subscriptionTier)
       ? subscriptionTier
       : 'free';
-
-    // Under website-first purchasing, paid tiers require verified website checkout
-    // before activation rather than client-side simulation.
-    const isLegacySimulation =
-      !websiteFlow &&
-      requestedTier !== 'free' &&
-      paymentSimulation &&
-      paymentSimulation.enabled === true;
-    const initialTier = isLegacySimulation ? requestedTier : 'free';
-    const initialStatus =
-      websiteFlow && requestedTier !== 'free' ? 'inactive' : 'active';
+    const initialTier = 'free';
+    const initialStatus = 'active';
 
     const registrationSettings = {
       registrationPayment: {
-        mode:
-          initialTier === 'free'
-            ? websiteFlow && requestedTier !== 'free'
-              ? 'pending_website_checkout'
-              : 'free_plan'
-            : 'simulation',
+        mode: requestedTier === 'free' ? 'free_plan' : 'pay_after_signup',
         intendedTier: requestedTier,
-        status: initialStatus === 'active' ? 'approved' : 'pending_checkout',
-        simulatedAt: new Date().toISOString(),
+        status: 'approved',
       },
     };
 

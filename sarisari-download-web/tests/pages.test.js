@@ -1,10 +1,9 @@
 // Starts the website with the backend unreachable and checks that public
-// pages render, private areas stay closed and files are not exposed.
+// pages render, old sign-in pages redirect and files are not exposed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
 process.env.BACKEND_API_URL = 'http://127.0.0.1:9'; // nothing listens here
-process.env.DOWNLOAD_SIGNING_SECRET = 'test-download-secret';
 const { server } = require('../server');
 
 let base;
@@ -18,7 +17,7 @@ const get = (path, opts) => fetch(base + path, { redirect: 'manual', ...opts });
 
 const PUBLIC_PAGES = [
   '/', '/product', '/features', '/pricing', '/downloads', '/changelog', '/help', '/faq',
-  '/contact', '/login', '/register', '/forgot-password', '/reset-password?token=abc',
+  '/contact', '/register', '/welcome', '/checkout', '/forgot-password', '/reset-password?token=abc',
 ];
 
 for (const path of PUBLIC_PAGES) {
@@ -36,27 +35,40 @@ test('health check answers', async () => {
   assert.equal(res.status, 200);
 });
 
-test('robots.txt keeps the portal and checkout out of search engines', async () => {
+test('robots.txt keeps checkout and sign-up pages out of search engines', async () => {
   const text = await (await get('/robots.txt')).text();
-  assert.match(text, /Disallow: \/portal/);
   assert.match(text, /Disallow: \/checkout/);
+  assert.match(text, /Disallow: \/register/);
 });
 
-test('portal needs a signed-in session', async () => {
-  const res = await get('/portal');
-  assert.ok([302, 303, 401].includes(res.status), `got ${res.status}`);
+test('the old sign-in and portal pages redirect to downloads', async () => {
+  for (const path of ['/login', '/portal', '/portal/billing']) {
+    const res = await get(path);
+    assert.equal(res.status, 302, `${path} gave ${res.status}`);
+    assert.equal(res.headers.get('location'), '/downloads');
+  }
 });
 
-test('portal API needs a signed-in session', async () => {
-  const res = await get('/api/bff/subscription');
-  assert.equal(res.status, 401);
+test('only checkout calls pass through to the backend', async () => {
+  for (const path of ['/api/bff/subscription', '/api/bff/auth/me', '/api/bff/admin/users']) {
+    const res = await get(path);
+    assert.equal(res.status, 404, `${path} gave ${res.status}`);
+  }
 });
 
-test('APK download without a ticket is refused', async () => {
+test('APK downloads need no sign-in', async () => {
   const res = await get('/downloads/sarisari-owner.apk');
-  assert.equal(res.status, 403);
-  const body = await res.json();
-  assert.equal(body.code, 'DOWNLOAD_UNAUTHORIZED');
+  // 200 when the file is bundled, 302 when hosted elsewhere, 404 when no build exists yet.
+  assert.ok([200, 302, 404].includes(res.status), `got ${res.status}`);
+  assert.notEqual(res.status, 401);
+  assert.notEqual(res.status, 403);
+  await res.body?.cancel();
+});
+
+test('downloads page links straight to the installers', async () => {
+  const html = await (await get('/downloads')).text();
+  assert.doesNotMatch(html, /Sign In to Download/);
+  assert.doesNotMatch(html, /\/portal/);
 });
 
 test('the downloads folder cannot be browsed directly', async () => {

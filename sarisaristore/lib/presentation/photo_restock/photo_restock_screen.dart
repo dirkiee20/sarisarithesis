@@ -6,7 +6,6 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
-import '../../core/web_portal.dart';
 import '../../services/plan_service.dart';
 import '../../services/product_service.dart';
 import '../../services/on_device/on_device_stock_recognizer.dart';
@@ -306,10 +305,10 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
               SizedBox(height: 1.h),
             ],
             if (_upgradeRequired) ...[
-              ElevatedButton.icon(
-                onPressed: () => WebPortal.openPath(context, '/pricing'),
-                icon: const Icon(Icons.open_in_browser_rounded),
-                label: const Text('View plans on website'),
+              Text(
+                'The store owner can upgrade in the Owner app: Account → Plan & Upgrade.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               SizedBox(height: 1.h),
             ],

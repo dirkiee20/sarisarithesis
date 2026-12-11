@@ -3,7 +3,6 @@ import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/branch_scope.dart';
-import '../../core/web_portal.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
@@ -187,11 +186,13 @@ class _AccountScreenState extends State<AccountScreen> {
                 _ActionRow(
                     icon: Icons.storefront_outlined,
                     label: 'Branches',
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.branches)),
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.branches)),
                 _ActionRow(
                     icon: Icons.schedule_outlined,
                     label: 'Shifts & cash count',
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.shifts)),
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.shifts)),
                 _ActionRow(
                     icon: Icons.menu_book_outlined,
                     label: 'Utang (who owes)',
@@ -216,20 +217,16 @@ class _AccountScreenState extends State<AccountScreen> {
               child: _SectionCard(title: 'Subscription', children: [
                 _ActionRow(
                     icon: Icons.upgrade_rounded,
-                    label: WebPortal.websiteFirstBilling
-                        ? 'View Plans & Upgrade'
-                        : 'Plan & Upgrade',
+                    label: 'Plan & Upgrade',
                     iconColor: OwnerTheme.primary,
                     labelColor: OwnerTheme.primary,
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.billing)),
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.billing)),
                 _ActionRow(
                     icon: Icons.receipt_outlined,
                     label: 'Billing & Payments',
-                    onTap: () => Navigator.pushNamed(context, AppRoutes.billing)),
-                _ActionRow(
-                    icon: Icons.open_in_browser_rounded,
-                    label: 'Manage Account on Website',
-                    onTap: () => WebPortal.openPath(context, '/portal')),
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.billing)),
               ]),
             ),
           ),

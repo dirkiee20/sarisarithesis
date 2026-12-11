@@ -51,7 +51,9 @@ class AppRoutes {
     reports: (_) => const ReportsScreen(),
     account: (_) => const AccountScreen(),
     branches: (_) => const BranchesScreen(),
-    billing: (_) => const BillingScreen(),
+    billing: (context) => BillingScreen(
+          payTier: ModalRoute.of(context)?.settings.arguments as String?,
+        ),
     shifts: (_) => const ShiftsScreen(),
     utang: (_) => const ReceivablesScreen(),
   };

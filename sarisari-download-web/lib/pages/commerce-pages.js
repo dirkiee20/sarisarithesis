@@ -1,42 +1,5 @@
 const { escapeHtml } = require('../layout');
 
-function renderLoginPage({ query }) {
-  const plan = query.get('plan') || '';
-  const months = query.get('months') || '1';
-  const nextUrl = query.get('next') || (plan ? `/checkout?plan=${encodeURIComponent(plan)}&months=${encodeURIComponent(months)}` : '/portal');
-  const emailHint = query.get('email') || '';
-
-  return `
-  <section class="auth-shell">
-    <div class="auth-card" data-reveal>
-      <span class="pill pill-brand">Shared Store Account</span>
-      <h1 style="font-size:1.65rem;margin-top:12px;">Sign in to SariSari Pro</h1>
-      <p class="form-hint" style="margin-top:6px;">Use the same email and password you use in the Cashier and Owner mobile apps.</p>
-
-      <form id="login-form" class="form-stack" style="margin-top:22px;" data-next="${escapeHtml(nextUrl)}">
-        <div id="auth-error" class="alert alert-error" hidden></div>
-        <div class="form-field">
-          <label class="form-label" for="login-email">Email</label>
-          <input id="login-email" name="email" type="email" class="form-input" required autocomplete="email" value="${escapeHtml(emailHint)}">
-        </div>
-        <div class="form-field">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <label class="form-label" for="login-password">Password</label>
-            <a href="/forgot-password" class="form-hint" style="color:var(--brand-600);font-weight:600;">Forgot password?</a>
-          </div>
-          <input id="login-password" name="password" type="password" class="form-input" required autocomplete="current-password">
-        </div>
-        <button type="submit" class="btn btn-primary btn-lg btn-block" id="login-submit">Sign In</button>
-      </form>
-
-      <p class="form-hint" style="margin-top:20px;text-align:center;">
-        New to SariSari Pro?
-        <a href="/register${plan ? `?plan=${encodeURIComponent(plan)}&months=${encodeURIComponent(months)}` : ''}" style="color:var(--brand-600);font-weight:600;">Create an account</a>
-      </p>
-    </div>
-  </section>`;
-}
-
 function renderRegisterPage({ query, plansData }) {
   const selectedPlan = ['free', 'pro', 'enterprise'].includes(query.get('plan'))
     ? query.get('plan')
@@ -50,7 +13,8 @@ function renderRegisterPage({ query, plansData }) {
       <span class="pill pill-brand">Step 1 of 2 &bull; Create Store Account</span>
       <h1 style="font-size:1.65rem;margin-top:12px;">Create your SariSari Pro account</h1>
       <p class="form-hint" style="margin-top:6px;">
-        Your account works across this website, the Cashier app, and the Owner app.
+        You will sign in to the SariSari Pro Owner app with this email and password.
+        Your store starts on Free right away; a paid plan unlocks once your payment is confirmed.
       </p>
 
       <form id="register-form" class="form-stack" style="margin-top:22px;" data-months="${escapeHtml(months)}">
@@ -105,8 +69,8 @@ function renderRegisterPage({ query, plansData }) {
       </form>
 
       <p class="form-hint" style="margin-top:20px;text-align:center;">
-        Already have an account?
-        <a href="/login?plan=${encodeURIComponent(selectedPlan)}&months=${encodeURIComponent(months)}" style="color:var(--brand-600);font-weight:600;">Sign in</a>
+        Already have a store account? Renew or upgrade in the Owner app:
+        <strong>Account &rarr; Plan &amp; Upgrade</strong>.
       </p>
     </div>
   </section>`;
@@ -117,7 +81,7 @@ function renderForgotPasswordPage() {
   <section class="auth-shell">
     <div class="auth-card" data-reveal>
       <h1 style="font-size:1.55rem;">Reset your password</h1>
-      <p class="form-hint" style="margin-top:6px;">Enter the email address linked to your SariSari Pro account.</p>
+      <p class="form-hint" style="margin-top:6px;">Enter the email you use to sign in to the SariSari Pro apps. Our team will send you a reset link.</p>
       <form id="forgot-form" class="form-stack" style="margin-top:20px;">
         <div id="auth-feedback" class="alert" hidden></div>
         <div class="form-field">
@@ -126,9 +90,6 @@ function renderForgotPasswordPage() {
         </div>
         <button type="submit" class="btn btn-primary btn-lg btn-block">Request Reset Link</button>
       </form>
-      <p class="form-hint" style="margin-top:18px;text-align:center;">
-        Remembered it? <a href="/login" style="color:var(--brand-600);font-weight:600;">Back to sign in</a>
-      </p>
     </div>
   </section>`;
 }
@@ -165,20 +126,22 @@ function renderCheckoutPage({ query, user, plansData }) {
   const plans = plansData?.plans || [];
 
   if (!user) {
-    const returnUrl = `/checkout?plan=${encodeURIComponent(planTier)}&months=${encodeURIComponent(String(months))}`;
     return `
     <section class="section section-surface">
       <div class="container container-narrow">
         <div class="card" style="text-align:center;padding:40px;" data-reveal>
-          <span class="pill pill-brand">Authentication Required</span>
-          <h1 style="font-size:1.75rem;margin-top:12px;">Sign in or create your store account to continue checkout</h1>
+          <span class="pill pill-brand">${escapeHtml(planTier.toUpperCase())} plan</span>
+          <h1 style="font-size:1.75rem;margin-top:12px;">Create your store account to continue</h1>
           <p class="lead" style="margin-top:10px;">
-            Your selected <strong>${escapeHtml(planTier.toUpperCase())}</strong> plan (${months} month${months === 1 ? '' : 's'}) will be preserved automatically.
+            New to SariSari Pro? Create your account, then pay for your plan on the next step.
           </p>
           <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:24px;">
             <a href="/register?plan=${encodeURIComponent(planTier)}&months=${encodeURIComponent(String(months))}" class="btn btn-primary btn-lg">Create Store Account</a>
-            <a href="/login?plan=${encodeURIComponent(planTier)}&months=${encodeURIComponent(String(months))}&next=${encodeURIComponent(returnUrl)}" class="btn btn-secondary btn-lg">Sign In</a>
           </div>
+          <p class="form-hint" style="margin-top:22px;">
+            Already have a store account? Renew or upgrade in the Owner app:
+            <strong>Account &rarr; Plan &amp; Upgrade</strong>.
+          </p>
         </div>
       </div>
     </section>`;
@@ -194,7 +157,7 @@ function renderCheckoutPage({ query, user, plansData }) {
       <div style="margin-bottom:24px;">
         <span class="pill pill-brand">Secure Website Checkout</span>
         <h1 style="font-size:1.85rem;margin-top:10px;">Complete your subscription</h1>
-        <p class="form-hint">Signed in as <strong>${escapeHtml(user.email)}</strong> (${escapeHtml(user.business_name || 'Store')})</p>
+        <p class="form-hint">Store account <strong>${escapeHtml(user.business_name || 'Store')}</strong> &bull; ${escapeHtml(user.email)}</p>
       </div>
 
       ${
@@ -261,9 +224,12 @@ function renderCheckoutPage({ query, user, plansData }) {
                    </div>
                  </div>
 
-                 <div id="checkout-recovery-area" hidden style="display:flex;gap:10px;flex-wrap:wrap;">
-                   <button type="button" class="btn btn-primary" id="co-retry-btn">Try Checkout Again</button>
-                   <a href="/portal/billing" class="btn btn-secondary">Go to Billing Portal</a>
+                 <div id="checkout-recovery-area" hidden class="form-stack">
+                   <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                     <button type="button" class="btn btn-primary" id="co-retry-btn">Try Checkout Again</button>
+                     <a href="/downloads" class="btn btn-secondary">Download the Apps</a>
+                   </div>
+                   <p class="form-hint">Your store account is ready on the Free plan. You can also pay later in the Owner app: Account &rarr; Plan &amp; Upgrade.</p>
                  </div>
 
                  <div id="checkout-success-area" hidden class="form-stack">
@@ -271,9 +237,13 @@ function renderCheckoutPage({ query, user, plansData }) {
                      <strong id="co-success-title">Subscription Activated</strong>
                      <div id="co-success-desc" style="margin-top:4px;"></div>
                    </div>
+                   <ol class="form-hint" style="margin:0;padding-left:20px;line-height:1.8;">
+                     <li>Download the SariSari Pro Owner app (and the Cashier app for your counter).</li>
+                     <li>Sign in with <strong>${escapeHtml(user.email)}</strong> and the password you just created.</li>
+                     <li>Your plan and payment status show in the app under Account &rarr; Plan &amp; Upgrade.</li>
+                   </ol>
                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
-                     <a href="/portal/downloads" class="btn btn-primary btn-lg" id="co-download-btn">Download Software</a>
-                     <a href="/portal" class="btn btn-secondary btn-lg">Go to Customer Portal</a>
+                     <a href="/downloads" class="btn btn-primary btn-lg">Download the Apps</a>
                    </div>
                  </div>
                </div>
@@ -301,7 +271,7 @@ function renderCheckoutPage({ query, user, plansData }) {
                    <strong class="tabular" style="font-size:1.1rem;" id="co-sum-total">₱0.00</strong>
                  </div>
                  <p class="form-hint">
-                   Server-calculated totals are authoritative. Paid subscriptions activate after server-side payment verification.
+                   Your plan starts as soon as our team confirms the payment, usually within one business day. Until then the store runs on Free.
                  </p>
                </aside>
              </div>`
@@ -310,10 +280,29 @@ function renderCheckoutPage({ query, user, plansData }) {
   </section>`;
 }
 
+function renderWelcomePage() {
+  return `
+  <section class="auth-shell">
+    <div class="auth-card" style="max-width:520px;" data-reveal>
+      <span class="pill pill-success">Account created</span>
+      <h1 style="font-size:1.65rem;margin-top:12px;">Your store is ready on the Free plan</h1>
+      <ol class="form-hint" style="margin:18px 0 0;padding-left:20px;line-height:1.9;">
+        <li>Download the SariSari Pro Owner app, and the Cashier app for your counter phone.</li>
+        <li>Sign in with the email and password you just created.</li>
+        <li>Upgrade anytime in the Owner app: Account &rarr; Plan &amp; Upgrade.</li>
+      </ol>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:22px;">
+        <a href="/downloads" class="btn btn-primary btn-lg">Download the Apps</a>
+        <a href="/help" class="btn btn-secondary btn-lg">Setup Guide</a>
+      </div>
+    </div>
+  </section>`;
+}
+
 module.exports = {
-  renderLoginPage,
   renderRegisterPage,
   renderForgotPasswordPage,
   renderResetPasswordPage,
   renderCheckoutPage,
+  renderWelcomePage,
 };

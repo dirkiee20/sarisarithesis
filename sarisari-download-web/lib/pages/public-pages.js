@@ -149,8 +149,8 @@ function renderHomePage({ plansData }) {
         <h1 class="display-title">Run your counter offline. Oversee every branch live.</h1>
         <p class="lead">
           SariSari Pro pairs a fast, offline-first <strong>Cashier POS app</strong> for your store
-          counter with a live <strong>Owner analytics app</strong> for your phone. Subscribe on the
-          website, download both Android APKs, and sign in with one account.
+          counter with a live <strong>Owner analytics app</strong> for your phone. Pick a plan on the
+          website or in the app, download both Android APKs, and sign in with one account.
         </p>
         <div class="hero-cta-row">
           <a href="/pricing" class="btn btn-primary btn-lg">View Plans &amp; Pricing</a>
@@ -198,8 +198,8 @@ function renderHomePage({ plansData }) {
             <span>Track branch revenue, adjust stock, manage staff roles, and review reports from anywhere.</span>
           </button>
           <button type="button" class="workflow-tab" data-wf-tab="entitlements" role="tab" aria-selected="false">
-            <strong>04. Website-First Licensing</strong>
-            <span>Manage your subscription, invoices, and APK downloads from one portal—apps sync automatically.</span>
+            <strong>04. Pay Your Way</strong>
+            <span>Pay for a plan on this website or inside the Owner app. Your plan follows your store account.</span>
           </button>
         </div>
         <div class="editorial-panel" id="workflow-detail-panel">
@@ -238,7 +238,7 @@ function renderHomePage({ plansData }) {
         <div class="form-stack">
           <div class="mock-row"><div><strong>1. Choose a plan</strong><div class="form-hint">Compare Free, Pro, and Enterprise limits</div></div><span class="pill pill-neutral">Pricing</span></div>
           <div class="mock-row"><div><strong>2. Create account &amp; pay</strong><div class="form-hint">One account works on web and both apps</div></div><span class="pill pill-neutral">Checkout</span></div>
-          <div class="mock-row"><div><strong>3. Download Android APKs</strong><div class="form-hint">Authorized installers with SHA-256 verification</div></div><span class="pill pill-neutral">Downloads</span></div>
+          <div class="mock-row"><div><strong>3. Download Android APKs</strong><div class="form-hint">Free download with SHA-256 checksums</div></div><span class="pill pill-neutral">Downloads</span></div>
           <div class="mock-row"><div><strong>4. Sign in &amp; start selling</strong><div class="form-hint">Purchased features unlock automatically</div></div><span class="pill pill-success">Active</span></div>
         </div>
       </div>
@@ -250,7 +250,7 @@ function renderHomePage({ plansData }) {
       <div class="card" style="padding:40px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px;" data-reveal>
         <div style="max-width:580px;">
           <h2 class="section-title">Ready to modernize your store?</h2>
-          <p class="lead" style="margin-top:8px;">Start on the Free plan or upgrade to Pro or Enterprise anytime from your customer portal.</p>
+          <p class="lead" style="margin-top:8px;">Start on the Free plan or upgrade to Pro or Enterprise anytime on this website or in the Owner app.</p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px;">
           <a href="/pricing" class="btn btn-primary btn-lg">Compare Plans</a>
@@ -285,9 +285,9 @@ function renderProductPage() {
         </article>
         <article class="card">
           <span class="pill pill-neutral">Web Platform</span>
-          <h2 style="font-size:1.25rem;margin-top:12px;">Website &amp; Customer Portal</h2>
-          <p class="form-hint" style="margin-top:4px;">Single authoritative billing &amp; distribution</p>
-          <p style="margin-top:12px;color:var(--ink-600);font-size:0.92rem;">Subscribe, submit payments, download receipts, manage active sessions, and access signed Android APK installers in one place.</p>
+          <h2 style="font-size:1.25rem;margin-top:12px;">Website Storefront</h2>
+          <p class="form-hint" style="margin-top:4px;">Plans, payments &amp; downloads</p>
+          <p style="margin-top:12px;color:var(--ink-600);font-size:0.92rem;">Compare plans, create a store account, pay by GCash, Maya or bank transfer, and download the Android apps. Day-to-day plan details live in the Owner app.</p>
         </article>
       </div>
     </div>
@@ -521,65 +521,18 @@ function renderPricingPage({ plansData, user }) {
   </section>`;
 }
 
-function renderDownloadsPage({ releases, user, entitlement }) {
+function renderDownloadsPage({ releases }) {
   const cashier = releases.cashier;
   const owner = releases.owner;
 
-  let accessBanner = '';
-  const canDownload = Boolean(user && entitlement?.eligible);
-
-  if (!user) {
-    accessBanner = `
+  const accessBanner = `
       <div class="alert alert-info" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
         <div>
-          <strong>Sign in to download authorized installers</strong>
-          <div>Sign in with your SariSari Pro account or choose a plan (starting Free) to unlock signed APK downloads.</div>
+          <strong>Free to download, no sign-in needed</strong>
+          <div>Install the apps, then sign in with your store account. New here? Create a store account first; it starts on the Free plan.</div>
         </div>
-        <div style="display:flex;gap:10px;">
-          <a href="/login?next=/downloads" class="btn btn-secondary btn-sm">Sign In</a>
-          <a href="/pricing" class="btn btn-primary btn-sm">Choose Plan</a>
-        </div>
+        <a href="/pricing" class="btn btn-primary btn-sm">Create Store Account</a>
       </div>`;
-  } else if (entitlement?.state === 'pending_payment') {
-    accessBanner = `
-      <div class="alert alert-warning" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-        <div>
-          <strong>Payment verification in progress</strong>
-          <div>${escapeHtml(entitlement.reason)} You can check your status in Billing or activate the Free plan anytime.</div>
-        </div>
-        <a href="/portal/billing" class="btn btn-secondary btn-sm">View Payment Status</a>
-      </div>`;
-  } else if (entitlement?.state === 'expired' || entitlement?.state === 'cancelled') {
-    accessBanner = `
-      <div class="alert alert-error" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-        <div>
-          <strong>Subscription renewal required</strong>
-          <div>${escapeHtml(entitlement.reason)}</div>
-        </div>
-        <a href="/checkout?plan=pro" class="btn btn-primary btn-sm">Renew Subscription</a>
-      </div>`;
-  } else if (entitlement?.state === 'no_subscription') {
-    accessBanner = `
-      <div class="alert alert-warning" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-        <div>
-          <strong>Complete your plan setup to unlock downloads</strong>
-          <div>${escapeHtml(entitlement.reason)}</div>
-        </div>
-        <div style="display:flex;gap:10px;">
-          <button type="button" class="btn btn-secondary btn-sm" id="activate-free-btn">Activate Free Plan</button>
-          <a href="/pricing" class="btn btn-primary btn-sm">Buy Pro / Enterprise</a>
-        </div>
-      </div>`;
-  } else {
-    accessBanner = `
-      <div class="alert alert-success" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
-        <div>
-          <strong>Account verified (${escapeHtml(String(entitlement.tier || 'free').toUpperCase())} plan)</strong>
-          <div>Signed download links are ready for your Android devices.</div>
-        </div>
-        <a href="/portal" class="btn btn-secondary btn-sm">Open Customer Portal</a>
-      </div>`;
-  }
 
   const renderAppDownloadCard = (app) => `
     <article class="card" style="display:flex;flex-direction:column;gap:16px;">
@@ -610,9 +563,7 @@ function renderDownloadsPage({ releases, user, entitlement }) {
         ${
           !app.available
             ? `<button type="button" class="btn btn-secondary btn-block" disabled>Build coming soon</button>`
-            : canDownload
-              ? `<button type="button" class="btn ${app.id === 'owner' ? 'btn-emerald' : 'btn-primary'} btn-block" data-authorized-download="${escapeHtml(app.id)}">Download ${escapeHtml(app.shortName)} APK</button>`
-              : `<a href="${user ? '/pricing' : '/login?next=/downloads'}" class="btn btn-secondary btn-block">${user ? 'Complete Plan to Download' : 'Sign In to Download'}</a>`
+            : `<a href="${escapeHtml(app.downloadPath)}" class="btn ${app.id === 'owner' ? 'btn-emerald' : 'btn-primary'} btn-block" download>Download ${escapeHtml(app.shortName)} APK</a>`
         }
       </div>
     </article>`;
@@ -623,7 +574,7 @@ function renderDownloadsPage({ releases, user, entitlement }) {
       <div class="section-header" data-reveal>
         <span class="pill pill-brand">Download Center</span>
         <h1 class="display-title" style="margin-top:14px;">SariSari Pro for Android</h1>
-        <p class="lead">Official signed APK installers verified with SHA-256 checksums. Currently released for Android smartphones and tablets (<span id="detected-os-label">detecting device...</span>).</p>
+        <p class="lead">Official APK installers with SHA-256 checksums. Currently released for Android smartphones and tablets (<span id="detected-os-label">detecting device...</span>).</p>
       </div>
 
       <div style="margin-bottom:24px;" data-reveal>
@@ -647,7 +598,7 @@ function renderDownloadsPage({ releases, user, entitlement }) {
         <div class="card">
           <span class="pill pill-brand">Step 1</span>
           <h3 style="margin-top:10px;">Download the APK</h3>
-          <p class="form-hint" style="margin-top:6px;">Sign in on this website with your subscribed account and tap Download for Cashier or Owner.</p>
+          <p class="form-hint" style="margin-top:6px;">Tap Download for the Cashier app (counter phone) or the Owner app (your phone).</p>
         </div>
         <div class="card">
           <span class="pill pill-brand">Step 2</span>
@@ -657,7 +608,7 @@ function renderDownloadsPage({ releases, user, entitlement }) {
         <div class="card">
           <span class="pill pill-brand">Step 3</span>
           <h3 style="margin-top:10px;">Sign In &amp; Sync</h3>
-          <p class="form-hint" style="margin-top:6px;">Sign in with the exact email and password you created on the website. Your plan unlocks automatically.</p>
+          <p class="form-hint" style="margin-top:6px;">Sign in with the email and password of your store account. Your plan shows under Account &rarr; Plan &amp; Upgrade in the Owner app.</p>
         </div>
       </div>
       <p style="margin-top:24px;text-align:center;" class="form-hint">
@@ -708,7 +659,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I have to pay inside the mobile app?',
-    a: 'No. Under our website-first model, you select your plan, register or sign in, and complete checkout here on the website. Once active, signing into the mobile apps automatically unlocks your purchased features.',
+    a: 'You can pay in either place. On this website, pick a plan, create your store account and submit your GCash, Maya or bank payment. In the Owner app, go to Account → Plan &amp; Upgrade. Either way, sign in to the apps with the same email and your plan unlocks once the payment is confirmed.',
   },
   {
     q: 'What happens if our store internet goes down?',
@@ -716,7 +667,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Are subscription prices inclusive of VAT?',
-    a: 'Yes. Pro (₱299/month) and Enterprise (₱999/month) already include 12% Philippine VAT. Verified receipts in your Customer Portal itemize the net amount and VAT.',
+    a: 'Yes. Pro (₱299/month) and Enterprise (₱999/month) already include 12% Philippine VAT. Confirmed payments in the Owner app (Account &rarr; Plan &amp; Upgrade) itemize the net amount and VAT.',
   },
   {
     q: 'What happens if a paid subscription becomes overdue?',
@@ -892,7 +843,7 @@ function renderLegalPage({ kind, policies }) {
           .join('')}
         <div style="padding-top:12px;border-top:1px solid var(--border-subtle);">
           <strong>Cancellation &amp; Downgrades</strong>
-          <p class="form-hint" style="margin-top:4px;">You may turn off renewal or move to the Free plan from your Customer Portal at any time. Store data is preserved on downgrade.</p>
+          <p class="form-hint" style="margin-top:4px;">You may turn off renewal or move to the Free plan from the Owner app at any time. Store data is preserved on downgrade.</p>
         </div>
       </div>
     </div>

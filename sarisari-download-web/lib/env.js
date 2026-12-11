@@ -9,15 +9,6 @@ const BACKEND_API_URL = (
 ).replace(/\/+$/, '');
 const SITE_URL = (process.env.SITE_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
 
-function getDownloadSigningSecret() {
-  const secret = process.env.DOWNLOAD_SIGNING_SECRET || process.env.JWT_SECRET;
-  if (secret) return secret;
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('DOWNLOAD_SIGNING_SECRET must be configured in production');
-  }
-  return 'sarisari-dev-download-secret';
-}
-
 const PATHS = {
   root: path.resolve(__dirname, '..'),
   publicDir: path.resolve(__dirname, '../public'),
@@ -32,5 +23,4 @@ module.exports = {
   BACKEND_API_URL,
   SITE_URL,
   PATHS,
-  getDownloadSigningSecret,
 };

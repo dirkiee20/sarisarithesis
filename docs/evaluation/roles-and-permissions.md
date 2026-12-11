@@ -7,7 +7,7 @@ request, so hiding a button in an app is never the only protection.
 | | Owner | Manager | Cashier |
 | --- | --- | --- | --- |
 | How the account is made | Registers the store | Added by the owner | Added by the owner |
-| App they sign in to | Owner app and the website portal | Cashier app | Cashier app |
+| App they sign in to | Owner app | Cashier app | Cashier app |
 | Accounts per store | 1 | Counts toward the plan's user limit | Counts toward the plan's user limit |
 | Works in | Every branch (picks one) | One assigned branch | One assigned branch |
 

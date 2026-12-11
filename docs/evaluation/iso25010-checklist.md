@@ -55,7 +55,7 @@ Evaluator no.: ______  Position: ____________________  Date: __________
 | 6.1 | Each role can do only what it is allowed. | [roles-and-permissions.md](roles-and-permissions.md); role tests | |
 | 6.2 | Passwords are stored hashed; reset links work once and expire. | bcrypt hashing; reset-link test | |
 | 6.3 | One store cannot see another store's data. | Every query is filtered by the store | |
-| 6.4 | App downloads need a signed, 5-minute link. | Website download tests | |
+| 6.4 | Signing up for a paid plan cannot unlock it without a confirmed payment. | Paid sign-up test (`billing.test.js`) | |
 | 6.5 | Payments unlock a plan only after an admin confirms them. | Manual verification | |
 
 ## 7. Maintainability

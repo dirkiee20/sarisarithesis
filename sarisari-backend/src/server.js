@@ -20,7 +20,6 @@ const liveRoutes = require('./routes/live.routes');
 const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
 const publicRoutes = require('./routes/public.routes');
 const checkoutRoutes = require('./routes/checkout.routes');
-const releasesRoutes = require('./routes/releases.routes');
 const ensureBaseSchema = require('./database/ensure-base-schema');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
 const ensurePlatformSchema = require('./database/ensure-platform-schema');
@@ -141,7 +140,6 @@ app.get('/health', (_req, res) => {
 app.use('/api/public', publicRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/checkout', checkoutRoutes);
-app.use('/api/releases', releasesRoutes);
 app.use('/api/summaries', summariesRoutes);
 app.use('/api/subscription', subscriptionRoutes);
 app.use('/api/branches', branchesRoutes);

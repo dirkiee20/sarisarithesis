@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { PATHS, getDownloadSigningSecret } = require('./env');
+const { PATHS } = require('./env');
 
 const APPS = {
   cashier: {
@@ -145,49 +145,8 @@ async function getReleaseMetadata(appConfig) {
   };
 }
 
-function verifyDownloadTicket(ticket, expectedAppId) {
-  if (!ticket || typeof ticket !== 'string') {
-    return { valid: false, reason: 'Missing download authorization ticket.' };
-  }
-  const parts = ticket.split('.');
-  if (parts.length !== 2) {
-    return { valid: false, reason: 'Malformed download ticket.' };
-  }
-
-  const [encodedPayload, providedSig] = parts;
-  const expectedSig = crypto
-    .createHmac('sha256', getDownloadSigningSecret())
-    .update(encodedPayload)
-    .digest('base64url');
-
-  const a = Buffer.from(providedSig);
-  const b = Buffer.from(expectedSig);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return { valid: false, reason: 'Invalid download signature.' };
-  }
-
-  let payload;
-  try {
-    payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
-  } catch {
-    return { valid: false, reason: 'Corrupt download payload.' };
-  }
-
-  if (!payload || payload.app !== expectedAppId) {
-    return { valid: false, reason: 'Ticket does not match requested application.' };
-  }
-
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (!Number.isFinite(payload.exp) || payload.exp < nowSec) {
-    return { valid: false, reason: 'Download ticket expired. Request a fresh download.' };
-  }
-
-  return { valid: true, payload };
-}
-
 module.exports = {
   APPS,
   resolveApkSource,
   getReleaseMetadata,
-  verifyDownloadTicket,
 };

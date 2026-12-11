@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/api_client.dart';
-import '../../core/web_portal.dart';
 import '../../routes/app_routes.dart';
 import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
@@ -33,8 +32,6 @@ class _RegisterScreenState extends State<RegisterScreen>
   String _selectedTier = 'pro';
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
-  bool _paymentSimulated = false;
-  bool _paymentLoading = false;
   bool _loading = false;
   String? _error;
 
@@ -84,9 +81,6 @@ class _RegisterScreenState extends State<RegisterScreen>
 
   _PlanOption get _selectedPlan =>
       _plans.firstWhere((plan) => plan.tier == _selectedTier);
-
-  String get _simulationReference =>
-      'SIM-${_selectedTier.toUpperCase()}-${DateTime.now().millisecondsSinceEpoch}';
 
   @override
   void initState() {
@@ -144,43 +138,13 @@ class _RegisterScreenState extends State<RegisterScreen>
   void _selectPlan(String tier) {
     setState(() {
       _selectedTier = tier;
-      _paymentSimulated = tier == 'free';
       _error = null;
-    });
-  }
-
-  Future<void> _simulatePayment() async {
-    setState(() {
-      _paymentLoading = true;
-      _error = null;
-    });
-
-    await Future<void>.delayed(const Duration(milliseconds: 900));
-
-    if (!mounted) return;
-    setState(() {
-      _paymentLoading = false;
-      _paymentSimulated = true;
     });
   }
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) {
       setState(() => _step = 0);
-      return;
-    }
-
-    if (WebPortal.websiteFirstBilling && _selectedTier != 'free') {
-      await WebPortal.openPath(
-        context,
-        '/register',
-        query: {'plan': _selectedTier},
-      );
-      return;
-    }
-
-    if (_selectedTier != 'free' && !_paymentSimulated) {
-      setState(() => _error = 'Please run the simulated payment first.');
       return;
     }
 
@@ -198,12 +162,9 @@ class _RegisterScreenState extends State<RegisterScreen>
         'phone': _phoneCtrl.text.trim().isEmpty ? null : _phoneCtrl.text.trim(),
         'address':
             _addressCtrl.text.trim().isEmpty ? null : _addressCtrl.text.trim(),
+        // Every new store starts on Free; a paid plan starts once its
+        // payment is confirmed.
         'subscriptionTier': _selectedTier,
-        'paymentSimulation': {
-          'enabled': true,
-          'status': _selectedTier == 'free' ? 'not_required' : 'approved',
-          'reference': _simulationReference,
-        },
       });
 
       if (response.statusCode == 201) {
@@ -224,11 +185,16 @@ class _RegisterScreenState extends State<RegisterScreen>
         );
         await prefs.setString(
           'owner_tier',
-          data['tenant']['subscriptionTier'] ?? _selectedTier,
+          data['tenant']['subscriptionTier'] ?? 'free',
         );
 
         if (!mounted) return;
-        Navigator.of(context).pushReplacementNamed(AppRoutes.dashboard);
+        final nav = Navigator.of(context);
+        nav.pushReplacementNamed(AppRoutes.dashboard);
+        // Paid plan picked: go straight to paying for it.
+        if (_selectedTier != 'free') {
+          nav.pushNamed(AppRoutes.billing, arguments: _selectedTier);
+        }
       }
     } on DioException catch (e) {
       if (!mounted) return;
@@ -306,15 +272,12 @@ class _RegisterScreenState extends State<RegisterScreen>
                             _ActionRow(
                               step: _step,
                               loading: _loading,
-                              paymentReady:
-                                  _selectedTier == 'free' || _paymentSimulated,
                               onBack: _previousStep,
                               onNext: _nextStep,
                               onRegister: _register,
-                              registerLabel: WebPortal.websiteFirstBilling &&
-                                      _selectedTier != 'free'
-                                  ? 'Go to website'
-                                  : 'Create Account',
+                              registerLabel: _selectedTier == 'free'
+                                  ? 'Create Account'
+                                  : 'Create Account & Pay',
                             ),
                           ],
                         ),
@@ -373,18 +336,9 @@ class _RegisterScreenState extends State<RegisterScreen>
           onSelected: _selectPlan,
         );
       default:
-        if (WebPortal.websiteFirstBilling && _selectedTier != 'free') {
-          return _WebsiteCheckoutStep(
-            key: const ValueKey('website-checkout'),
-            selectedPlan: _selectedPlan,
-          );
-        }
-        return _SimulationStep(
-          key: const ValueKey('payment-simulation'),
+        return _PaymentInfoStep(
+          key: ValueKey('payment-$_selectedTier'),
           selectedPlan: _selectedPlan,
-          simulated: _selectedTier == 'free' || _paymentSimulated,
-          loading: _paymentLoading,
-          onSimulate: _simulatePayment,
         );
     }
   }
@@ -460,9 +414,7 @@ class _Header extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                WebPortal.websiteFirstBilling
-                    ? 'Start on Free here. Paid plans are bought on the website.'
-                    : 'Choose a plan now. Payment is simulated for thesis testing.',
+                'Pick a plan. Paid plans are paid by GCash, Maya or bank.',
                 style: GoogleFonts.inter(
                   color: Colors.white.withValues(alpha: 0.62),
                   fontSize: 12,
@@ -486,7 +438,7 @@ class _StepIndicator extends StatelessWidget {
     final labels = [
       'Store',
       'Plan',
-      WebPortal.websiteFirstBilling ? 'Finish' : 'Simulation',
+      'Payment',
     ];
     return Row(
       children: List.generate(labels.length, (index) {
@@ -733,7 +685,7 @@ class _PlanStep extends StatelessWidget {
         _SectionTitle(
           title: 'Choose your subscription',
           subtitle:
-              'This is only a thesis simulation. No real payment happens.',
+              'You can change plans later under Account → Plan & Upgrade.',
         ),
         SizedBox(height: 2.h),
         ...plans.map(
@@ -863,93 +815,6 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
-class _WebsiteCheckoutStep extends StatelessWidget {
-  const _WebsiteCheckoutStep({
-    super.key,
-    required this.selectedPlan,
-  });
-
-  final _PlanOption selectedPlan;
-
-  @override
-  Widget build(BuildContext context) {
-    final host = WebPortal.buildUri('/').host;
-    return Column(
-      key: key,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _SectionTitle(
-          title: 'Finish on the website',
-          subtitle:
-              'Paid plans are bought on the SariSari Pro website, where you pay and get your receipt. Then sign in here with the same email.',
-        ),
-        SizedBox(height: 2.h),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: OwnerTheme.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      gradient: OwnerTheme.primaryGradient,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: const Icon(
-                      Icons.open_in_browser_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          selectedPlan.title,
-                          style: GoogleFonts.inter(
-                            color: OwnerTheme.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          selectedPlan.priceLabel,
-                          style: GoogleFonts.inter(
-                            color: OwnerTheme.primary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const _MiniBadge(label: 'Website'),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _StepLine(number: 1, text: 'Create your account on the website'),
-              _StepLine(number: 2, text: 'Pay with GCash, Maya or bank'),
-              _StepLine(number: 3, text: 'Sign in here once it is confirmed'),
-              if (host.isNotEmpty) _PaymentLine(label: 'Website', value: host),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _StepLine extends StatelessWidget {
   const _StepLine({required this.number, required this.text});
 
@@ -996,19 +861,10 @@ class _StepLine extends StatelessWidget {
   }
 }
 
-class _SimulationStep extends StatelessWidget {
-  const _SimulationStep({
-    super.key,
-    required this.selectedPlan,
-    required this.simulated,
-    required this.loading,
-    required this.onSimulate,
-  });
+class _PaymentInfoStep extends StatelessWidget {
+  const _PaymentInfoStep({super.key, required this.selectedPlan});
 
   final _PlanOption selectedPlan;
-  final bool simulated;
-  final bool loading;
-  final VoidCallback onSimulate;
 
   @override
   Widget build(BuildContext context) {
@@ -1018,10 +874,10 @@ class _SimulationStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionTitle(
-          title: 'Payment simulation',
+          title: isFree ? 'No payment needed' : 'How payment works',
           subtitle: isFree
-              ? 'Free plan does not need payment. You can register now.'
-              : 'This confirms the selected plan without charging real money.',
+              ? 'The Free plan starts as soon as your account is created.'
+              : 'Your store starts on Free right away. ${selectedPlan.title} starts once our team confirms your payment, usually within one business day.',
         ),
         SizedBox(height: 2.h),
         Container(
@@ -1047,7 +903,7 @@ class _SimulationStep extends StatelessWidget {
                     child: Icon(
                       isFree
                           ? Icons.card_giftcard_rounded
-                          : Icons.credit_score_rounded,
+                          : Icons.account_balance_wallet_outlined,
                       color: Colors.white,
                       size: 22,
                     ),
@@ -1076,53 +932,29 @@ class _SimulationStep extends StatelessWidget {
                       ],
                     ),
                   ),
-                  _MiniBadge(label: simulated ? 'Ready' : 'Demo'),
+                  _MiniBadge(label: isFree ? 'Free' : 'VAT incl.'),
                 ],
               ),
               const SizedBox(height: 16),
-              _PaymentLine(
-                label: 'Gateway',
-                value: isFree ? 'Not required' : 'SariSari Demo Pay',
-              ),
-              _PaymentLine(
-                label: 'Mode',
-                value: isFree ? 'Free activation' : 'Simulation only',
-              ),
-              _PaymentLine(
-                label: 'Status',
-                value: simulated ? 'Approved' : 'Pending simulation',
-                success: simulated,
-              ),
+              if (isFree) ...[
+                const _StepLine(number: 1, text: 'Create your account'),
+                const _StepLine(
+                    number: 2, text: 'Add products and invite your cashier'),
+                const _StepLine(
+                    number: 3, text: 'Upgrade anytime from Account'),
+              ] else ...[
+                const _StepLine(number: 1, text: 'Create your account'),
+                const _StepLine(
+                    number: 2, text: 'Pay by GCash, Maya or bank transfer'),
+                const _StepLine(
+                    number: 3, text: 'Enter the payment reference number'),
+                _StepLine(
+                    number: 4,
+                    text: '${selectedPlan.title} starts once it is confirmed'),
+              ],
             ],
           ),
         ),
-        if (!isFree) ...[
-          SizedBox(height: 2.h),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: loading || simulated ? null : onSimulate,
-              icon: loading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Icon(
-                      simulated
-                          ? Icons.check_circle_outline_rounded
-                          : Icons.play_circle_outline_rounded,
-                    ),
-              label: Text(
-                simulated
-                    ? 'Payment Simulation Approved'
-                    : 'Run Payment Simulation',
-                style: GoogleFonts.inter(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -1132,7 +964,6 @@ class _ActionRow extends StatelessWidget {
   const _ActionRow({
     required this.step,
     required this.loading,
-    required this.paymentReady,
     required this.onBack,
     required this.onNext,
     required this.onRegister,
@@ -1142,7 +973,6 @@ class _ActionRow extends StatelessWidget {
   final String registerLabel;
   final int step;
   final bool loading;
-  final bool paymentReady;
   final VoidCallback onBack;
   final VoidCallback onNext;
   final VoidCallback onRegister;
@@ -1308,46 +1138,6 @@ class _MiniBadge extends StatelessWidget {
           fontSize: 10,
           fontWeight: FontWeight.w800,
         ),
-      ),
-    );
-  }
-}
-
-class _PaymentLine extends StatelessWidget {
-  const _PaymentLine({
-    required this.label,
-    required this.value,
-    this.success = false,
-  });
-
-  final String label;
-  final String value;
-  final bool success;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: GoogleFonts.inter(
-                color: OwnerTheme.textMuted,
-                fontSize: 12,
-              ),
-            ),
-          ),
-          Text(
-            value,
-            style: GoogleFonts.inter(
-              color: success ? OwnerTheme.accent : OwnerTheme.textPrimary,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
       ),
     );
   }

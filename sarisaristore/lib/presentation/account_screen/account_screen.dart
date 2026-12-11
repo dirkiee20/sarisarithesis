@@ -3,7 +3,6 @@ import 'package:sizer/sizer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_export.dart';
-import '../../core/web_portal.dart';
 import '../../services/device_branch_service.dart';
 import '../../services/live/live_sync_service.dart';
 import '../../services/plan_service.dart';
@@ -491,11 +490,6 @@ class _AccountScreenState extends State<AccountScreen> {
                                 );
                               }
                             },
-                          ),
-                          _ActionTile(
-                            icon: Icons.open_in_browser_rounded,
-                            label: 'Manage subscription on website',
-                            onTap: () => WebPortal.openPath(context, '/portal/subscription'),
                           ),
                         ],
                       ),
