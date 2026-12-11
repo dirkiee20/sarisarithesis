@@ -46,6 +46,20 @@ Aim for **40 to 80 labeled items per product**. One photo can contain several pr
 
 ## Step 3: Label the photos
 
+### Faster: let the notebook draw the boxes
+
+`ml/auto_label_photos.ipynb` labels the photos for you when each photo shows only one product:
+
+1. Make one folder per product, named exactly like the product in the app (`Ligo Sardines 155g`), and put that product's photos in it. Add a `_none` folder for photos without your products.
+2. Zip the folders into `photos.zip`.
+3. Open the notebook in Colab: [colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/auto_label_photos.ipynb](https://colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/auto_label_photos.ipynb). Choose **Runtime → Change runtime type → T4 GPU**, then **Runtime → Run all**, and upload `photos.zip`.
+4. It finds every can, pack or bottle in each photo with a detector that understands words (YOLOE), gives each box the folder's product name, and shows previews. **Check them:** every unit needs exactly one box. If a product is often missed, describe it in `DESCRIBE` (for example `"yellow instant noodle pouch"`) and run it again. Retake or hand-label photos that are still wrong.
+5. It downloads `dataset.zip`, which you upload in step 4.
+
+Photos that show several different products together still need labeling by hand, as below.
+
+### By hand
+
 Draw a tight box around **every** unit of every product, including partly hidden ones, and give it the product's label. A missed can teaches the model to miss cans.
 
 **Label Studio** (free, runs on your computer, photos stay private):
