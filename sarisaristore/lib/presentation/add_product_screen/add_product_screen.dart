@@ -58,6 +58,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
   String? _selectedCategory;
   XFile? _selectedImage;
   bool _isSaving = false;
+  // Errors show only after the first Save, not while the form is still empty.
+  bool _triedSave = false;
   bool _hasUnsavedChanges = false;
 
   // Scan product
@@ -110,17 +112,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
       _hasUnsavedChanges = true;
       // Rebuild to update button enabled state
     });
-  }
-
-  bool _isFormValid() {
-    return _nameController.text.trim().isNotEmpty &&
-        _selectedCategory != null &&
-        _costController.text.trim().isNotEmpty &&
-        _priceController.text.trim().isNotEmpty &&
-        _quantityController.text.trim().isNotEmpty &&
-        (double.tryParse(_costController.text) ?? 0) > 0 &&
-        (double.tryParse(_priceController.text) ?? 0) > 0 &&
-        (int.tryParse(_quantityController.text) ?? 0) >= 0;
   }
 
   String? _validateProductName(String? value) {
@@ -396,7 +387,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 
   Future<void> _saveProduct() async {
-    if (!_formKey.currentState!.validate()) {
+    setState(() => _triedSave = true);
+    if (!_formKey.currentState!.validate() || _validateCategory(_selectedCategory) != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Fill in the fields marked in red.')),
+      );
       return;
     }
 
@@ -535,7 +530,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: _isFormValid() && !_isSaving ? _saveProduct : null,
+              onPressed: _isSaving ? null : _saveProduct,
               child: _isSaving
                   ? SizedBox(
                       width: 4.w,
@@ -550,9 +545,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   : Text(
                       'Save',
                       style: TextStyle(
-                        color: _isFormValid() && !_isSaving
-                            ? AppTheme.lightTheme.colorScheme.primary
-                            : AppTheme.lightTheme.colorScheme.outline,
+                        color: AppTheme.lightTheme.colorScheme.primary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -562,6 +555,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
         ),
         body: Form(
           key: _formKey,
+          autovalidateMode: _triedSave
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
           child: ListView(
             controller: _scrollController,
             padding: EdgeInsets.all(4.w),
@@ -596,6 +592,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 decoration: BoxDecoration(
                   color: AppTheme.lightTheme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.lightTheme.colorScheme.outlineVariant),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -652,7 +649,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         });
                         _onFormChanged();
                       },
-                      validator: _validateCategory,
+                      validator: _triedSave ? _validateCategory : null,
                     ),
                   ],
                 ),
@@ -666,6 +663,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 decoration: BoxDecoration(
                   color: AppTheme.lightTheme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.lightTheme.colorScheme.outlineVariant),
                 ),
                 child: BarcodeScannerWidget(
                   controller: _barcodeController,
@@ -694,7 +692,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
               // Save Button
               ElevatedButton(
-                onPressed: _isFormValid() && !_isSaving ? _saveProduct : null,
+                onPressed: _isSaving ? null : _saveProduct,
                 style: ElevatedButton.styleFrom(
                   padding: EdgeInsets.symmetric(vertical: 3.h),
                   shape: RoundedRectangleBorder(

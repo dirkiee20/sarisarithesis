@@ -114,7 +114,23 @@ class CustomImageWidget extends StatelessWidget {
     }
   }
 
+  /// A quiet product icon for items without a picture.
+  Widget _placeholder() => Container(
+        height: height,
+        width: width,
+        color: const Color(0xFFF1F5F9),
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.inventory_2_outlined,
+          color: const Color(0xFF94A3B8),
+          size: ((width ?? height ?? 48) * 0.5).clamp(16, 64).toDouble(),
+          semanticLabel: semanticLabel,
+        ),
+      );
+
   Widget _buildImageView() {
+    // No picture yet: show the "no image" placeholder instead of a broken image.
+    if (imageUrl == null || imageUrl!.trim().isEmpty) return _placeholder();
     if (imageUrl != null) {
       switch (imageUrl!.imageType) {
         case ImageType.svg:
@@ -141,6 +157,8 @@ class CustomImageWidget extends StatelessWidget {
             fit: fit ?? BoxFit.cover,
             color: color,
             semanticLabel: semanticLabel,
+            // The photo may have been deleted from the phone.
+            errorBuilder: (context, error, stack) => _placeholder(),
           );
         case ImageType.network:
           return CachedNetworkImage(
@@ -157,15 +175,7 @@ class CustomImageWidget extends StatelessWidget {
                 backgroundColor: Colors.grey.shade100,
               ),
             ),
-            errorWidget: (context, url, error) =>
-                errorWidget ??
-                Image.asset(
-                  placeHolder,
-                  height: height,
-                  width: width,
-                  fit: fit ?? BoxFit.cover,
-                  semanticLabel: semanticLabel,
-                ),
+            errorWidget: (context, url, error) => errorWidget ?? _placeholder(),
           );
         case ImageType.png:
         default:

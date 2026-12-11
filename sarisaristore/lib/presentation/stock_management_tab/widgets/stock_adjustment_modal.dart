@@ -210,11 +210,11 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                     contentPadding: EdgeInsets.symmetric(vertical: 3.h),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: AppTheme.dividerLight),
+                      borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
-                      borderSide: BorderSide(color: AppTheme.dividerLight),
+                      borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
@@ -319,11 +319,11 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                   EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: AppTheme.dividerLight),
+                borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: AppTheme.dividerLight),
+                borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -357,11 +357,11 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                     EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: AppTheme.dividerLight),
+                  borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(color: AppTheme.dividerLight),
+                  borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),

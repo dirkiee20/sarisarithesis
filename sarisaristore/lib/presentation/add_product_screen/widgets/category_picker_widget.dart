@@ -277,7 +277,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
           onTap: _showCategoryPicker,
           child: Container(
             width: double.infinity,
-            padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 3.h),
+            padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 14),
             decoration: BoxDecoration(
               color: AppTheme.lightTheme.colorScheme.surface,
               borderRadius: BorderRadius.circular(8),
@@ -285,8 +285,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                 color: widget.validator != null &&
                         widget.validator!(widget.selectedCategory) != null
                     ? AppTheme.lightTheme.colorScheme.error
-                    : AppTheme.lightTheme.colorScheme.outline
-                        .withValues(alpha: 0.3),
+                    : AppTheme.fieldBorderLight,
                 width: 1,
               ),
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../services/live/live_sync_service.dart';
 import 'package:sizer/sizer.dart';
 
@@ -48,7 +49,7 @@ class _ProductsTabState extends State<ProductsTab>
               "sellingPrice": "₱${product.sellingPrice.toStringAsFixed(2)}",
               "profitMargin": product.profitMargin,
               "image": product.imagePath ??
-                  "https://images.unsplash.com/photo-1546069901-ba9599a7e63c",
+                  "",
               "semanticLabel": "${product.name} product image",
               "barcode": product.barcode,
               "description": product.description,
@@ -138,6 +139,16 @@ class _ProductsTabState extends State<ProductsTab>
         _products = products;
         _categories = categories;
         _isLoading = false;
+        // Use the fresh product data in the cart and drop what is no longer for sale.
+        _cartItems.removeWhere((item) {
+          final fresh = products.where((p) => p.id == item['productId']);
+          if (fresh.isEmpty || fresh.first.stock <= 0) return true;
+          item['productModel'] = fresh.first;
+          if ((item['quantity'] as int) > fresh.first.stock) {
+            item['quantity'] = fresh.first.stock;
+          }
+          return false;
+        });
       });
     } catch (e) {
       setState(() {
@@ -155,76 +166,72 @@ class _ProductsTabState extends State<ProductsTab>
     }
   }
 
-  // Method to refresh products after purchase (called from checkout)
-  void _refreshProductsAfterPurchase() {
-    _loadProducts();
+  /// One short message at a time, so fast swipes don't queue up a pile of them.
+  void _toast(String text, {Color? color}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.clearSnackBars();
+    messenger.showSnackBar(SnackBar(
+      content: Text(text),
+      backgroundColor: color,
+      duration: const Duration(milliseconds: 1200),
+    ));
   }
 
-  // Method to add product to cart
+  /// Adds one unit to the cart (tap, swipe right or the cart button).
   void _addToCart(Map<String, dynamic> product) {
     final productId = product["id"] as int?;
     if (productId == null) return;
+    final matches = _products.where((p) => p.id == productId);
+    if (matches.isEmpty) return;
+    final productModel = matches.first;
 
-    // Find the corresponding ProductModel from _products
-    final productModel = _products.firstWhere(
-      (p) => p.id == productId,
-      orElse: () => ProductModel(
-        name: '',
-        category: '',
-        costPrice: 0.0,
-        sellingPrice: 0.0,
-        stock: 0,
-      ),
-    );
-
-    if (productModel.id == null) return; // Product not found
-
-    final existingIndex = _cartItems.indexWhere(
-      (item) => item['productId'] == productId,
-    );
-
-    if (existingIndex >= 0) {
-      // Increase quantity if already in cart
-      final currentQuantity = _cartItems[existingIndex]['quantity'] as int;
-      if (currentQuantity < productModel.stock) {
-        setState(() {
-          _cartItems[existingIndex]['quantity'] = currentQuantity + 1;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                '${productModel.name} quantity increased to ${currentQuantity + 1}'),
-            backgroundColor: AppTheme.successLight,
-            duration: const Duration(seconds: 2),
-          ),
-        );
+    final index = _cartItems.indexWhere((item) => item['productId'] == productId);
+    final inCart = index >= 0 ? _cartItems[index]['quantity'] as int : 0;
+    if (productModel.stock <= 0) {
+      _toast('${productModel.name} is out of stock', color: AppTheme.warningLight);
+      return;
+    }
+    if (inCart >= productModel.stock) {
+      _toast('Only ${productModel.stock} ${productModel.name} in stock', color: AppTheme.warningLight);
+      return;
+    }
+    setState(() {
+      if (index >= 0) {
+        _cartItems[index]['quantity'] = inCart + 1;
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content:
-                Text('Cannot add more. Maximum stock: ${productModel.stock}'),
-            backgroundColor: AppTheme.warningLight,
-          ),
-        );
-      }
-    } else {
-      // Add new item to cart
-      setState(() {
         _cartItems.add({
           'productId': productId,
           'productModel': productModel,
           'quantity': 1,
         });
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${productModel.name} added to cart'),
-          backgroundColor: AppTheme.successLight,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
+      }
+    });
+    // The cart bar and the highlighted card show it; a message would cover the screen.
+    HapticFeedback.lightImpact();
   }
+
+  /// Takes one unit out of the cart (swipe left).
+  void _removeOneFromCart(Map<String, dynamic> product) {
+    final productId = product["id"] as int?;
+    final index = _cartItems.indexWhere((item) => item['productId'] == productId);
+    if (index < 0) return;
+    final quantity = _cartItems[index]['quantity'] as int;
+    setState(() {
+      if (quantity > 1) {
+        _cartItems[index]['quantity'] = quantity - 1;
+      } else {
+        _cartItems.removeAt(index);
+      }
+    });
+    HapticFeedback.lightImpact();
+  }
+
+  int get _cartCount => _cartItems.fold(0, (sum, item) => sum + (item['quantity'] as int));
+
+  double get _cartTotal => _cartItems.fold(
+      0.0,
+      (sum, item) =>
+          sum + (item['productModel'] as ProductModel).sellingPrice * (item['quantity'] as int));
 
   // Check if product is in cart
   bool _isInCart(int productId) {
@@ -297,10 +304,15 @@ class _ProductsTabState extends State<ProductsTab>
                     children: [
                       IconButton(
                         onPressed: _navigateToCart,
-                        icon: CustomIconWidget(
-                          iconName: 'shopping_cart',
-                          color: AppTheme.primaryLight,
-                          size: 22,
+                        icon: Badge(
+                          isLabelVisible: _cartCount > 0,
+                          label: Text('$_cartCount'),
+                          backgroundColor: AppTheme.successLight,
+                          child: CustomIconWidget(
+                            iconName: 'shopping_cart',
+                            color: AppTheme.primaryLight,
+                            size: 22,
+                          ),
                         ),
                         tooltip: 'Cart',
                       ),
@@ -349,6 +361,26 @@ class _ProductsTabState extends State<ProductsTab>
               },
             ),
 
+            if (filteredProducts.isNotEmpty && _cartItems.isEmpty)
+              Padding(
+                padding: EdgeInsets.fromLTRB(4.w, 0, 4.w, 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.swipe_right_alt_rounded,
+                        size: 16, color: AppTheme.textSecondaryLight),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Tap or swipe right to add to cart. Swipe left to take one out.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppTheme.textSecondaryLight,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
             // Products List or Empty State
             Expanded(
               child: _isLoading
@@ -376,11 +408,12 @@ class _ProductsTabState extends State<ProductsTab>
                               final productId = product["id"] as int? ?? 0;
                               return ProductCardWidget(
                                 product: product,
-                                onTap: () => _navigateToProductDetails(product),
+                                onTap: () => _addToCart(product),
                                 onEdit: () => _editProduct(product),
                                 onDelete: () => _deleteProduct(product),
                                 onStockUpdate: () => _updateStock(product),
                                 onAddToCart: () => _addToCart(product),
+                                onRemoveFromCart: () => _removeOneFromCart(product),
                                 isInCart: _isInCart(productId),
                                 cartQuantity: _getCartQuantity(productId),
                               );
@@ -392,7 +425,11 @@ class _ProductsTabState extends State<ProductsTab>
         ),
       ),
 
-      bottomNavigationBar: CustomBottomBar(
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_cartItems.isNotEmpty) _cartBar(),
+          CustomBottomBar(
         currentIndex: 0,
         onTap: (index) {
           switch (index) {
@@ -410,6 +447,8 @@ class _ProductsTabState extends State<ProductsTab>
               break;
           }
         },
+      ),
+        ],
       ),
 
       // Floating Action Buttons
@@ -434,6 +473,61 @@ class _ProductsTabState extends State<ProductsTab>
             const CashierAssistantBubble(small: true),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Always-visible summary of the sale in progress, with the way to pay.
+  Widget _cartBar() {
+    return Container(
+      key: const Key('cart-bar'),
+      padding: EdgeInsets.fromLTRB(4.w, 10, 4.w, 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: const Border(top: BorderSide(color: AppTheme.fieldBorderLight)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$_cartCount item${_cartCount == 1 ? '' : 's'} in cart',
+                  style: GoogleFonts.inter(fontSize: 12, color: AppTheme.textSecondaryLight),
+                ),
+                Text(
+                  '₱${_cartTotal.toStringAsFixed(2)}',
+                  style: GoogleFonts.inter(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textPrimaryLight,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() => _cartItems.clear());
+              _toast('Cart cleared');
+            },
+            child: const Text('Clear'),
+          ),
+          const SizedBox(width: 6),
+          ElevatedButton.icon(
+            key: const Key('checkout-button'),
+            onPressed: _navigateToCart,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryLight,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            ),
+            icon: const Icon(Icons.shopping_cart_checkout_rounded, size: 18),
+            label: const Text('Checkout'),
+          ),
+        ],
       ),
     );
   }
@@ -467,24 +561,8 @@ class _ProductsTabState extends State<ProductsTab>
           );
 
           if (matchingProduct.isNotEmpty) {
-            // Product found - show product details
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Found product: ${matchingProduct["name"]}'),
-                backgroundColor: AppTheme.successLight,
-                action: SnackBarAction(
-                  label: 'View',
-                  textColor: Colors.white,
-                  onPressed: () {
-                    // Could navigate to product details or highlight the product
-                    setState(() {
-                      _searchQuery = scannedBarcode;
-                      _searchController.text = scannedBarcode;
-                    });
-                  },
-                ),
-              ),
-            );
+            // Scanning a product at the counter puts it in the cart.
+            _addToCart(matchingProduct);
           } else {
             // Product not found - offer to add new product
             ScaffoldMessenger.of(context).showSnackBar(
@@ -622,6 +700,7 @@ class _ProductsTabState extends State<ProductsTab>
   }
 
   void _navigateToCart() {
+    ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.pushNamed(
       context,
       '/checkout',
@@ -630,29 +709,17 @@ class _ProductsTabState extends State<ProductsTab>
         'cartItems': _cartItems,
       },
     ).then((result) {
-      // Clear cart if purchase was completed
-      if (result == true) {
-        setState(() {
-          _cartItems.clear();
-        });
-      }
+      if (!mounted) return;
+      // The checkout edits this same cart; after a sale it is empty.
+      setState(() {
+        if (result == true) _cartItems.clear();
+      });
+      _loadProducts(); // stock went down after a sale
     });
   }
 
   void _navigateToAddProduct() {
     Navigator.pushNamed(context, '/add-product-screen');
-  }
-
-  void _navigateToProductDetails(Map<String, dynamic> product) {
-    // Navigate to checkout screen with selected product
-    Navigator.pushNamed(
-      context,
-      '/checkout',
-      arguments: product,
-    ).then((_) {
-      // Refresh products after returning from checkout (purchase completed)
-      _refreshProductsAfterPurchase();
-    });
   }
 
   void _editProduct(Map<String, dynamic> product) {
@@ -705,9 +772,27 @@ class _ProductsTabState extends State<ProductsTab>
   }
 
   void _updateStock(Map<String, dynamic> product) {
+    final controller = TextEditingController(text: '${product["stock"] ?? 0}');
+    Future<void> save(BuildContext dialogContext) async {
+      final newStock = int.tryParse(controller.text.trim());
+      final productId = product["id"] as int?;
+      if (newStock == null || newStock < 0 || productId == null) {
+        _toast('Enter a whole number, 0 or more', color: AppTheme.warningLight);
+        return;
+      }
+      try {
+        await _productService.adjustStock(productId, newStock, 'Manual Adjustment');
+        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+        await _loadProducts();
+        if (mounted) _toast('Stock updated for ${product["name"]}');
+      } catch (e) {
+        if (mounted) _toast('Failed to update stock: $e', color: AppTheme.errorLight);
+      }
+    }
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text('Update Stock - ${product["name"]}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -715,51 +800,26 @@ class _ProductsTabState extends State<ProductsTab>
             Text('Current stock: ${product["stock"]} items'),
             SizedBox(height: 2.h),
             TextField(
+              controller: controller,
+              autofocus: true,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'New stock quantity',
-                border: OutlineInputBorder(),
-              ),
-              onSubmitted: (value) async {
-                final newStock = int.tryParse(value);
-                if (newStock != null) {
-                  final productId = product["id"] as int?;
-                  if (productId != null) {
-                    try {
-                      await _productService.adjustStock(
-                          productId, newStock, 'Manual Adjustment');
-                      Navigator.of(context).pop();
-                      _loadProducts(); // Refresh the list
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Stock updated for ${product["name"]}'),
-                        ),
-                      );
-                    } catch (e) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Failed to update stock: $e'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                    }
-                  }
-                }
-              },
+              decoration: const InputDecoration(labelText: 'New stock quantity'),
+              onSubmitted: (_) => save(dialogContext),
             ),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => save(dialogContext),
             child: const Text('Update'),
           ),
         ],
       ),
     );
   }
+
 }

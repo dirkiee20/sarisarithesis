@@ -57,7 +57,9 @@ class AppRoutes {
     checkout: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;
       if (args is Map<String, dynamic>) {
-        final product = args['product'] as Map<String, dynamic>?;
+        // A product map passed directly (with an id and a name) is a one-product sale.
+        final product = args['product'] as Map<String, dynamic>? ??
+            (args.containsKey('id') && args.containsKey('name') ? args : null);
         final cartOnly = args['cartOnly'] as bool? ?? false;
         final cartItems = args['cartItems'] as List<Map<String, dynamic>>?;
         return CheckoutScreen(

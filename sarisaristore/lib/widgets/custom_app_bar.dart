@@ -257,7 +257,10 @@ class CustomSearchAppBar extends CustomAppBar {
                   isLight ? const Color(0xFF7F8C8D) : const Color(0xFFBDC3C7),
               size: 20,
             ),
+            filled: false,
             border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           ),

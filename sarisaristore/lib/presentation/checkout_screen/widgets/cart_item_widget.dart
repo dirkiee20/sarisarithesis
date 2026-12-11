@@ -40,8 +40,7 @@ class CartItemWidget extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: CustomImageWidget(
-                  imageUrl: product.imagePath ??
-                      "https://images.unsplash.com/photo-1546069901-ba9599a7e63c",
+                  imageUrl: product.imagePath ?? "",
                   width: 52,
                   height: 52,
                   fit: BoxFit.cover,

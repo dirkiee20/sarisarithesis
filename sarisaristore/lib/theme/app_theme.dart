@@ -61,6 +61,9 @@ class AppTheme {
   static const Color dividerLight =
       Color(0x1A2C3E50); // 10% opacity of text color
   static const Color dividerDark = Color(0x1AFFFFFF);
+  // Outline of text fields: darker than dividers so empty fields are easy to see.
+  static const Color fieldBorderLight = Color(0xFFCBD5E1);
+  static const Color fieldBorderDark = Color(0xFF475569);
 
   // Text colors - Professional hierarchy
   static const Color textPrimaryLight =
@@ -95,8 +98,8 @@ class AppTheme {
       surface: surfaceLight,
       onSurface: onSurfaceLight,
       onSurfaceVariant: textSecondaryLight,
-      outline: dividerLight,
-      outlineVariant: dividerLight.withValues(alpha: 0.5),
+      outline: Color(0xFF94A3B8), // visible: also used for placeholder text and outlines
+      outlineVariant: fieldBorderLight,
       shadow: shadowLight,
       scrim: shadowLight,
       inverseSurface: surfaceDark,
@@ -219,13 +222,18 @@ class AppTheme {
       fillColor: surfaceLight,
       filled: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      // Every field shows its outline so people can see where to type.
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8.0),
-        borderSide: BorderSide.none, // Eliminated borders for clean appearance
+        borderSide: const BorderSide(color: fieldBorderLight),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8.0),
-        borderSide: BorderSide.none,
+        borderSide: const BorderSide(color: fieldBorderLight),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8.0),
+        borderSide: BorderSide(color: fieldBorderLight.withValues(alpha: 0.5)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8.0),
@@ -368,8 +376,8 @@ class AppTheme {
       surface: surfaceDark,
       onSurface: onSurfaceDark,
       onSurfaceVariant: textSecondaryDark,
-      outline: dividerDark,
-      outlineVariant: dividerDark.withValues(alpha: 0.5),
+      outline: Color(0xFF64748B),
+      outlineVariant: fieldBorderDark,
       shadow: shadowDark,
       scrim: shadowDark,
       inverseSurface: surfaceLight,
@@ -476,13 +484,18 @@ class AppTheme {
       fillColor: surfaceDark,
       filled: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      // Every field shows its outline so people can see where to type.
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8.0),
-        borderSide: BorderSide.none,
+        borderSide: const BorderSide(color: fieldBorderDark),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8.0),
-        borderSide: BorderSide.none,
+        borderSide: const BorderSide(color: fieldBorderDark),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8.0),
+        borderSide: BorderSide(color: fieldBorderDark.withValues(alpha: 0.5)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8.0),

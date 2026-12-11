@@ -35,6 +35,19 @@ npm test
 | --- | --- |
 | `pages.test.js` | Every public page loads, even with the server offline. Old sign-in and portal links redirect to Downloads, only checkout calls reach the server, APK downloads need no sign-in, and path tricks cannot read server files. |
 
+## Cashier app (`sarisaristore/test`)
+
+Widget tests with an in-memory database; no server needed. Not run by CI.
+
+```bash
+cd sarisaristore
+flutter test test/cart_flow_test.dart
+```
+
+| File | What it proves |
+| --- | --- |
+| `cart_flow_test.dart` | Selling from Products: swipe right or tap adds one to the cart, swipe left takes one out, the cart never goes above the stock, out-of-stock items are refused, the cart bar shows the count and total. Checkout with Cash and "Exact amount" records one sale and lowers the stock. Utang (Credit) needs no payment amount. Items removed at checkout leave the cart. A product sent straight to checkout opens a one-product sale. |
+
 ## Results to report
 
 Run both suites and put the summary in the testing chapter, for example:

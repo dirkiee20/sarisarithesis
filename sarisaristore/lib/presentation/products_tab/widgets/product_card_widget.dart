@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../../core/app_export.dart';
@@ -10,6 +11,7 @@ class ProductCardWidget extends StatelessWidget {
   final VoidCallback? onDelete;
   final VoidCallback? onStockUpdate;
   final VoidCallback? onAddToCart;
+  final VoidCallback? onRemoveFromCart;
   final bool isInCart;
   final int cartQuantity;
 
@@ -21,6 +23,7 @@ class ProductCardWidget extends StatelessWidget {
     this.onDelete,
     this.onStockUpdate,
     this.onAddToCart,
+    this.onRemoveFromCart,
     this.isInCart = false,
     this.cartQuantity = 0,
   });
@@ -35,69 +38,41 @@ class ProductCardWidget extends StatelessWidget {
     final isLowStock = stockLevel <= 10;
     final hasGoodMargin = profitMargin >= 20.0;
 
+    final canAdd = stockLevel > cartQuantity;
+
+    // Swipe right adds one to the cart; swipe left takes one out.
+    // The card springs back, so nothing disappears from the list.
     return Dismissible(
       key: Key('product_${product["id"]}'),
-      background: Container(
-        margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
-        decoration: BoxDecoration(
-          color: AppTheme.successLight,
-          borderRadius: BorderRadius.circular(12),
-        ),
+      direction: isInCart
+          ? DismissDirection.horizontal
+          : DismissDirection.startToEnd,
+      dismissThresholds: const {
+        DismissDirection.startToEnd: 0.25,
+        DismissDirection.endToStart: 0.25,
+      },
+      background: _swipeBackground(
+        color: canAdd ? AppTheme.successLight : AppTheme.textDisabledLight,
+        icon: Icons.add_shopping_cart_rounded,
+        label: canAdd
+            ? (isInCart ? 'Add 1 more' : 'Add to cart')
+            : (stockLevel == 0 ? 'Out of stock' : 'No more stock'),
         alignment: Alignment.centerLeft,
-        padding: EdgeInsets.only(left: 6.w),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CustomIconWidget(
-              iconName: 'add_box',
-              color: Colors.white,
-              size: 24,
-            ),
-            SizedBox(height: 0.5.h),
-            Text(
-              'Update Stock',
-              style: AppTheme.lightTheme.textTheme.labelSmall?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
       ),
-      secondaryBackground: Container(
-        margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
-        decoration: BoxDecoration(
-          color: AppTheme.errorLight,
-          borderRadius: BorderRadius.circular(12),
-        ),
+      secondaryBackground: _swipeBackground(
+        color: AppTheme.warningLight,
+        icon: Icons.remove_shopping_cart_outlined,
+        label: cartQuantity > 1 ? 'Remove 1' : 'Remove from cart',
         alignment: Alignment.centerRight,
-        padding: EdgeInsets.only(right: 6.w),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CustomIconWidget(
-              iconName: 'delete',
-              color: Colors.white,
-              size: 24,
-            ),
-            SizedBox(height: 0.5.h),
-            Text(
-              'Delete',
-              style: AppTheme.lightTheme.textTheme.labelSmall?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
       ),
       confirmDismiss: (direction) async {
+        HapticFeedback.selectionClick();
         if (direction == DismissDirection.startToEnd) {
-          onStockUpdate?.call();
-          return false;
+          onAddToCart?.call();
         } else {
-          return await _showDeleteConfirmation(context);
+          onRemoveFromCart?.call();
         }
+        return false;
       },
       child: GestureDetector(
         onTap: onTap,
@@ -107,7 +82,10 @@ class ProductCardWidget extends StatelessWidget {
           decoration: BoxDecoration(
             color: colorScheme.surface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(
+              color: isInCart ? AppTheme.successLight : AppTheme.fieldBorderLight,
+              width: isInCart ? 1.5 : 1,
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
@@ -231,11 +209,11 @@ class ProductCardWidget extends StatelessWidget {
                       alignment: Alignment.center,
                       children: [
                         IconButton(
-                          onPressed: stockLevel > 0 ? onAddToCart : null,
+                          onPressed: canAdd ? onAddToCart : null,
                           icon: CustomIconWidget(
                             iconName:
                                 isInCart ? 'check_circle' : 'shopping_cart',
-                            color: stockLevel > 0
+                            color: canAdd || isInCart
                                 ? (isInCart
                                     ? AppTheme.successLight
                                     : AppTheme.primaryLight)
@@ -301,6 +279,38 @@ class ProductCardWidget extends StatelessWidget {
     );
   }
 
+  Widget _swipeBackground({
+    required Color color,
+    required IconData icon,
+    required String label,
+    required Alignment alignment,
+  }) {
+    return Container(
+      margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      alignment: alignment,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white, size: 22),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<bool> _showDeleteConfirmation(BuildContext context) async {
     return await showDialog<bool>(
           context: context,
@@ -314,10 +324,7 @@ class ProductCardWidget extends StatelessWidget {
                 child: const Text('Cancel'),
               ),
               TextButton(
-                onPressed: () {
-                  Navigator.of(context).pop(true);
-                  onDelete?.call();
-                },
+                onPressed: () => Navigator.of(context).pop(true),
                 style: TextButton.styleFrom(
                   foregroundColor: AppTheme.errorLight,
                 ),

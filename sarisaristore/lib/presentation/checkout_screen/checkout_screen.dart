@@ -37,8 +37,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // Single product checkout state
   int _singleProductQuantity = 1;
 
-  // Payment state
-  String? _selectedPaymentMethod;
+  // Payment state: cash is the usual way to pay, so it starts selected.
+  final TextEditingController _paymentController = TextEditingController();
+  String? _selectedPaymentMethod = 'cash';
   double? _paymentAmount;
 
   // Customer state
@@ -53,9 +54,34 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   void initState() {
     super.initState();
     // Initialize cart items from arguments if provided
+    // The same list as the Products tab, so items removed here leave its cart too.
     if (widget.cartItems != null) {
-      _cartItems = List.from(widget.cartItems!);
+      _cartItems = widget.cartItems!;
     }
+  }
+
+  @override
+  void dispose() {
+    _paymentController.dispose();
+    super.dispose();
+  }
+
+  /// Utang (credit) needs no payment now, only a down payment up to the total.
+  /// Cash and GCash must cover the total.
+  bool _paymentCovers(double total) => _selectedPaymentMethod == 'credit'
+      ? (_paymentAmount ?? 0) <= total
+      : (_paymentAmount ?? -1) >= total;
+
+  /// What the customer gets back (never negative; utang has none).
+  double _changeFor(double total) => _selectedPaymentMethod == 'credit'
+      ? 0
+      : ((_paymentAmount ?? 0) - total).clamp(0, double.infinity).toDouble();
+
+  void _payExact(double total) {
+    setState(() {
+      _paymentAmount = total;
+      _paymentController.text = total.toStringAsFixed(2);
+    });
   }
 
   void _updateCartQuantity(int index, int newQuantity) {
@@ -309,7 +335,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final down = _paymentAmount ?? 0;
     if (down > total) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('The down payment is more than the total.')),
+        const SnackBar(
+            content: Text('The down payment is more than the total.')),
       );
       return false;
     }
@@ -320,11 +347,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         context: context,
         builder: (_) => AlertDialog(
           title: const Text('Over the credit limit'),
-          content: Text('${c.name} would owe ₱${after.toStringAsFixed(2)}, over their limit of '
+          content: Text(
+              '${c.name} would owe ₱${after.toStringAsFixed(2)}, over their limit of '
               '₱${c.creditLimit!.toStringAsFixed(2)}. Continue anyway?'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue')),
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Continue')),
           ],
         ),
       );
@@ -354,7 +386,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(c == null ? 'Utang: choose the customer' : 'Utang: ${c.name}',
+                Text(
+                    c == null
+                        ? 'Utang: choose the customer'
+                        : 'Utang: ${c.name}',
                     style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text(
                   c == null
@@ -433,12 +468,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         paymentAmount: _paymentAmount ?? 0,
         customerName: _utangCustomer?.name ?? _customerName,
         customerContact: _utangCustomer?.contact ?? _customerContact,
-        customerId: _selectedPaymentMethod == 'credit' ? _utangCustomer?.id : null,
+        customerId:
+            _selectedPaymentMethod == 'credit' ? _utangCustomer?.id : null,
       );
 
       HapticFeedback.mediumImpact();
 
-      final change = _paymentAmount! - _cartTotal;
+      final change = _changeFor(_cartTotal);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -453,7 +489,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 SizedBox(width: 3.w),
                 Expanded(
                   child: Text(
-                    'Purchase completed! Total: ₱${_cartTotal.toStringAsFixed(2)}, Change: ₱${change.toStringAsFixed(2)}',
+                    _selectedPaymentMethod == 'credit'
+                        ? 'Sold on utang to ${_utangCustomer?.name ?? 'customer'}. Total: ₱${_cartTotal.toStringAsFixed(2)}'
+                        : 'Purchase completed! Total: ₱${_cartTotal.toStringAsFixed(2)}, Change: ₱${change.toStringAsFixed(2)}',
                     style: const TextStyle(color: Colors.white),
                   ),
                 ),
@@ -468,7 +506,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         // Clear cart and return success
         setState(() {
           _cartItems.clear();
-          _selectedPaymentMethod = null;
           _paymentAmount = null;
         });
 
@@ -559,7 +596,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     if (!await _readyToSell(_singleProductTotal)) return;
 
-    if (_selectedPaymentMethod != 'credit' && _paymentAmount! < _singleProductTotal) {
+    if (_selectedPaymentMethod != 'credit' &&
+        _paymentAmount! < _singleProductTotal) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Payment amount is insufficient'),
@@ -588,7 +626,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         paymentAmount: _paymentAmount ?? 0,
         customerName: _utangCustomer?.name ?? _customerName,
         customerContact: _utangCustomer?.contact ?? _customerContact,
-        customerId: _selectedPaymentMethod == 'credit' ? _utangCustomer?.id : null,
+        customerId:
+            _selectedPaymentMethod == 'credit' ? _utangCustomer?.id : null,
       );
 
       HapticFeedback.mediumImpact();
@@ -606,7 +645,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 SizedBox(width: 3.w),
                 Expanded(
                   child: Text(
-                    'Purchase completed! Total: ₱${_singleProductTotal.toStringAsFixed(2)}, Change: ₱${(_paymentAmount! - _singleProductTotal).toStringAsFixed(2)}',
+                    _selectedPaymentMethod == 'credit'
+                        ? 'Sold on utang to ${_utangCustomer?.name ?? 'customer'}. Total: ₱${_singleProductTotal.toStringAsFixed(2)}'
+                        : 'Purchase completed! Total: ₱${_singleProductTotal.toStringAsFixed(2)}, Change: ₱${_changeFor(_singleProductTotal).toStringAsFixed(2)}',
                     style: const TextStyle(color: Colors.white),
                   ),
                 ),
@@ -996,28 +1037,56 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
                     const SizedBox(height: 12),
 
-                    Text(
-                      'Payment Amount',
-                      style: labelStyle,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _selectedPaymentMethod == 'credit'
+                                ? 'Down payment (optional)'
+                                : 'Amount received',
+                            style: labelStyle,
+                          ),
+                        ),
+                        if (_selectedPaymentMethod != 'credit')
+                          TextButton(
+                            key: const Key('pay-exact'),
+                            onPressed: _cartItems.isEmpty
+                                ? null
+                                : () => _payExact(_cartTotal),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            child: const Text('Exact amount'),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 6),
                     TextFormField(
+                      key: const Key('payment-amount'),
+                      controller: _paymentController,
                       style: bodyStyle,
                       keyboardType:
                           TextInputType.numberWithOptions(decimal: true),
                       decoration: compactInputDecoration(
-                        hintText: 'Enter payment amount',
+                        hintText: _selectedPaymentMethod == 'credit'
+                            ? '0.00'
+                            : 'Enter amount received',
                         prefixText: '\u20B1',
                       ),
                       onChanged: (value) {
                         setState(() {
-                          _paymentAmount = double.tryParse(value) ?? 0.0;
+                          _paymentAmount = value.trim().isEmpty
+                              ? null
+                              : double.tryParse(value) ?? 0.0;
                         });
                       },
                     ),
 
                     // Change Display
-                    if (_paymentAmount != null &&
+                    if (_selectedPaymentMethod != 'credit' &&
+                        _paymentAmount != null &&
                         _paymentAmount! >= _cartTotal) ...[
                       const SizedBox(height: 10),
                       Container(
@@ -1048,7 +1117,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           ],
                         ),
                       ),
-                    ] else if (_paymentAmount != null &&
+                    ] else if (_selectedPaymentMethod != 'credit' &&
+                        _paymentAmount != null &&
                         _paymentAmount! < _cartTotal) ...[
                       const SizedBox(height: 10),
                       Container(
@@ -1127,8 +1197,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   onPressed: _isProcessing ||
                           _cartItems.isEmpty ||
                           _selectedPaymentMethod == null ||
-                          _paymentAmount == null ||
-                          _paymentAmount! < _cartTotal
+                          !_paymentCovers(_cartTotal)
                       ? null
                       : _completePurchase,
                   style: ElevatedButton.styleFrom(
@@ -1672,161 +1741,168 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ),
                 ],
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Payment Details',
-                    style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+              child: Material(
+                // The payment choices draw their ink on this, inside the card.
+                type: MaterialType.transparency,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Payment Details',
+                      style:
+                          AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 2.h),
+                    SizedBox(height: 2.h),
 
-                  // Payment Method Selection
-                  Text(
-                    'Payment Method',
-                    style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+                    // Payment Method Selection
+                    Text(
+                      'Payment Method',
+                      style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 1.h),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: RadioListTile<String>(
-                          title: const Text('Cash'),
-                          value: 'cash',
-                          groupValue: _selectedPaymentMethod,
-                          onChanged: (value) {
-                            setState(() {
-                              _selectedPaymentMethod = value;
-                            });
-                          },
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
+                    SizedBox(height: 1.h),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: RadioListTile<String>(
+                            title: const Text('Cash'),
+                            value: 'cash',
+                            groupValue: _selectedPaymentMethod,
+                            onChanged: (value) {
+                              setState(() {
+                                _selectedPaymentMethod = value;
+                              });
+                            },
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                        Expanded(
+                          child: RadioListTile<String>(
+                            title: const Text('GCash'),
+                            value: 'gcash',
+                            groupValue: _selectedPaymentMethod,
+                            onChanged: (value) {
+                              setState(() {
+                                _selectedPaymentMethod = value;
+                              });
+                            },
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: RadioListTile<String>(
+                            title: const Text('Credit'),
+                            value: 'credit',
+                            groupValue: _selectedPaymentMethod,
+                            onChanged: (value) {
+                              setState(() {
+                                _selectedPaymentMethod = value;
+                              });
+                            },
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ],
+                    ),
+                    _utangCustomerTile(_singleProductTotal),
+
+                    SizedBox(height: 2.h),
+
+                    // Payment Amount Input
+                    Text(
+                      'Payment Amount',
+                      style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    SizedBox(height: 1.h),
+                    TextFormField(
+                      keyboardType:
+                          TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        hintText: 'Enter payment amount',
+                        prefixText: '₱',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
                         ),
                       ),
-                      Expanded(
-                        child: RadioListTile<String>(
-                          title: const Text('GCash'),
-                          value: 'gcash',
-                          groupValue: _selectedPaymentMethod,
-                          onChanged: (value) {
-                            setState(() {
-                              _selectedPaymentMethod = value;
-                            });
-                          },
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
+                      onChanged: (value) {
+                        setState(() {
+                          _paymentAmount = double.tryParse(value) ?? 0.0;
+                        });
+                      },
+                    ),
+
+                    // Change Display
+                    if (_selectedPaymentMethod != 'credit' &&
+                        _paymentAmount != null &&
+                        _paymentAmount! >= _singleProductTotal) ...[
+                      SizedBox(height: 1.h),
+                      Container(
+                        padding: EdgeInsets.all(2.w),
+                        decoration: BoxDecoration(
+                          color: AppTheme.successLight.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppTheme.successLight.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Change:',
+                              style: AppTheme.lightTheme.textTheme.bodyLarge
+                                  ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '₱${(_paymentAmount! - _singleProductTotal).toStringAsFixed(2)}',
+                              style: AppTheme.lightTheme.textTheme.bodyLarge
+                                  ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: AppTheme.successLight,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else if (_selectedPaymentMethod != 'credit' &&
+                        _paymentAmount != null &&
+                        _paymentAmount! < _singleProductTotal) ...[
+                      SizedBox(height: 1.h),
+                      Container(
+                        padding: EdgeInsets.all(2.w),
+                        decoration: BoxDecoration(
+                          color: AppTheme.errorLight.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppTheme.errorLight.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Text(
+                          'Insufficient payment amount',
+                          style: AppTheme.lightTheme.textTheme.bodyMedium
+                              ?.copyWith(
+                            color: AppTheme.errorLight,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: RadioListTile<String>(
-                          title: const Text('Credit'),
-                          value: 'credit',
-                          groupValue: _selectedPaymentMethod,
-                          onChanged: (value) {
-                            setState(() {
-                              _selectedPaymentMethod = value;
-                            });
-                          },
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ],
-                  ),
-                  _utangCustomerTile(_singleProductTotal),
-
-                  SizedBox(height: 2.h),
-
-                  // Payment Amount Input
-                  Text(
-                    'Payment Amount',
-                    style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  SizedBox(height: 1.h),
-                  TextFormField(
-                    keyboardType:
-                        TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      hintText: 'Enter payment amount',
-                      prefixText: '₱',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    onChanged: (value) {
-                      setState(() {
-                        _paymentAmount = double.tryParse(value) ?? 0.0;
-                      });
-                    },
-                  ),
-
-                  // Change Display
-                  if (_paymentAmount != null &&
-                      _paymentAmount! >= _singleProductTotal) ...[
-                    SizedBox(height: 1.h),
-                    Container(
-                      padding: EdgeInsets.all(2.w),
-                      decoration: BoxDecoration(
-                        color: AppTheme.successLight.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: AppTheme.successLight.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Change:',
-                            style: AppTheme.lightTheme.textTheme.bodyLarge
-                                ?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '₱${(_paymentAmount! - _singleProductTotal).toStringAsFixed(2)}',
-                            style: AppTheme.lightTheme.textTheme.bodyLarge
-                                ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.successLight,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else if (_paymentAmount != null &&
-                      _paymentAmount! < _singleProductTotal) ...[
-                    SizedBox(height: 1.h),
-                    Container(
-                      padding: EdgeInsets.all(2.w),
-                      decoration: BoxDecoration(
-                        color: AppTheme.errorLight.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: AppTheme.errorLight.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        'Insufficient payment amount',
-                        style:
-                            AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
-                          color: AppTheme.errorLight,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
 
@@ -1861,8 +1937,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     onPressed: _isProcessing ||
                             stock == 0 ||
                             _selectedPaymentMethod == null ||
-                            _paymentAmount == null ||
-                            _paymentAmount! < _singleProductTotal
+                            !_paymentCovers(_singleProductTotal)
                         ? null
                         : _completeSingleProductPurchase,
                     style: ElevatedButton.styleFrom(

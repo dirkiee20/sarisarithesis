@@ -45,11 +45,11 @@ class ProductSearchWidget extends StatelessWidget {
           fillColor: AppTheme.lightTheme.scaffoldBackgroundColor,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: AppTheme.dividerLight),
+            borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: AppTheme.dividerLight),
+            borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),

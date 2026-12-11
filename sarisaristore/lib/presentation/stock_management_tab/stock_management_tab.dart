@@ -566,7 +566,7 @@ class _StockManagementTabState extends State<StockManagementTab>
         "sellingPrice": product.sellingPrice.toStringAsFixed(2),
         "profitMargin": product.profitMargin,
         "image": product.imagePath ??
-            "https://images.unsplash.com/photo-1546069901-ba9599a7e63c",
+            "",
         "semanticLabel": "${product.name} product image",
         "barcode": product.barcode,
         "description": product.description,
