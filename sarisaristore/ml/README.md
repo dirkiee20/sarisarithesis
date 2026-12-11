@@ -22,6 +22,10 @@ The same model also powers **Scan product** on the **Add product** screen:
 
 The card then says **"Read on this phone by your trained model: no internet needed, no scan used."** The model can't read a category, barcode or description; only cloud recognition fills those in.
 
+## Quick demo: train from web photos
+
+To try the whole flow without taking photos, open [`train_from_web_photos.ipynb`](https://colab.research.google.com/github/dirkiee20/sarisarithesis/blob/main/sarisaristore/ml/train_from_web_photos.ipynb) in Colab, choose a T4 GPU and run all. It searches the web for photos of one product (set up for `Plastic Cup`), labels them automatically, trains, and downloads `sarisari_model.zip` (step 6 below). Web photos show the product in general, not your stock on your counter, so the steps below with your own photos give better results. Say in your thesis where the training photos came from.
+
 ## Step 1: Choose the products
 
 Start with **15 to 25** fast-moving products for your demo, not the whole store. Every product you include needs its own photos, and the model only recognizes products it was trained on.
