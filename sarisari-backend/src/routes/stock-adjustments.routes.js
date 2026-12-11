@@ -39,7 +39,7 @@ router.get(
 // ── POST /api/stock-adjustments ────────────────────────────────────────────
 router.post(
   '/',
-  requireRole('owner', 'manager', 'staff'),
+  requireRole('owner', 'manager'),
   [
     body('productId').notEmpty().withMessage('Product ID is required'),
     body('adjustment').isInt().not().equals(0).withMessage('Adjustment must be non-zero'),

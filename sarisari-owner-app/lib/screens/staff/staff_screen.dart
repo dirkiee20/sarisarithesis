@@ -162,6 +162,25 @@ class _StaffScreenState extends State<StaffScreen> {
                   child: ListView(
                     padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
                     children: [
+                      if (_data?.pausedMessage != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: OwnerTheme.error.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: OwnerTheme.error.withValues(alpha: 0.3)),
+                          ),
+                          child: Row(children: [
+                            const Icon(Icons.pause_circle_outline_rounded, color: OwnerTheme.error, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(_data!.pausedMessage!,
+                                  style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textPrimary, height: 1.35)),
+                            ),
+                          ]),
+                        ),
+                        SizedBox(height: 2.h),
+                      ],
                       if (multiBranch) ...[
                         SizedBox(
                           height: 38,
@@ -508,7 +527,9 @@ class _StaffCard extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: active
                                   ? const Color(0xFFECFDF5)
-                                  : const Color(0xFFFEF3C7),
+                                  : staff['paused'] == true
+                                      ? const Color(0xFFFEE2E2)
+                                      : const Color(0xFFFEF3C7),
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(staff['status'] as String,
@@ -517,7 +538,9 @@ class _StaffCard extends StatelessWidget {
                                     fontWeight: FontWeight.w700,
                                     color: active
                                         ? OwnerTheme.accent
-                                        : OwnerTheme.warning)),
+                                        : staff['paused'] == true
+                                            ? OwnerTheme.error
+                                            : OwnerTheme.warning)),
                           ),
                         ],
                       ),

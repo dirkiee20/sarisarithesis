@@ -225,7 +225,6 @@ router.get(
         (SELECT COUNT(*) FROM users WHERE is_active = FALSE) AS inactive_users,
         (SELECT COUNT(*) FROM users WHERE role = 'owner') AS owners,
         (SELECT COUNT(*) FROM users WHERE role = 'manager') AS managers,
-        (SELECT COUNT(*) FROM users WHERE role = 'staff') AS staff,
         (SELECT COUNT(*) FROM users WHERE role = 'cashier') AS cashiers,
         (SELECT COUNT(*) FROM users WHERE last_login_at >= NOW() - INTERVAL '7 days') AS recent_logins_7d
     `);

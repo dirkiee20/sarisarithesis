@@ -52,7 +52,7 @@ function toDateKey(value) {
 
 router.post(
   '/cashier',
-  requireRole('owner', 'manager', 'staff', 'cashier'),
+  requireRole('owner', 'manager', 'cashier'),
   asyncHandler(async (req, res) => {
     const summary = normalizeSummaryPayload(req.body || {}, req.user);
     const branchId = await resolveSyncBranch(req);

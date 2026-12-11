@@ -39,8 +39,8 @@ CREATE TABLE IF NOT EXISTS users (
   email         TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   full_name     TEXT NOT NULL,
-  role          TEXT NOT NULL DEFAULT 'staff'
-                CHECK (role IN ('owner','manager','staff','cashier')),
+  role          TEXT NOT NULL DEFAULT 'cashier'
+                CHECK (role IN ('owner','manager','cashier')),
   is_active     BOOLEAN NOT NULL DEFAULT TRUE,
   last_login_at TIMESTAMPTZ,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),

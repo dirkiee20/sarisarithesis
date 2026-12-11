@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
+const { seatProblem } = require('../services/plan-seats');
 
 /**
  * Middleware to verify JWT and attach user/tenant to req.
@@ -18,7 +19,7 @@ const buildAuthenticate = ({ allowSuspendedOwner = false } = {}) => async (req, 
 
     // Fetch fresh user data
     const result = await pool.query(
-      `SELECT u.id, u.tenant_id, u.email, u.full_name, u.role, u.is_active,
+      `SELECT u.id, u.tenant_id, u.email, u.full_name, u.role, u.is_active, u.created_at,
               u.branch_id, b.name AS branch_name, b.is_active AS branch_active,
               t.subscription_tier, t.subscription_status, t.business_name,
               t.suspension_reason, t.suspended_until
@@ -74,6 +75,10 @@ const buildAuthenticate = ({ allowSuspendedOwner = false } = {}) => async (req, 
         code: 'STORE_CANCELLED',
       });
     }
+
+    // Rule B4: staff over the plan's user limit are paused.
+    const seat = await seatProblem(user);
+    if (seat) return res.status(403).json(seat);
 
     req.user = user;
     req.tenantId = user.tenant_id;

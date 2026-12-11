@@ -1,4 +1,5 @@
 const express = require('express');
+const { seatProblem } = require('../services/plan-seats');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -203,7 +204,7 @@ router.post(
 
     const result = await pool.query(
       `SELECT u.id, u.tenant_id, u.email, u.password_hash, u.full_name,
-              u.role, u.is_active, u.branch_id, b.name AS branch_name,
+              u.role, u.is_active, u.created_at, u.branch_id, b.name AS branch_name,
               t.business_name, t.subscription_tier, t.subscription_status
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
@@ -226,6 +227,10 @@ router.post(
     if (!valid) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
+
+    // Rule B4: staff over the plan's user limit cannot sign in.
+    const seat = await seatProblem(user);
+    if (seat) return res.status(403).json(seat);
 
     // Update last login
     await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);

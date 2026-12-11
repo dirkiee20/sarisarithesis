@@ -28,7 +28,7 @@ async function scansThisMonth(tenantId) {
 // confirms them and adds the stock locally.
 router.post(
   '/',
-  requireRole('owner', 'manager', 'staff', 'cashier'),
+  requireRole('owner', 'manager', 'cashier'),
   requireFeature(FEATURE),
   asyncHandler(async (req, res) => {
     const limit = getLimit(req.user.subscription_tier, 'photoScansPerMonth');

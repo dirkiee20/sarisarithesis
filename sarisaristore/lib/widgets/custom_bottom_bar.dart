@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../services/live/live_sync_service.dart';
+
 /// Navigation item data structure for bottom navigation
 class BottomNavItem {
   final String label;
@@ -87,7 +89,7 @@ class CustomBottomBar extends StatelessWidget {
     final brightness = theme.brightness;
     final isLight = brightness == Brightness.light;
 
-    return BottomNavigationBar(
+    final bar = BottomNavigationBar(
       currentIndex: currentIndex.clamp(0, _navigationItems.length - 1),
       onTap: (index) {
         if (onTap != null) {
@@ -136,6 +138,41 @@ class CustomBottomBar extends StatelessWidget {
                 tooltip: item.label,
               ))
           .toList(),
+    );
+
+    // When the server refuses this account, say so on every tab.
+    return ListenableBuilder(
+      listenable: LiveSyncService.instance,
+      builder: (context, child) {
+        final message = LiveSyncService.instance.blockedMessage;
+        if (message == null) return child!;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Material(
+              color: const Color(0xFFFEF2F2),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.cloud_off_rounded, size: 18, color: Color(0xFFB91C1C)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        message,
+                        style: GoogleFonts.inter(fontSize: 12, height: 1.35, color: const Color(0xFF7F1D1D)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            child!,
+          ],
+        );
+      },
+      child: bar,
     );
   }
 

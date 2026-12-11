@@ -162,9 +162,15 @@ class LiveSyncService extends ChangeNotifier {
 
   DateTime? lastSyncAt;
   String? lastError;
+
+  /// Set while the server refuses this account (store suspended, account
+  /// over the plan's user limit, branch closed). Sales stay on the phone.
+  String? blockedMessage;
   bool online = false;
   int pending = 0;
   int rejected = 0;
+
+  static const _blockingCodes = {'STORE_SUSPENDED', 'STORE_CANCELLED', 'PLAN_USER_LIMIT', 'BRANCH_CLOSED'};
 
   /// Bumps whenever pulled data changed local products or customers, so
   /// screens know to reload.
@@ -251,6 +257,7 @@ class LiveSyncService extends ChangeNotifier {
 
       online = true;
       lastError = null;
+      blockedMessage = null;
       lastSyncAt = DateTime.now();
       if (changed) revision++;
       await _countPending();
@@ -262,6 +269,8 @@ class LiveSyncService extends ChangeNotifier {
               e.type == DioExceptionType.connectionTimeout ||
               e.type == DioExceptionType.receiveTimeout);
       lastError = e is DioException ? (e.response?.data is Map ? '${(e.response!.data as Map)['error']}' : e.message) : '$e';
+      final data = e is DioException ? e.response?.data : null;
+      blockedMessage = data is Map && _blockingCodes.contains(data['code']) ? '${data['error']}' : null;
       debugPrint('Live sync failed: $lastError');
       await _countPending();
       notifyListeners();

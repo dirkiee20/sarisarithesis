@@ -74,8 +74,11 @@ class OwnerStaffData {
     required this.activeStaff,
     required this.inactiveStaff,
     required this.staff,
+    this.pausedMessage,
   });
 
+  /// Set when some staff accounts are over the plan's user limit.
+  final String? pausedMessage;
   final int totalStaff;
   final int activeStaff;
   final int inactiveStaff;
@@ -327,14 +330,14 @@ class OwnerDataService {
     }
 
     final staffUsers = _list(usersPayload['users']).where((user) {
-      final role = _string(_asMap(user)['role'], fallback: 'staff');
+      final role = _string(_asMap(user)['role'], fallback: 'cashier');
       return role != 'owner';
     });
 
     final staff = staffUsers.map((user) {
       final id = _string(user['id']);
       final isActive = user['is_active'] == true;
-      final role = _string(user['role'], fallback: 'staff');
+      final role = _string(user['role'], fallback: 'cashier');
       return {
         'id': id,
         'active': isActive,
@@ -343,7 +346,12 @@ class OwnerDataService {
         'name': _string(user['full_name'], fallback: 'Staff member'),
         'email': _string(user['email']),
         'role': _roleLabel(role),
-        'status': isActive ? 'Active' : 'Inactive',
+        'paused': user['over_plan_limit'] == true,
+        'status': !isActive
+            ? 'Inactive'
+            : user['over_plan_limit'] == true
+                ? 'Paused'
+                : 'Active',
         'shift': _lastSeenLabel(user['last_login_at']),
         'sales': _money(cashierSales[id] ?? 0),
       };
@@ -356,6 +364,9 @@ class OwnerDataService {
       activeStaff: active,
       inactiveStaff: staff.length - active,
       staff: staff,
+      pausedMessage: usersPayload['pausedMessage'] == null
+          ? null
+          : 'Some staff accounts are paused because your plan allows fewer users. Upgrade your plan, or deactivate staff you no longer need, to free a seat.',
     );
   }
 
@@ -561,10 +572,8 @@ class OwnerDataService {
         return 'Owner';
       case 'manager':
         return 'Manager';
-      case 'cashier':
-        return 'Cashier';
       default:
-        return 'Staff';
+        return 'Cashier';
     }
   }
 

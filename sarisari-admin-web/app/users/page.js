@@ -10,7 +10,6 @@ import Pagination from '@/components/Pagination';
 const ROLE_COLORS = {
   owner: 'badge-purple',
   manager: 'badge-blue',
-  staff: 'badge-gray',
   cashier: 'badge-gray',
 };
 
@@ -86,7 +85,7 @@ export default function UsersPage() {
     { label: 'Signed in, last 7 days', value: formatNumber(stats.recent_logins_7d) },
     { label: 'Owners', value: formatNumber(stats.owners) },
     { label: 'Managers', value: formatNumber(stats.managers) },
-    { label: 'Staff & cashiers', value: formatNumber(Number(stats.staff || 0) + Number(stats.cashiers || 0)) },
+    { label: 'Cashiers', value: formatNumber(Number(stats.cashiers || 0)) },
     { label: 'Inactive', value: formatNumber(stats.inactive_users), alert: Number(stats.inactive_users) > 0 },
   ];
 
@@ -122,7 +121,6 @@ export default function UsersPage() {
             <option value="">All roles</option>
             <option value="owner">Owner</option>
             <option value="manager">Manager</option>
-            <option value="staff">Staff</option>
             <option value="cashier">Cashier</option>
           </select>
           <select

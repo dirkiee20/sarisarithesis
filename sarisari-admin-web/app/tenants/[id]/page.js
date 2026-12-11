@@ -35,7 +35,6 @@ const STATUS_COLORS = {
 const ROLE_COLORS = {
   owner: 'badge-purple',
   manager: 'badge-blue',
-  staff: 'badge-gray',
   cashier: 'badge-gray',
 };
 

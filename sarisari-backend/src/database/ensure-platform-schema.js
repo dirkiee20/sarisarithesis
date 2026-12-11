@@ -154,6 +154,16 @@ async function ensurePlatformSchema() {
     CREATE INDEX IF NOT EXISTS idx_ai_usage_events_tenant
     ON ai_usage_events(tenant_id, feature, created_at)
   `);
+
+  // Roles are owner, manager and cashier. The old "staff" role is folded
+  // into cashier (the least access), then ruled out for good.
+  await pool.query(`UPDATE users SET role = 'cashier' WHERE role = 'staff'`);
+  await pool.query(`ALTER TABLE users ALTER COLUMN role SET DEFAULT 'cashier'`);
+  await pool.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`);
+  await pool.query(`
+    ALTER TABLE users ADD CONSTRAINT users_role_check
+    CHECK (role IN ('owner', 'manager', 'cashier'))
+  `);
 }
 
 module.exports = ensurePlatformSchema;

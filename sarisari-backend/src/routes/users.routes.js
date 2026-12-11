@@ -1,4 +1,5 @@
 const express = require('express');
+const { pausedEmployeeIds, seatMessage } = require('../services/plan-seats');
 const bcrypt = require('bcryptjs');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
@@ -43,7 +44,11 @@ router.get(
        ORDER BY b.is_main DESC NULLS FIRST, b.name, u.role, u.full_name`,
       params
     );
-    res.json({ users: result.rows });
+    const paused = await pausedEmployeeIds(req.tenantId, req.user.subscription_tier);
+    res.json({
+      users: result.rows.map((u) => ({ ...u, over_plan_limit: paused.has(u.id) })),
+      pausedMessage: paused.size ? seatMessage(req.user.subscription_tier) : null,
+    });
   })
 );
 
@@ -57,8 +62,8 @@ router.post(
     body('fullName').trim().notEmpty(),
     body('password').isLength({ min: 6 }),
     body('role')
-      .isIn(['manager', 'staff', 'cashier'])
-      .withMessage('Role must be manager, staff, or cashier'),
+      .isIn(['manager', 'cashier'])
+      .withMessage('Role must be manager or cashier'),
   ],
   asyncHandler(async (req, res) => {
     const errors = validationResult(req);
@@ -131,6 +136,9 @@ router.put(
     }
     if (role === 'owner') {
       return res.status(400).json({ error: 'Staff cannot be made owners.' });
+    }
+    if (role !== undefined && role !== null && !['manager', 'cashier'].includes(role)) {
+      return res.status(400).json({ error: 'Role must be manager or cashier' });
     }
 
     // Move staff to another branch.

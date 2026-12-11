@@ -36,15 +36,9 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
       icon: Icons.point_of_sale_rounded,
     ),
     _StaffRoleOption(
-      value: 'staff',
-      title: 'Staff',
-      description: 'General store helper account for day-to-day work.',
-      icon: Icons.badge_outlined,
-    ),
-    _StaffRoleOption(
       value: 'manager',
       title: 'Manager',
-      description: 'Can help owners manage store operations.',
+      description: 'Cashier app, plus stock changes, products and branch reports.',
       icon: Icons.manage_accounts_outlined,
     ),
   ];

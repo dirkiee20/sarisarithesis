@@ -301,8 +301,8 @@ async function main() {
   const userResult = await client.query(
     `SELECT id, role, full_name
      FROM users
-     WHERE tenant_id = $1 AND role IN ('owner', 'cashier', 'staff')
-     ORDER BY CASE role WHEN 'cashier' THEN 1 WHEN 'staff' THEN 2 ELSE 3 END, created_at ASC`,
+     WHERE tenant_id = $1 AND role IN ('owner', 'cashier', 'manager')
+     ORDER BY CASE role WHEN 'cashier' THEN 1 WHEN 'manager' THEN 2 ELSE 3 END, created_at ASC`,
     [tenant.id]
   );
 
