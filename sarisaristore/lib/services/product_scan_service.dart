@@ -27,6 +27,10 @@ class ScannedProduct {
   final int quantity;
   final String confidence;
 
+  /// Suggested retail price printed on the pack, in pesos; null when none is
+  /// printed. Never an estimate.
+  final double? srp;
+
   const ScannedProduct({
     required this.name,
     this.brand,
@@ -37,6 +41,7 @@ class ScannedProduct {
     this.barcode,
     this.quantity = 0,
     this.confidence = 'medium',
+    this.srp,
   });
 
   factory ScannedProduct.fromJson(Map<String, dynamic> json) => ScannedProduct(
@@ -49,7 +54,13 @@ class ScannedProduct {
         barcode: json['barcode']?.toString(),
         quantity: (json['quantity'] as num?)?.toInt() ?? 0,
         confidence: json['confidence']?.toString() ?? 'medium',
+        srp: _positive(json['srp']),
       );
+
+  static double? _positive(Object? value) {
+    final n = value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '');
+    return n != null && n.isFinite && n > 0 ? n : null;
+  }
 }
 
 class ProductScanResult {

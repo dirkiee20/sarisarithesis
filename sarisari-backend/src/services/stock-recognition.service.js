@@ -422,6 +422,10 @@ const ProductScanSchema = z.object({
   barcode: z.string().nullable().describe('The barcode number only if its digits are clearly readable in the photo, otherwise null.'),
   quantity: z.number().int().describe('Number of individual units of this product visible in the photo.'),
   existing_ref: z.string().nullable().describe('The ref of a catalog product that is the same product (same variant and size), otherwise null.'),
+  srp: z
+    .number()
+    .nullable()
+    .describe('The suggested retail price (SRP) in pesos, only if it is clearly printed on the packaging; otherwise null. Never estimate a price.'),
   confidence: z.enum(['high', 'medium', 'low']),
   photo_issue: z.string().nullable().describe('If no product is visible, or the photo is too blurry, dark or cropped to read the packaging, say so briefly; otherwise null.'),
 });
@@ -429,7 +433,7 @@ const ProductScanSchema = z.object({
 const PRODUCT_SCAN_JSON_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['name', 'brand', 'size', 'category', 'description', 'barcode', 'quantity', 'existing_ref', 'confidence', 'photo_issue'],
+  required: ['name', 'brand', 'size', 'category', 'description', 'barcode', 'quantity', 'existing_ref', 'srp', 'confidence', 'photo_issue'],
   properties: {
     name: { type: 'string', description: ProductScanSchema.shape.name.description },
     brand: { type: ['string', 'null'], description: 'Brand printed on the packaging, or null.' },
@@ -439,6 +443,7 @@ const PRODUCT_SCAN_JSON_SCHEMA = {
     barcode: { type: ['string', 'null'], description: 'The barcode number only if its digits are clearly readable in the photo, otherwise null.' },
     quantity: { type: 'integer', description: 'Number of individual units of this product visible in the photo.' },
     existing_ref: { type: ['string', 'null'], description: 'The ref of a catalog product that is the same product (same variant and size), otherwise null.' },
+    srp: { type: ['number', 'null'], description: ProductScanSchema.shape.srp.description },
     confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
     photo_issue: { type: ['string', 'null'], description: 'If no product is visible, or the photo is too blurry, dark or cropped to read the packaging, say so briefly; otherwise null.' },
   },
@@ -450,9 +455,12 @@ The photo shows one product the store wants to start selling, possibly several u
 
 If several different products are in the photo, describe the most prominent one and mention in photo_issue that the photo has more than one product. If the product is already in the store's catalog (same brand, variant and size), set existing_ref to its ref. Never invent a ref that is not in the list.
 
-Do not guess prices. Write the name and description in English or the wording printed on the pack.`;
+Prices: set srp only when a suggested retail price is clearly printed on the packaging by the maker, for example "SRP P15.00", "SRP: ₱15" or "Suggested retail price 15.00". Give that amount in pesos as a number, for one unit as packaged. If no SRP is printed, or you cannot read every digit, set srp to null. Never estimate, calculate or guess a price, and ignore price stickers or tags added by a seller.
+
+Write the name and description in English or the wording printed on the pack.`;
 
 const MAX_CATEGORIES = 100;
+const MAX_SRP = 100000;
 
 function validateProductScanRequest(body) {
   const { data, mediaType } = validateImage(body);
@@ -480,6 +488,7 @@ function normalizeProductScan(parsed, { categories, catalog }) {
   const existing = parsed.existing_ref ? catalog.find((p) => p.ref === parsed.existing_ref) : null;
   const barcode = String(parsed.barcode || '').replace(/\D/g, '');
   const name = trimOrNull(parsed.name, 160);
+  const srp = Number(parsed.srp);
 
   return {
     product: name
@@ -492,6 +501,10 @@ function normalizeProductScan(parsed, { categories, catalog }) {
           description: trimOrNull(parsed.description, 300),
           barcode: barcode.length >= 8 && barcode.length <= 14 ? barcode : null,
           quantity: Math.min(Math.max(Math.trunc(Number(parsed.quantity) || 0), 0), 999),
+          // Only a price printed on the pack; the scan never suggests one.
+          srp: parsed.srp != null && Number.isFinite(srp) && srp > 0 && srp <= MAX_SRP
+            ? Math.round(srp * 100) / 100
+            : null,
           confidence: parsed.confidence,
         }
       : null,

@@ -60,6 +60,7 @@ ProductScan scanFromDetections(
     quantity: top.items.length,
     confidence: confidenceFor(average),
     existingName: top.existing?.name,
+    existingId: top.existing?.id,
     photoIssue: groups.length > 1
         ? 'The photo has more than one product; this is ${top.existing?.name ?? top.label}. Photograph one product at a time.'
         : null,

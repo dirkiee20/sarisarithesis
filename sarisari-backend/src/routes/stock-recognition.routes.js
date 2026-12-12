@@ -75,8 +75,9 @@ router.post(
 // ── POST /api/stock-recognition/product ────────────────────────────────────
 // Body: { image: base64, mediaType?, categories: [string], catalog?: [{ ref, name }] }
 // Reads a new product's packaging to fill in the Add product form: name,
-// brand, size, category, description, barcode (if legible) and how many units
-// are in the photo. Counts as one photo scan.
+// brand, size, category, description, barcode (if legible), the SRP when one
+// is printed on the pack, and how many units are in the photo. Counts as one
+// photo scan.
 router.post(
   '/product',
   requireRole('owner', 'manager', 'cashier'),

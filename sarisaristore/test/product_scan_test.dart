@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sarisari_pro/core/api_client.dart';
@@ -139,6 +141,13 @@ Future<String> _fieldText(WidgetTester tester, String hint) async {
   return tester.widget<TextField>(finder).controller!.text;
 }
 
+/// The cost and selling price fields, in that order.
+Future<List<TextField>> _priceFields(WidgetTester tester) async {
+  await tester.scrollUntilVisible(find.text('Pricing Information'), 200, scrollable: find.byType(Scrollable).first);
+  final finder = find.byWidgetPredicate((w) => w is TextField && w.decoration?.hintText == '0.00');
+  return tester.widgetList<TextField>(finder).toList();
+}
+
 /// Fonts load in the background in tests; let the relayout they trigger run
 /// before the test ends.
 Future<void> _settleFonts(WidgetTester tester) async {
@@ -146,9 +155,32 @@ Future<void> _settleFonts(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// google_fonts looks for Inter in the app's assets before downloading it;
+/// tests cannot download, so serve it (as Roboto from the Flutter SDK).
+void _serveInterFont() {
+  const weights = ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black'];
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '';
+  final font = File('$root/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf');
+  final bytes = font.existsSync() ? font.readAsBytesSync() : Uint8List(0);
+  final manifest = {
+    for (final w in weights) 'fonts/Inter-$w.ttf': [{'asset': 'fonts/Inter-$w.ttf'}],
+  };
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (message) async {
+    final key = Uri.decodeFull(utf8.decode(message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes)));
+    if (key == 'AssetManifest.bin') return const StandardMessageCodec().encodeMessage(manifest);
+    if (key.startsWith('fonts/Inter-')) return ByteData.sublistView(bytes);
+    return null;
+  });
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   // No font downloads in tests: a late font load relayouts after the test ends.
-  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    _serveInterFont();
+    rootBundle.clear();
+  });
 
   group('ProductScanService', () {
     setUp(() => SharedPreferences.setMockInitialValues({'auth_token': 'token-123'}));
@@ -158,7 +190,7 @@ void main() {
         'product': {
           'name': 'Ligo Sardines in Tomato Sauce 155g', 'brand': 'Ligo', 'size': '155g',
           'category': 'Food & Beverages', 'suggestedCategory': null, 'description': null,
-          'barcode': '4800024110103', 'quantity': 2, 'confidence': 'high',
+          'barcode': '4800024110103', 'quantity': 2, 'confidence': 'high', 'srp': 26.5,
         },
         'existing': {'ref': '1', 'name': 'Ligo Sardines 155g'},
         'photoIssue': null,
@@ -178,6 +210,7 @@ void main() {
       expect(sent['categories'], ['Food & Beverages', 'Others']);
       expect((sent['catalog'] as List).single['ref'], '1');
       expect(result.product!.barcode, '4800024110103');
+      expect(result.product!.srp, 26.5);
       expect(result.existing!.id, 1);
       expect(result.scansUsed, 5);
       expect(result.scanLimit, 100);
@@ -254,6 +287,74 @@ void main() {
       await tester.pumpAndSettle();
       expect(products.addedQuantities, {1: 2});
       expect(find.text('Stock tab'), findsOneWidget);
+    });
+
+    testWidgets('an SRP printed on the pack becomes the selling price, marked as such', (tester) async {
+      final scanner = _FakeScanner(
+        result: const ProductScanResult(
+          product: ScannedProduct(name: 'Bear Brand Fortified 33g', quantity: 1, confidence: 'high', srp: 14.5),
+        ),
+      );
+      await _pumpScreen(tester, scanner: scanner);
+      await tester.tap(find.text('Take photo'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Selling price: ₱14.50, the SRP printed on the pack'), findsOneWidget);
+      expect(find.textContaining('Enter the cost price'), findsOneWidget);
+      var fields = await _priceFields(tester);
+      expect(fields[0].controller!.text, '');
+      expect(fields[1].controller!.text, '14.50');
+      expect(fields[1].decoration!.helperText, 'SRP printed on the pack');
+
+      // The price stays editable; once changed it is no longer marked.
+      await tester.enterText(find.byWidget(fields[1]), '15');
+      await tester.pump();
+      fields = await _priceFields(tester);
+      expect(fields[1].controller!.text, '15');
+      expect(fields[1].decoration!.helperText, isNull);
+      await _settleFonts(tester);
+    });
+
+    testWidgets('a product already in the list fills its saved cost and price', (tester) async {
+      final scanner = _FakeScanner(
+        result: ProductScanResult(
+          product: const ScannedProduct(
+            name: 'Ligo Sardines in Tomato Sauce 155g', quantity: 2, confidence: 'high', srp: 27,
+          ),
+          existing: _catalog.first,
+        ),
+      );
+      await _pumpScreen(tester, scanner: scanner);
+      await tester.tap(find.text('Gallery'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add as new product'));
+      await tester.pumpAndSettle();
+
+      final fields = await _priceFields(tester);
+      expect(fields[0].controller!.text, '20.00');
+      expect(fields[0].decoration!.helperText, 'Saved cost of Ligo Sardines 155g');
+      expect(fields[1].controller!.text, '25.00');
+      expect(fields[1].decoration!.helperText, 'Saved price of Ligo Sardines 155g');
+      // The store's own price wins over the SRP, which is pointed out.
+      expect(find.textContaining('The pack shows an SRP of ₱27.00'), findsOneWidget);
+      expect(find.textContaining('Check the prices before saving'), findsOneWidget);
+      await _settleFonts(tester);
+    });
+
+    testWidgets('no known price leaves the prices empty', (tester) async {
+      final scanner = _FakeScanner(
+        result: const ProductScanResult(
+          product: ScannedProduct(name: 'Generic Candy', quantity: 5, confidence: 'high'),
+        ),
+      );
+      await _pumpScreen(tester, scanner: scanner);
+      await tester.tap(find.text('Take photo'));
+      await tester.pumpAndSettle();
+      final fields = await _priceFields(tester);
+      expect(fields[0].controller!.text, '');
+      expect(fields[1].controller!.text, '');
+      expect(find.textContaining('Enter the cost and selling price.'), findsOneWidget);
+      await _settleFonts(tester);
     });
 
     testWidgets('a photo with no product says what went wrong', (tester) async {

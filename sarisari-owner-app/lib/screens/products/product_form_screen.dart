@@ -33,6 +33,7 @@ class ProductFormScreen extends StatefulWidget {
     this.categories = const [],
     this.pickImage,
     this.scanService = const ProductScanService(),
+    this.loadProducts,
   });
 
   /// The product to edit; null adds a new one.
@@ -44,6 +45,10 @@ class ProductFormScreen extends StatefulWidget {
   /// Test override for the camera / gallery.
   final Future<XFile?> Function(ImageSource source)? pickImage;
   final ProductScanService scanService;
+
+  /// Test override for the store's product list that Scan product matches
+  /// against.
+  final Future<List<LiveStockItem>> Function()? loadProducts;
 
   @override
   State<ProductFormScreen> createState() => _ProductFormScreenState();
@@ -66,6 +71,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   bool _scanning = false;
   List<String> _scanNotes = const [];
   String? _scanWarning;
+
+  // Prices filled in by Scan product, and where they came from. The note
+  // shows under the field until the owner changes the amount.
+  String? _costFilled;
+  String? _costNote;
+  String? _priceFilled;
+  String? _priceNote;
 
   // Product picture
   ProductPicture? _photo;
@@ -312,9 +324,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     try {
       final bytes = await file.readAsBytes();
       final catalog = <({String id, String name})>[];
+      final known = <String, LiveStockItem>{};
       try {
-        for (final item in await _live.stock()) {
+        for (final item in await (widget.loadProducts?.call() ?? _live.stock())) {
           catalog.add((id: item.id, name: item.name));
+          known[item.id] = item;
         }
       } catch (_) {
         // Still scan without the product list; only the duplicate check is lost.
@@ -334,7 +348,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         });
         return;
       }
-      _applyScan(result);
+      _applyScan(result, known[result.existingId]);
       // The scan photo doubles as the product picture unless one was chosen.
       if (!_hasPhoto) {
         setState(() => _pickingPhoto = true);
@@ -374,7 +388,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     return (branches.where((b) => b.isMain).firstOrNull ?? branches.first).id;
   }
 
-  void _applyScan(ProductScan scan) {
+  void _applyScan(ProductScan scan, LiveStockItem? existing) {
     final notes = <String>['Name: ${scan.name}'];
     _name.text = scan.name;
     if (scan.category != null) {
@@ -392,6 +406,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       final branch = BranchScope.instance.activeBranches.firstWhere((b) => b.id == branchId);
       notes.add('Starting stock: ${scan.quantity} at ${branch.name}, counted in the photo');
     }
+    final prices = _fillPrices(scan, existing, notes);
 
     final checks = <String>[
       if (scan.existingName != null)
@@ -400,7 +415,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       if (scan.photoIssue != null) scan.photoIssue!,
       if (scan.onDevice) 'Read by your trained product model on this phone; no photo scan was used.',
       if (scan.category == null) 'Pick a category.',
-      'Enter the cost and selling price.',
+      ...prices,
       if (scan.scanLimit != null) '${scan.scansUsed} of ${scan.scanLimit} photo scans used this month.',
     ];
 
@@ -410,6 +425,58 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _scanWarning = checks.join(' ');
     });
     HapticFeedback.lightImpact();
+  }
+
+  /// Fills the prices the store already knows: the saved cost and selling
+  /// price of a matching product in the list, else the SRP printed on the
+  /// pack as the selling price. Never makes a price up. Returns what is left
+  /// for the owner to check or enter.
+  List<String> _fillPrices(ProductScan scan, LiveStockItem? existing, List<String> notes) {
+    // Prices filled by an earlier scan, and not changed since, belong to that
+    // product; clear them so they are not saved with this one.
+    if (_costFilled != null && _cost.text == _costFilled) _cost.clear();
+    if (_priceFilled != null && _price.text == _priceFilled) _price.clear();
+    _costFilled = _costNote = _priceFilled = _priceNote = null;
+
+    final checks = <String>[];
+    var hasCost = false;
+    var hasPrice = false;
+
+    if (existing != null && existing.costPrice > 0) {
+      _costFilled = existing.costPrice.toStringAsFixed(2);
+      _cost.text = _costFilled!;
+      _costNote = 'Saved cost of ${existing.name}';
+      notes.add('Cost: ₱$_costFilled, saved for ${existing.name}');
+      hasCost = true;
+    }
+    if (existing != null && existing.sellingPrice > 0) {
+      _priceFilled = existing.sellingPrice.toStringAsFixed(2);
+      _price.text = _priceFilled!;
+      _priceNote = 'Saved price of ${existing.name}';
+      notes.add('Selling price: ₱$_priceFilled, saved for ${existing.name}');
+      hasPrice = true;
+      final srp = scan.srp;
+      if (srp != null && (srp - existing.sellingPrice).abs() >= 0.005) {
+        checks.add('The pack shows an SRP of ₱${srp.toStringAsFixed(2)}.');
+      }
+    } else if (scan.srp != null) {
+      _priceFilled = scan.srp!.toStringAsFixed(2);
+      _price.text = _priceFilled!;
+      _priceNote = 'SRP printed on the pack';
+      notes.add('Selling price: ₱$_priceFilled, the SRP printed on the pack');
+      hasPrice = true;
+    }
+
+    if (hasCost && hasPrice) {
+      checks.add('Check the prices before saving.');
+    } else if (hasPrice) {
+      checks.add('Enter the cost, and change the selling price if you sell it for a different amount.');
+    } else if (hasCost) {
+      checks.add('Enter the selling price.');
+    } else {
+      checks.add('Enter the cost and selling price.');
+    }
+    return checks;
   }
 
   Widget _scanCard() {
@@ -651,14 +718,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   Expanded(
                     child: _Field(
                       label: 'Cost',
-                      child: _moneyField(_cost, required: true),
+                      child: _moneyField(_cost,
+                          required: true,
+                          note: _costFilled != null && _cost.text == _costFilled ? _costNote : null),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _Field(
                       label: 'Selling price',
-                      child: _moneyField(_price, required: true, validator: (v) {
+                      child: _moneyField(_price,
+                          required: true,
+                          note: _priceFilled != null && _price.text == _priceFilled ? _priceNote : null,
+                          validator: (v) {
                         final p = double.tryParse((v ?? '').trim());
                         final c = _amount(_cost);
                         if (p != null && c != null && p < c) return 'Lower than cost';
@@ -760,12 +832,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     );
   }
 
-  Widget _moneyField(TextEditingController c, {bool required = false, FormFieldValidator<String>? validator}) {
+  Widget _moneyField(TextEditingController c,
+      {bool required = false, String? note, FormFieldValidator<String>? validator}) {
     return TextFormField(
       controller: c,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-      decoration: _input('0.00', prefix: '₱ '),
+      decoration: _input('0.00', prefix: '₱ ').copyWith(
+        helperText: note,
+        helperMaxLines: 2,
+        helperStyle: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.primary),
+      ),
       validator: (v) {
         final n = double.tryParse((v ?? '').trim());
         if (required && n == null) return 'Required';

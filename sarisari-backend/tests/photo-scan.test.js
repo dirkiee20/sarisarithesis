@@ -69,6 +69,7 @@ test('Scan product fills in the form from the packaging', async () => {
     barcode: '4807770 270291',
     quantity: 3,
     existing_ref: null,
+    srp: null,
     confidence: 'high',
     photo_issue: null,
   };
@@ -86,6 +87,7 @@ test('Scan product fills in the form from the packaging', async () => {
     description: 'Instant fried noodles with chili and calamansi flavor.',
     barcode: '4807770270291',
     quantity: 3,
+    srp: null,
     confidence: 'high',
   });
   assert.equal(res.data.existing, null);
@@ -98,6 +100,9 @@ test('Scan product fills in the form from the packaging', async () => {
   const userText = lastRequest.messages[1].content.find((b) => b.type === 'text').text;
   assert.match(userText, /Personal Care/);
   assert.match(userText, /p1 \| Ligo Sardines 155g/);
+  // The AI is told to read a printed SRP only, never to estimate a price.
+  assert.ok(lastRequest.response_format.json_schema.schema.required.includes('srp'));
+  assert.match(lastRequest.messages[0].content, /Never estimate, calculate or guess a price/);
   assert.match(lastRequest.messages[1].content[0].image_url.url, /^data:image\/jpeg;base64,/);
 });
 
@@ -114,6 +119,7 @@ test('Scan product flags a product the store already has and drops unknown value
     barcode: '12', // too short to be a real barcode
     quantity: 2,
     existing_ref: 'p1',
+    srp: null,
     confidence: 'medium',
     photo_issue: null,
   };
@@ -133,12 +139,40 @@ test('Scan product flags a product the store already has and drops unknown value
   assert.equal(again.data.existing, null);
 });
 
+test('Scan product passes on an SRP printed on the pack and drops bad amounts', async () => {
+  const owner = await registerStore(api, 'Scan srp');
+  await setPlan(api, admin, owner.tenantId, 'pro');
+  const base = {
+    name: 'Bear Brand Fortified 33g',
+    brand: 'Bear Brand',
+    size: '33g',
+    category: 'Food & Beverages',
+    description: null,
+    barcode: null,
+    quantity: 1,
+    existing_ref: null,
+    confidence: 'high',
+    photo_issue: null,
+  };
+
+  nextAnswer = { ...base, srp: 14.504 };
+  let res = await scanProduct(owner, { categories: ['Food & Beverages'] });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.product.srp, 14.5);
+
+  for (const srp of [0, -5, 250000, null]) {
+    nextAnswer = { ...base, srp };
+    res = await scanProduct(owner, { categories: ['Food & Beverages'] });
+    assert.equal(res.data.product.srp, null, `srp ${srp} should be dropped`);
+  }
+});
+
 test('a photo with no product returns a photo issue instead of a product', async () => {
   const owner = await registerStore(api, 'Scan empty');
   await setPlan(api, admin, owner.tenantId, 'pro');
   nextAnswer = {
     name: '', brand: null, size: null, category: '', description: null, barcode: null,
-    quantity: 0, existing_ref: null, confidence: 'low', photo_issue: 'The photo is too dark to read the packaging.',
+    quantity: 0, existing_ref: null, srp: null, confidence: 'low', photo_issue: 'The photo is too dark to read the packaging.',
   };
   const res = await scanProduct(owner, { categories: ['Others'] });
   assert.equal(res.status, 200);
@@ -160,7 +194,7 @@ test('product scans and restock scans share the monthly limit', async () => {
 
   nextAnswer = {
     name: 'Bear Brand Milk 33g', brand: 'Bear Brand', size: '33g', category: 'Others', description: null,
-    barcode: null, quantity: 1, existing_ref: null, confidence: 'high', photo_issue: null,
+    barcode: null, quantity: 1, existing_ref: null, srp: null, confidence: 'high', photo_issue: null,
   };
   const last = await scanProduct(owner, { categories: ['Others'] });
   assert.equal(last.status, 200);

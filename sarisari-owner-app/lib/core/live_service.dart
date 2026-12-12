@@ -201,6 +201,7 @@ class LiveStockItem {
         name = _str(j['name'], 'Product'),
         category = _str(j['category']),
         sellingPrice = _num(j['selling_price']),
+        costPrice = _num(j['cost_price']),
         stock = _int(j['stock']),
         updatedAt = _date(j['stock_updated_at']),
         branches = _list(j['branches'])
@@ -211,6 +212,7 @@ class LiveStockItem {
   final String name;
   final String category;
   final double sellingPrice;
+  final double costPrice;
   final int stock;
   final DateTime? updatedAt;
   final List<MapEntry<String, int>> branches;

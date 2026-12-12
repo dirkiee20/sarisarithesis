@@ -9,12 +9,19 @@ class PricingCalculatorWidget extends StatefulWidget {
   final String? Function(String?)? costValidator;
   final String? Function(String?)? priceValidator;
 
+  /// Where a filled-in price came from, shown under the field, e.g. "SRP
+  /// printed on the pack". Null shows nothing.
+  final String? costNote;
+  final String? priceNote;
+
   const PricingCalculatorWidget({
     super.key,
     required this.costController,
     required this.priceController,
     this.costValidator,
     this.priceValidator,
+    this.costNote,
+    this.priceNote,
   });
 
   @override
@@ -129,6 +136,10 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
                         hintText: '0.00',
                         prefixText: '₱ ',
                         prefixStyle: AppTheme.lightTheme.textTheme.bodyMedium,
+                        helperText: widget.costNote,
+                        helperMaxLines: 2,
+                        helperStyle: AppTheme.lightTheme.textTheme.bodySmall
+                            ?.copyWith(color: AppTheme.lightTheme.colorScheme.primary),
                       ),
                     ),
                   ],
@@ -157,6 +168,10 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
                         hintText: '0.00',
                         prefixText: '₱ ',
                         prefixStyle: AppTheme.lightTheme.textTheme.bodyMedium,
+                        helperText: widget.priceNote,
+                        helperMaxLines: 2,
+                        helperStyle: AppTheme.lightTheme.textTheme.bodySmall
+                            ?.copyWith(color: AppTheme.lightTheme.colorScheme.primary),
                       ),
                     ),
                   ],
