@@ -153,7 +153,6 @@ class _LoginScreenState extends State<LoginScreen>
                             width: 18.w,
                             height: 18.w,
                             decoration: BoxDecoration(
-                              color: Colors.white,
                               borderRadius: BorderRadius.circular(16),
                               boxShadow: [
                                 BoxShadow(
@@ -163,11 +162,11 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                               ],
                             ),
-                            child: Padding(
-                              padding: EdgeInsets.all(3.w),
-                              child: CustomImageWidget(
-                                imageUrl: 'assets/images/img_app_logo.svg',
-                                fit: BoxFit.contain,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: Image.asset(
+                                'assets/images/app_logo.png',
+                                fit: BoxFit.cover,
                               ),
                             ),
                           ),
