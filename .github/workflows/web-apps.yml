@@ -1,0 +1,66 @@
+name: Web Apps
+
+# Builds the cashier and owner web apps exactly as Railway does (with each
+# app's Dockerfile), starts the container and checks that it serves the app.
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'sarisaristore/**'
+      - 'sarisari-owner-app/**'
+      - '.github/workflows/web-apps.yml'
+  pull_request:
+    paths:
+      - 'sarisaristore/**'
+      - 'sarisari-owner-app/**'
+      - '.github/workflows/web-apps.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: ${{ matrix.name }} web image
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Cashier
+            dir: sarisaristore
+          - name: Owner
+            dir: sarisari-owner-app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        working-directory: ${{ matrix.dir }}
+        run: docker build -t web-app .
+      - name: Start it the way Railway does
+        run: |
+          docker run -d --name web-app -e PORT=4321 -p 4321:4321 web-app
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:4321/health && break
+            sleep 1
+          done
+      - name: Check it serves the app
+        run: |
+          set -e
+          curl -fsS http://localhost:4321/ | grep -q 'flutter_bootstrap.js'
+          curl -fsS -o /dev/null http://localhost:4321/flutter_bootstrap.js
+          curl -fsS -o /dev/null http://localhost:4321/main.dart.js
+          # Unknown paths fall back to the app, so a refreshed page still opens.
+          curl -fsS http://localhost:4321/some/page | grep -q 'flutter_bootstrap.js'
+          size=$(curl -fsS http://localhost:4321/main.dart.js | wc -c)
+          echo "main.dart.js is $size bytes"
+          test "$size" -gt 100000
+          # The build points at the live API.
+          curl -fsS http://localhost:4321/main.dart.js | grep -q 'sarisari-backend-production.up.railway.app'
+      - name: Server log
+        if: always()
+        run: docker logs web-app || true

@@ -30,6 +30,7 @@ const { startEnforcementSchedule } = require('./services/enforcement.service');
 const { PHOTO_RESTOCK_ENABLED } = require('./config/plans');
 
 const { errorHandler } = require('./middleware/error.middleware');
+const { createOriginChecker } = require('./config/cors');
 
 const app = express();
 // Behind Railway's (or any) reverse proxy, use the client's real IP so the
@@ -38,49 +39,7 @@ app.set('trust proxy', parseInt(process.env.TRUST_PROXY_HOPS || '1', 10));
 const PORT = process.env.PORT || 3000;
 const SUMMARY_ONLY_MODE = process.env.SUMMARY_ONLY_MODE !== 'false';
 
-const DEFAULT_ALLOWED_ORIGINS = [
-  'http://localhost:3000',
-  'http://localhost:3001',
-  'http://localhost:4000',
-  'http://localhost:5173',
-  'http://127.0.0.1:3000',
-  'http://127.0.0.1:3001',
-  'http://127.0.0.1:4000',
-  'http://127.0.0.1:5173',
-];
-
-const EXTRA_ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-const ALLOWED_ORIGINS = new Set([
-  ...DEFAULT_ALLOWED_ORIGINS,
-  ...EXTRA_ALLOWED_ORIGINS,
-]);
-
-function isPrivateDevOrigin(origin) {
-  if (process.env.NODE_ENV === 'production') return false;
-
-  try {
-    const { protocol, hostname, port } = new URL(origin);
-    const allowedPort = ['3000', '3001', '4000', '5173'].includes(port);
-    const isPrivateAddress =
-      hostname === 'localhost' ||
-      hostname === '127.0.0.1' ||
-      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
-      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}$/.test(hostname);
-
-    return protocol === 'http:' && allowedPort && isPrivateAddress;
-  } catch (_error) {
-    return false;
-  }
-}
-
-function isAllowedOrigin(origin) {
-  return ALLOWED_ORIGINS.has(origin) || isPrivateDevOrigin(origin);
-}
+const isAllowedOrigin = createOriginChecker();
 
 app.use(helmet());
 app.use(
