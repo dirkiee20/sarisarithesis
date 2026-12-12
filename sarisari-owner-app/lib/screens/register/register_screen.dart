@@ -8,6 +8,8 @@ import 'package:sizer/sizer.dart';
 import '../../core/api_client.dart';
 import '../../routes/app_routes.dart';
 import '../../core/branch_scope.dart';
+import '../../core/tax_service.dart';
+import '../../widgets/tax_type_picker.dart';
 import '../../theme/owner_theme.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -30,6 +32,9 @@ class _RegisterScreenState extends State<RegisterScreen>
 
   int _step = 0;
   String _selectedTier = 'pro';
+  // Non-VAT unless the owner picks another; the rest of the BIR details
+  // are filled in later under Account > Tax details.
+  String _taxType = 'non_vat';
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   bool _loading = false;
@@ -116,11 +121,22 @@ class _RegisterScreenState extends State<RegisterScreen>
     super.dispose();
   }
 
+  static const int _lastStep = 3;
+
   void _nextStep() {
     if (_step == 0 && !_formKey.currentState!.validate()) return;
     setState(() {
       _error = null;
-      _step = (_step + 1).clamp(0, 2);
+      _step = (_step + 1).clamp(0, _lastStep);
+    });
+  }
+
+  /// The tax step is optional: skipping keeps Non-VAT.
+  void _skipTaxStep() {
+    setState(() {
+      _taxType = 'non_vat';
+      _error = null;
+      _step = _lastStep;
     });
   }
 
@@ -131,7 +147,7 @@ class _RegisterScreenState extends State<RegisterScreen>
     }
     setState(() {
       _error = null;
-      _step = (_step - 1).clamp(0, 2);
+      _step = (_step - 1).clamp(0, _lastStep);
     });
   }
 
@@ -165,6 +181,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         // Every new store starts on Free; a paid plan starts once its
         // payment is confirmed.
         'subscriptionTier': _selectedTier,
+        'taxType': _taxType,
       });
 
       if (response.statusCode == 201) {
@@ -271,6 +288,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                             SizedBox(height: 3.h),
                             _ActionRow(
                               step: _step,
+                              lastStep: _lastStep,
                               loading: _loading,
                               onBack: _previousStep,
                               onNext: _nextStep,
@@ -334,6 +352,16 @@ class _RegisterScreenState extends State<RegisterScreen>
           plans: _plans,
           selectedTier: _selectedTier,
           onSelected: _selectPlan,
+        );
+      case 2:
+        return _TaxStep(
+          key: const ValueKey('tax-type'),
+          selected: _taxType,
+          onSelected: (key) => setState(() {
+            _taxType = key;
+            _error = null;
+          }),
+          onSkip: _skipTaxStep,
         );
       default:
         return _PaymentInfoStep(
@@ -438,6 +466,7 @@ class _StepIndicator extends StatelessWidget {
     final labels = [
       'Store',
       'Plan',
+      'Tax',
       'Payment',
     ];
     return Row(
@@ -815,6 +844,51 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
+/// Optional sign-up step: how the BIR taxes the store. Defaults to Non-VAT.
+class _TaxStep extends StatelessWidget {
+  const _TaxStep({
+    super.key,
+    required this.selected,
+    required this.onSelected,
+    required this.onSkip,
+  });
+
+  final String selected;
+  final ValueChanged<String> onSelected;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: key,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionTitle(
+          title: 'How is your store taxed?',
+          subtitle:
+              'Most small sari-sari stores are Non-VAT. You can change this and add your TIN and BIR details later under Account → Tax details.',
+        ),
+        SizedBox(height: 2.h),
+        TaxTypePicker(
+          options: TaxTypeOption.defaults,
+          selected: selected,
+          onChanged: onSelected,
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: onSkip,
+            child: Text(
+              'Not sure? Skip for now',
+              style: GoogleFonts.inter(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _StepLine extends StatelessWidget {
   const _StepLine({required this.number, required this.text});
 
@@ -963,6 +1037,7 @@ class _PaymentInfoStep extends StatelessWidget {
 class _ActionRow extends StatelessWidget {
   const _ActionRow({
     required this.step,
+    required this.lastStep,
     required this.loading,
     required this.onBack,
     required this.onNext,
@@ -972,6 +1047,7 @@ class _ActionRow extends StatelessWidget {
 
   final String registerLabel;
   final int step;
+  final int lastStep;
   final bool loading;
   final VoidCallback onBack;
   final VoidCallback onNext;
@@ -1002,7 +1078,7 @@ class _ActionRow extends StatelessWidget {
             child: ElevatedButton(
               onPressed: loading
                   ? null
-                  : step == 2
+                  : step == lastStep
                       ? onRegister
                       : onNext,
               child: loading
@@ -1015,7 +1091,7 @@ class _ActionRow extends StatelessWidget {
                       ),
                     )
                   : Text(
-                      step == 2 ? registerLabel : 'Continue',
+                      step == lastStep ? registerLabel : 'Continue',
                       style: GoogleFonts.inter(
                         fontSize: 15,
                         fontWeight: FontWeight.w800,

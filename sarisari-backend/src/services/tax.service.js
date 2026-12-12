@@ -98,6 +98,64 @@ function validateTaxProfile(input) {
   return profile;
 }
 
+// The BIR details a store needs on file. Tax type always has a value
+// (Non-VAT by default), so it is not part of this list.
+const REQUIRED_TAX_DETAILS = [
+  ['tin', 'TIN'],
+  ['rdo_code', 'RDO code'],
+  ['bir_cor_number', 'BIR Certificate of Registration number'],
+  ['business_permit_number', "Mayor's or business permit number"],
+];
+
+const TAX_PROFILE_COLUMNS =
+  'id, business_name, tin, tax_type, rdo_code, bir_cor_number, business_permit_number';
+
+/**
+ * A store's tax profile as the apps see it, from a tenants row.
+ * `complete` stays false until every BIR detail is filled in, and
+ * `missing` names what is left.
+ */
+function describeTaxProfile(tenant) {
+  const type = TAX_TYPES[tenant.tax_type] ? tenant.tax_type : 'non_vat';
+  const missing = REQUIRED_TAX_DETAILS
+    .filter(([column]) => !tenant[column])
+    .map(([, label]) => label);
+  return {
+    taxType: type,
+    taxTypeLabel: TAX_TYPES[type].label,
+    form: TAX_TYPES[type].form,
+    tin: tenant.tin || null,
+    rdoCode: tenant.rdo_code || null,
+    birCorNumber: tenant.bir_cor_number || null,
+    businessPermitNumber: tenant.business_permit_number || null,
+    complete: missing.length === 0,
+    missing,
+  };
+}
+
+/**
+ * Saves the tax details given for one store, after validateTaxProfile.
+ * Returns the updated tenants row, or null when the store does not exist.
+ * Throws a 400 error when nothing was given.
+ */
+async function saveTaxProfile(tenantId, input, db = pool) {
+  const profile = validateTaxProfile(input || {});
+  const columns = Object.keys(profile);
+  if (columns.length === 0) {
+    const error = new Error('No tax details provided');
+    error.statusCode = 400;
+    throw error;
+  }
+  const assignments = columns.map((column, i) => `${column} = $${i + 2}`);
+  const result = await db.query(
+    `UPDATE tenants SET ${assignments.join(', ')}, updated_at = NOW()
+     WHERE id = $1
+     RETURNING ${TAX_PROFILE_COLUMNS}`,
+    [tenantId, ...columns.map((column) => profile[column])]
+  );
+  return result.rows[0] || null;
+}
+
 /**
  * Estimated tax for a store over a period, from its synced gross sales.
  * `salesBeforePeriodThisYear` is needed for the 8% option's ₱250,000
@@ -152,6 +210,8 @@ module.exports = {
   saveTaxSettings,
   normalizeTin,
   validateTaxProfile,
+  describeTaxProfile,
+  saveTaxProfile,
   estimateTax,
   round2,
 };

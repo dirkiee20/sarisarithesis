@@ -8,6 +8,7 @@ const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { authenticateForBilling } = require('../middleware/auth.middleware');
+const { TAX_TYPES } = require('../config/policies');
 
 const router = express.Router();
 
@@ -65,6 +66,11 @@ router.post(
       .optional()
       .isIn(['free', 'pro', 'enterprise'])
       .withMessage('Invalid subscription tier'),
+    // Picked in the owner app's sign-up; skipped or left out means Non-VAT.
+    body('taxType')
+      .optional({ values: 'null' })
+      .isIn(Object.keys(TAX_TYPES))
+      .withMessage(`Tax type must be one of: ${Object.keys(TAX_TYPES).join(', ')}`),
   ],
   asyncHandler(async (req, res) => {
     const errors = validationResult(req);
@@ -80,7 +86,9 @@ router.post(
       phone,
       address,
       subscriptionTier = 'free',
+      taxType,
     } = req.body;
+    const initialTaxType = TAX_TYPES[taxType] ? taxType : 'non_vat';
     // Every new store starts active on the Free plan, whether it signs up in
     // the owner app or on the website. A paid plan starts only when an admin
     // confirms the payment (GCash, Maya or bank reference), so nothing the
@@ -123,14 +131,16 @@ router.post(
            subscription_started_at,
            next_due_date,
            free_ends_on,
-           settings
+           settings,
+           tax_type
          )
          VALUES ($1, $2, $3, $4, $5, $6,
                  CASE WHEN $6 = 'active' THEN NOW() ELSE NULL END,
                  CASE WHEN $5 = 'free' THEN NULL
                       ELSE (CURRENT_DATE + INTERVAL '1 month')::date END,
                  CASE WHEN $5 = 'free' THEN (CURRENT_DATE + INTERVAL '1 month')::date ELSE NULL END,
-                 $7::jsonb)
+                 $7::jsonb,
+                 $8)
          RETURNING *`,
         [
           businessName,
@@ -140,6 +150,7 @@ router.post(
           initialTier,
           initialStatus,
           JSON.stringify(registrationSettings),
+          initialTaxType,
         ]
       );
       const tenant = tenantResult.rows[0];
@@ -194,6 +205,7 @@ router.post(
           subscriptionStatus: tenant.subscription_status,
           paymentMode: registrationSettings.registrationPayment.mode,
           freeEndsOn: tenant.free_ends_on,
+          taxType: tenant.tax_type,
         },
       });
     } catch (err) {

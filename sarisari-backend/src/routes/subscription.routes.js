@@ -7,10 +7,9 @@ const {
   BILLING_POLICY,
   PENALTY_ACTIONS,
   VIOLATION_RULES,
-  TAX_TYPES,
 } = require('../config/policies');
 const { DAYS_OVERDUE_SQL, describeBilling, logStatusEvent } = require('../services/enforcement.service');
-const { getTaxSettings } = require('../services/tax.service');
+const { describeTaxProfile, getTaxSettings } = require('../services/tax.service');
 const { scansThisMonth } = require('./stock-recognition.routes');
 const {
   PAYMENT_METHODS,
@@ -81,14 +80,9 @@ router.get(
         users: tenant.user_count,
         photoScansThisMonth: await scansThisMonth(req.tenantId),
       },
-      tax: {
-        tin: tenant.tin,
-        taxType: tenant.tax_type,
-        taxTypeLabel: TAX_TYPES[tenant.tax_type]?.label || null,
-        rdoCode: tenant.rdo_code,
-        birCorNumber: tenant.bir_cor_number,
-        businessPermitNumber: tenant.business_permit_number,
-      },
+      // Includes `complete` and `missing`, which the owner app's dashboard
+      // uses to remind the owner until the BIR details are filled in.
+      tax: describeTaxProfile(tenant),
     });
   })
 );
