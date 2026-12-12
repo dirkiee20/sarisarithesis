@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import 'detector_loader_stub.dart' if (dart.library.ffi) 'detector_loader_io.dart' as loader;
+import '../device_platform.dart';
 import 'yolo_decoder.dart';
 
 /// The store's own trained product model (see sarisaristore/ml/README.md),
@@ -35,7 +36,8 @@ bool _checked = false;
 Future<ProductDetector?> bundledProductDetector() async {
   if (_shared != null || _checked) return _shared;
   _checked = true;
-  if (!loader.canRunModel || !await isProductModelBundled()) return null;
+  // The Windows app has no TensorFlow Lite library: the server recognizes.
+  if (!loader.canRunModel || !canRunOnDeviceModel || !await isProductModelBundled()) return null;
   final labels = parseLabels(await rootBundle.loadString(productLabelsAsset));
   if (labels.isEmpty) return null;
   return _shared = loader.createDetector(labels);

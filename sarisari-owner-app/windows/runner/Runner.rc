@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.sarisaripro" "\0"
-            VALUE "FileDescription", "sarisari_owner" "\0"
+            VALUE "CompanyName", "SariSari Pro" "\0"
+            VALUE "FileDescription", "SariSari Pro Owner" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "sarisari_owner" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.sarisaripro. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 SariSari Pro. All rights reserved." "\0"
             VALUE "OriginalFilename", "sarisari_owner.exe" "\0"
-            VALUE "ProductName", "sarisari_owner" "\0"
+            VALUE "ProductName", "SariSari Pro Owner" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
