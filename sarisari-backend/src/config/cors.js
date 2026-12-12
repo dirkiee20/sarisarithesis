@@ -1,9 +1,9 @@
 // Which browser origins may call the API.
 //
-// Local development addresses are always allowed. Live sites, such as the
-// admin web and the cashier and owner web apps on Railway, are added with the
-// CORS_ORIGINS variable: a comma-separated list of full origins, for example
-//   CORS_ORIGINS=https://sarisari-cashier-web-production.up.railway.app,https://sarisari-owner-web-production.up.railway.app
+// Local development addresses and the hosted cashier and owner web apps are
+// always allowed. Other live sites are added with the CORS_ORIGINS variable:
+// a comma-separated list of full origins, for example
+//   CORS_ORIGINS=https://admin.example.com,https://other.example.com
 // Only exact origins are accepted; there are no wildcards.
 
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -15,6 +15,12 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://127.0.0.1:3001',
   'http://127.0.0.1:4000',
   'http://127.0.0.1:5173',
+];
+
+// The cashier and owner web apps hosted on Railway, always allowed.
+const HOSTED_WEB_APP_ORIGINS = [
+  'https://sarisari-cashier-web-production.up.railway.app',
+  'https://sarisari-owner-web-production.up.railway.app',
 ];
 
 // A browser sends the origin as scheme://host[:port] in lower case with no
@@ -61,6 +67,7 @@ function isPrivateDevOrigin(origin, nodeEnv) {
 function createOriginChecker(env = process.env) {
   const allowed = new Set([
     ...DEFAULT_ALLOWED_ORIGINS,
+    ...HOSTED_WEB_APP_ORIGINS,
     ...parseOriginList(env.CORS_ORIGINS),
   ]);
   return function isAllowedOrigin(origin) {
@@ -70,6 +77,7 @@ function createOriginChecker(env = process.env) {
 
 module.exports = {
   DEFAULT_ALLOWED_ORIGINS,
+  HOSTED_WEB_APP_ORIGINS,
   createOriginChecker,
   normalizeOrigin,
   parseOriginList,

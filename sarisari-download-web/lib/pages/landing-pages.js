@@ -179,6 +179,7 @@ function renderDownloadBand() {
       <div class="lp-band-actions">
         <a href="/downloads/sarisari-cashier.apk" class="btn btn-lg btn-marigold">Cashier app (APK)</a>
         <a href="/downloads/sarisari-owner.apk" class="btn btn-lg btn-light">Owner app (APK)</a>
+        <a href="/downloads#web" class="lp-band-link">Or open them in your browser</a>
         <a href="/downloads" class="lp-band-link">Versions, sizes and checksums</a>
       </div>
     </div>

@@ -10,42 +10,39 @@ straight to the live API.
 | Cashier (`sarisaristore`) | `/sarisaristore` | `/sarisaristore/railway.json` |
 | Owner (`sarisari-owner-app`) | `/sarisari-owner-app` | `/sarisari-owner-app/railway.json` |
 
-## Add a service (do this once for each app)
+## Live addresses
 
-1. In the Railway project, choose **New**, then **GitHub Repo**, and pick
-   `dirkiee20/sarisarithesis`.
-2. Open the new service's **Settings**:
-   - **Source, Root Directory:** the value from the table.
-   - **Config-as-code, Railway Config File:** the value from the table.
-     (Railway does not look for it inside the root directory on its own.)
-   - **Service name:** for example `sarisari-cashier-web` or `sarisari-owner-web`.
-3. **Settings, Networking:** choose **Generate Domain**. If Railway asks for a
-   port, enter `8080`.
-4. Wait for the first deploy (the Flutter build takes several minutes).
+- Cashier: https://sarisari-cashier-web-production.up.railway.app
+- Owner: https://sarisari-owner-web-production.up.railway.app
 
-No variables are needed. The build points at
-`https://sarisari-backend-production.up.railway.app/api`; to use another API,
-set `API_BASE_URL` on the web service and redeploy.
+The download website links to both from the Download Center (`/downloads#web`)
+and the home page. `CASHIER_WEB_URL` and `OWNER_WEB_URL` on the website service
+move those links if the addresses change.
+
+## Service settings
+
+- **Root directory:** the value from the table. Railway builds from that
+  folder's `Dockerfile`; there is no separate build or start command.
+- **Railway config file:** the value from the table (Railway does not look for
+  it inside the root directory on its own).
+- **Port:** the container listens on `PORT` (8080 if unset). Health check: `/health`.
+- **Variables:** none needed. The build points at
+  `https://sarisari-backend-production.up.railway.app/api`; set `API_BASE_URL`
+  on the web service to use another API.
 
 ## Let the API accept the web apps
 
-On the **backend** service, set `CORS_ORIGINS` to the two web addresses,
-separated by a comma, and keep any address that is already there:
-
-```
-CORS_ORIGINS=https://sarisari-cashier-web-production.up.railway.app,https://sarisari-owner-web-production.up.railway.app
-```
-
-Use the domains Railway actually generated. Only the listed sites can call the
-API from a browser; the phone and Windows apps are not affected by this
-setting.
+The two addresses above are built into the backend's allowed browser origins
+(`sarisari-backend/src/config/cors.js`). Any other site that calls the API from
+a browser goes in `CORS_ORIGINS` on the backend service, as a comma-separated
+list. The phone and Windows apps are not affected by either.
 
 ## Check it
 
 - `https://<web domain>/health` shows `ok`.
 - The web address shows the sign-in page, and signing in with a store account
   opens the app. If sign-in fails with a network error, the address is
-  missing from `CORS_ORIGINS` on the backend.
+  not one of the backend's allowed origins.
 
 ## Build it on your own computer
 
