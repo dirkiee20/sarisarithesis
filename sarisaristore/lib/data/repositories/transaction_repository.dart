@@ -150,10 +150,21 @@ class TransactionRepository {
       if (isCredit) {
         final owed = totalAmount - (paymentAmount < totalAmount ? paymentAmount : totalAmount);
         if (owed > 0) {
+          final lines = <Map<String, dynamic>>[];
+          for (final item in resolvedItems) {
+            lines.add({
+              'productId': live != null ? await Outbox.serverIdFor(txn, item.productId) : null,
+              'name': item.productName,
+              'quantity': item.quantity,
+              'unitPrice': item.unitPrice,
+              'subtotal': item.subtotal,
+            });
+          }
           await UtangService().addCredit(
             customerId!,
             owed,
             reference: transaction.transactionNumber,
+            items: lines,
             executor: txn,
             context: live,
           );

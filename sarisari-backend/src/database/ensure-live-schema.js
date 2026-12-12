@@ -169,6 +169,23 @@ async function ensureLiveSchema() {
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_credit_entries_customer ON credit_entries(customer_id, occurred_at DESC)');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_credit_entries_branch_seq ON credit_entries(branch_id, seq)');
+
+  // The products behind a credit sale, sent by the cashier app with the
+  // credit entry, so the store can see what a customer's utang is for.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS credit_entry_items (
+      id BIGSERIAL PRIMARY KEY,
+      entry_id UUID NOT NULL REFERENCES credit_entries(id) ON DELETE CASCADE,
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      product_id UUID REFERENCES live_products(id) ON DELETE SET NULL,
+      product_name TEXT NOT NULL,
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      unit_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      subtotal NUMERIC(12,2) NOT NULL DEFAULT 0
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_credit_entry_items_entry ON credit_entry_items(entry_id)');
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_stock_movements_reference ON stock_movements(tenant_id, reference) WHERE reference IS NOT NULL');
 }
 
 module.exports = ensureLiveSchema;
