@@ -3,10 +3,16 @@ name: Windows Apps
 # Builds Windows installers for the cashier app (sarisaristore) and the
 # owner app (sarisari-owner-app). Every run keeps the installers as workflow
 # artifacts. When a GitHub release is published, the installers are also
-# attached to that release, next to the Android APKs.
+# attached to that release, next to the Android APKs. To add them to a
+# release that already exists, run the workflow by hand with its tag.
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Attach the installers to this existing release (for example v1.0.0). Leave empty to only build.'
+        required: false
+        default: ''
   release:
     types: [published]
   push:
@@ -119,8 +125,9 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-      - name: Attach to the published release
-        if: github.event_name == 'release'
+      - name: Attach to the release
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" (Get-ChildItem "$env:GITHUB_WORKSPACE\dist\*").FullName --clobber --repo "${{ github.repository }}"
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+        run: gh release upload "$env:TAG" (Get-ChildItem "$env:GITHUB_WORKSPACE\dist\*").FullName --clobber --repo "${{ github.repository }}"
