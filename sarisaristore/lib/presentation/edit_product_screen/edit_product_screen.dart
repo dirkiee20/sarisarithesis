@@ -1,7 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
 import '../../data/models/product_model.dart';
@@ -204,9 +203,9 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 CustomIconWidget(
                   iconName: 'check_circle',
                   color: Colors.white,
-                  size: 5.w,
+                  size: 18,
                 ),
-                SizedBox(width: 3.w),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Product "${_nameController.text.trim()}" updated successfully!',
@@ -302,7 +301,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
             icon: CustomIconWidget(
               iconName: 'close',
               color: AppTheme.lightTheme.colorScheme.onSurface,
-              size: 6.w,
+              size: 22,
             ),
           ),
           actions: [
@@ -310,8 +309,8 @@ class _EditProductScreenState extends State<EditProductScreen> {
               onPressed: _isSaving ? null : _updateProduct,
               child: _isSaving
                   ? SizedBox(
-                      width: 4.w,
-                      height: 4.w,
+                      width: 16,
+                      height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         valueColor: AlwaysStoppedAnimation<Color>(
@@ -327,7 +326,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
                       ),
                     ),
             ),
-            SizedBox(width: 2.w),
+            const SizedBox(width: 8),
           ],
         ),
         body: Form(
@@ -337,7 +336,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
               : AutovalidateMode.disabled,
           child: ListView(
             controller: _scrollController,
-            padding: EdgeInsets.all(4.w),
+            padding: AppTheme.formCardPadding,
             children: [
               // Product Image Section
               ProductImagePickerWidget(
@@ -350,11 +349,11 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 initialImage: _selectedImage,
               ),
 
-              SizedBox(height: 4.h),
+              const SizedBox(height: 12),
 
               // Basic Information Card
               Container(
-                padding: EdgeInsets.all(4.w),
+                padding: AppTheme.formCardPadding,
                 decoration: BoxDecoration(
                   color: AppTheme.lightTheme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
@@ -366,18 +365,16 @@ class _EditProductScreenState extends State<EditProductScreen> {
                     Text(
                       'Basic Information',
                       style:
-                          AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                          AppTheme.formSectionTitle,
                     ),
-                    SizedBox(height: 3.h),
+                    const SizedBox(height: 12),
 
                     // Product Name
                     Text(
                       'Product Name *',
-                      style: AppTheme.lightTheme.textTheme.titleSmall,
+                      style: AppTheme.formLabel,
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       controller: _nameController,
                       validator: _validateProductName,
@@ -387,24 +384,24 @@ class _EditProductScreenState extends State<EditProductScreen> {
                       ),
                     ),
 
-                    SizedBox(height: 3.h),
+                    const SizedBox(height: 12),
 
                     // Description
                     Text(
                       'Description',
-                      style: AppTheme.lightTheme.textTheme.titleSmall,
+                      style: AppTheme.formLabel,
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       controller: _descriptionController,
-                      maxLines: 3,
+                      maxLines: 2,
                       textCapitalization: TextCapitalization.sentences,
                       decoration: const InputDecoration(
                         hintText: 'Enter product description (optional)',
                       ),
                     ),
 
-                    SizedBox(height: 3.h),
+                    const SizedBox(height: 12),
 
                     // Category Picker
                     CategoryPickerWidget(
@@ -421,11 +418,11 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 ),
               ),
 
-              SizedBox(height: 3.h),
+              const SizedBox(height: 12),
 
               // Barcode Section
               Container(
-                padding: EdgeInsets.all(4.w),
+                padding: AppTheme.formCardPadding,
                 decoration: BoxDecoration(
                   color: AppTheme.lightTheme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
@@ -436,7 +433,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 ),
               ),
 
-              SizedBox(height: 3.h),
+              const SizedBox(height: 12),
 
               // Pricing Calculator
               PricingCalculatorWidget(
@@ -446,7 +443,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 priceValidator: _validateSellingPrice,
               ),
 
-              SizedBox(height: 3.h),
+              const SizedBox(height: 12),
 
               // Stock Quantity
               StockQuantityPickerWidget(
@@ -454,13 +451,13 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 validator: _validateQuantity,
               ),
 
-              SizedBox(height: 6.h),
+              const SizedBox(height: 16),
 
               // Update Button
               ElevatedButton(
                 onPressed: _isSaving ? null : _updateProduct,
                 style: ElevatedButton.styleFrom(
-                  padding: EdgeInsets.symmetric(vertical: 3.h),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -470,15 +467,15 @@ class _EditProductScreenState extends State<EditProductScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           SizedBox(
-                            width: 5.w,
-                            height: 5.w,
+                            width: 18,
+                            height: 18,
                             child: const CircularProgressIndicator(
                               strokeWidth: 2,
                               valueColor:
                                   AlwaysStoppedAnimation<Color>(Colors.white),
                             ),
                           ),
-                          SizedBox(width: 3.w),
+                          const SizedBox(width: 10),
                           const Text('Updating Product...'),
                         ],
                       )
@@ -488,15 +485,15 @@ class _EditProductScreenState extends State<EditProductScreen> {
                           CustomIconWidget(
                             iconName: 'save',
                             color: Colors.white,
-                            size: 5.w,
+                            size: 18,
                           ),
-                          SizedBox(width: 2.w),
+                          const SizedBox(width: 8),
                           const Text('Update Product'),
                         ],
                       ),
               ),
 
-              SizedBox(height: 2.h),
+              const SizedBox(height: 8),
             ],
           ),
         ),

@@ -82,13 +82,13 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
     return GestureDetector(
       onTap: isEnabled ? onTap : null,
       child: Container(
-        width: 15.w,
-        height: 15.w,
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
           color: isEnabled
               ? AppTheme.lightTheme.colorScheme.primary
               : AppTheme.lightTheme.colorScheme.outline.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Center(
           child: CustomIconWidget(
@@ -96,7 +96,7 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
             color: isEnabled
                 ? Colors.white
                 : AppTheme.lightTheme.colorScheme.outline,
-            size: 6.w,
+            size: 20,
           ),
         ),
       ),
@@ -136,11 +136,11 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
       children: [
         Text(
           'Stock Quantity *',
-          style: AppTheme.lightTheme.textTheme.titleSmall,
+          style: AppTheme.formLabel,
         ),
-        SizedBox(height: 1.h),
+        const SizedBox(height: 6),
         Container(
-          padding: EdgeInsets.all(3.w),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             color: AppTheme.lightTheme.colorScheme.surface,
             borderRadius: BorderRadius.circular(12),
@@ -148,8 +148,7 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
               color: widget.validator != null &&
                       widget.validator!(widget.controller.text) != null
                   ? AppTheme.lightTheme.colorScheme.error
-                  : AppTheme.lightTheme.colorScheme.outline
-                      .withValues(alpha: 0.3),
+                  : AppTheme.lightTheme.colorScheme.outlineVariant,
               width: 1,
             ),
           ),
@@ -166,8 +165,8 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
                     child: GestureDetector(
                       onTap: _showQuantityPicker,
                       child: Container(
-                        margin: EdgeInsets.symmetric(horizontal: 4.w),
-                        padding: EdgeInsets.symmetric(vertical: 2.h),
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
                         decoration: BoxDecoration(
                           color: AppTheme.lightTheme.colorScheme.surface,
                           borderRadius: BorderRadius.circular(8),
@@ -183,13 +182,13 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
                               widget.controller.text.isEmpty
                                   ? '0'
                                   : widget.controller.text,
-                              style: AppTheme.lightTheme.textTheme.headlineSmall
+                              style: AppTheme.lightTheme.textTheme.titleMedium
                                   ?.copyWith(
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                                 color: AppTheme.lightTheme.colorScheme.primary,
                               ),
                             ),
-                            SizedBox(height: 0.5.h),
+                            const SizedBox(height: 2),
                             Text(
                               'pieces',
                               style: AppTheme.lightTheme.textTheme.bodySmall
@@ -209,10 +208,10 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
                   ),
                 ],
               ),
-              SizedBox(height: 2.h),
+              const SizedBox(height: 8),
               Container(
                 width: double.infinity,
-                padding: EdgeInsets.symmetric(horizontal: 3.w, vertical: 1.h),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: _getStockStatusColor().withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
@@ -229,9 +228,9 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
                           ? 'inventory'
                           : 'warning',
                       color: _getStockStatusColor(),
-                      size: 4.w,
+                      size: 16,
                     ),
-                    SizedBox(width: 2.w),
+                    const SizedBox(width: 8),
                     Text(
                       _getStockStatus(),
                       style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
@@ -247,7 +246,7 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
         ),
         if (widget.validator != null &&
             widget.validator!(widget.controller.text) != null) ...[
-          SizedBox(height: 1.h),
+          const SizedBox(height: 6),
           Text(
             widget.validator!(widget.controller.text)!,
             style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
@@ -255,7 +254,7 @@ class _StockQuantityPickerWidgetState extends State<StockQuantityPickerWidget> {
             ),
           ),
         ],
-        SizedBox(height: 1.h),
+        const SizedBox(height: 6),
         Text(
           'Tap the quantity box to open number picker or use +/- buttons',
           style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
@@ -310,7 +309,7 @@ class _QuantityPickerModalState extends State<_QuantityPickerModal> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.all(4.w),
+      padding: AppTheme.formCardPadding,
       height: 40.h,
       child: Column(
         children: [
@@ -322,12 +321,12 @@ class _QuantityPickerModalState extends State<_QuantityPickerModal> {
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 12),
           Text(
             'Set Stock Quantity',
             style: AppTheme.lightTheme.textTheme.titleMedium,
           ),
-          SizedBox(height: 4.h),
+          const SizedBox(height: 16),
           Expanded(
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -367,7 +366,7 @@ class _QuantityPickerModalState extends State<_QuantityPickerModal> {
               ],
             ),
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
@@ -376,7 +375,7 @@ class _QuantityPickerModalState extends State<_QuantityPickerModal> {
                   child: const Text('Cancel'),
                 ),
               ),
-              SizedBox(width: 4.w),
+              const SizedBox(width: 12),
               Expanded(
                 child: ElevatedButton(
                   onPressed: () => Navigator.pop(context),

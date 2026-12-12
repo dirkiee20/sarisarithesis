@@ -612,7 +612,7 @@ class _ProductsTabState extends State<ProductsTab>
       ),
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) => Container(
-          padding: EdgeInsets.all(4.w),
+          padding: const EdgeInsets.all(12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -632,7 +632,7 @@ class _ProductsTabState extends State<ProductsTab>
                       fontWeight: FontWeight.w600,
                     ),
               ),
-              SizedBox(height: 2.h),
+              const SizedBox(height: 10),
               CheckboxListTile(
                 value: _showLowStock,
                 onChanged: (value) {
@@ -798,7 +798,7 @@ class _ProductsTabState extends State<ProductsTab>
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Current stock: ${product["stock"]} items'),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
             TextField(
               controller: controller,
               autofocus: true,

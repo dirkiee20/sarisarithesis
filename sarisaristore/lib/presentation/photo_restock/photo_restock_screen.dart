@@ -255,19 +255,19 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
         );
       case _Stage.processing:
         return ListView(
-          padding: EdgeInsets.all(4.w),
+          padding: const EdgeInsets.all(12),
           children: [
             if (_photo != null) _photoPreview(),
-            SizedBox(height: 3.h),
+            const SizedBox(height: 14),
             const Center(child: CircularProgressIndicator()),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
             Center(
               child: Text(
                 'Recognizing and counting products...',
                 style: AppTheme.lightTheme.textTheme.titleMedium,
               ),
             ),
-            SizedBox(height: 0.5.h),
+            const SizedBox(height: 4),
             Center(
               child: Text(
                 'This usually takes a few seconds.',
@@ -280,29 +280,29 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
         );
       case _Stage.error:
         return ListView(
-          padding: EdgeInsets.all(4.w),
+          padding: const EdgeInsets.all(12),
           children: [
             if (_photo != null) _photoPreview(),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
             _banner(
               icon: _upgradeRequired ? Icons.workspace_premium_outlined : Icons.error_outline,
               color: _upgradeRequired ? AppTheme.primaryLight : AppTheme.errorLight,
               text: _errorMessage ?? 'Something went wrong.',
             ),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
             if (!_upgradeRequired) ...[
               ElevatedButton.icon(
                 onPressed: () => _capture(ImageSource.camera),
                 icon: const Icon(Icons.photo_camera),
                 label: const Text('Take another photo'),
               ),
-              SizedBox(height: 1.h),
+              const SizedBox(height: 6),
               OutlinedButton.icon(
                 onPressed: () => _capture(ImageSource.gallery),
                 icon: const Icon(Icons.photo_library_outlined),
                 label: const Text('Choose from gallery'),
               ),
-              SizedBox(height: 1.h),
+              const SizedBox(height: 6),
             ],
             if (_upgradeRequired) ...[
               Text(
@@ -310,7 +310,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              SizedBox(height: 1.h),
+              const SizedBox(height: 6),
             ],
             TextButton(
               onPressed: () => Navigator.of(context).pop(false),
@@ -332,7 +332,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
       padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 2.h),
       children: [
         _photoPreview(),
-        SizedBox(height: 2.h),
+        const SizedBox(height: 10),
         Text(
           _lines.isEmpty
               ? 'No products from your list were found'
@@ -341,7 +341,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        SizedBox(height: 0.5.h),
+        const SizedBox(height: 4),
         Text(
           'Check the counts, then add them to stock.'
           '${result.onDevice ? ' Counted on this phone, no internet needed.' : ''}'
@@ -351,14 +351,14 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
           ),
         ),
         if (result.photoIssue != null) ...[
-          SizedBox(height: 1.5.h),
+          const SizedBox(height: 8),
           _banner(
             icon: Icons.warning_amber_rounded,
             color: AppTheme.warningLight,
             text: result.photoIssue!,
           ),
         ],
-        SizedBox(height: 1.5.h),
+        const SizedBox(height: 8),
         ..._lines.map(_buildLine),
         if (_lines.isEmpty && result.unmatched.isEmpty)
           _banner(
@@ -367,21 +367,21 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
             text: 'No products were recognized. Try a closer, well-lit photo with the labels facing the camera.',
           ),
         if (result.unmatched.isNotEmpty) ...[
-          SizedBox(height: 2.h),
+          const SizedBox(height: 10),
           Text(
             'Not in your products',
             style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w700,
             ),
           ),
-          SizedBox(height: 0.5.h),
+          const SizedBox(height: 4),
           Text(
             'Add these as new products first, then scan again to count them.',
             style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
               color: AppTheme.textSecondaryLight,
             ),
           ),
-          SizedBox(height: 1.h),
+          const SizedBox(height: 6),
           ...result.unmatched.map(
             (item) => Card(
               margin: EdgeInsets.only(bottom: 1.h),
@@ -424,7 +424,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
         ),
       ),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 2.w, vertical: 1.h),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -444,7 +444,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  SizedBox(height: 0.3.h),
+                  const SizedBox(height: 2),
                   Text(
                     'Stock ${line.currentStock} → $newStock',
                     style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
@@ -452,12 +452,12 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
                     ),
                   ),
                   if (needsCheck) ...[
-                    SizedBox(height: 0.5.h),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         Icon(Icons.visibility_outlined,
                             size: 14, color: AppTheme.warningLight),
-                        SizedBox(width: 1.w),
+                        const SizedBox(width: 4),
                         Flexible(
                           child: Text(
                             line.item.note ?? 'Please check this count',
@@ -469,7 +469,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
                       ],
                     ),
                   ] else if (line.item.note != null) ...[
-                    SizedBox(height: 0.5.h),
+                    const SizedBox(height: 4),
                     Text(
                       line.item.note!,
                       style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
@@ -538,7 +538,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
               icon: const Icon(Icons.photo_camera_outlined),
               label: const Text('Retake'),
             ),
-            SizedBox(width: 3.w),
+            const SizedBox(width: 10),
             Expanded(
               child: ElevatedButton(
                 onPressed: saving || units == 0 ? null : _addToStock,
@@ -581,7 +581,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
 
   Widget _banner({required IconData icon, required Color color, required String text}) {
     return Container(
-      padding: EdgeInsets.all(3.w),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
@@ -590,7 +590,7 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(icon, color: color),
-          SizedBox(width: 3.w),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
               text,
@@ -612,9 +612,9 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon, size: 48, color: AppTheme.primaryLight),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
             Text(title, style: AppTheme.lightTheme.textTheme.titleMedium),
-            SizedBox(height: 1.h),
+            const SizedBox(height: 6),
             Text(
               body,
               textAlign: TextAlign.center,

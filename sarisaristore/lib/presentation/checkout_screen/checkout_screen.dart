@@ -146,7 +146,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     color: AppTheme.primaryLight,
                   ),
                 ),
-                SizedBox(height: 3.h),
+                const SizedBox(height: 14),
 
                 // Payment Method Selection
                 Text(
@@ -155,7 +155,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                SizedBox(height: 2.h),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
@@ -204,7 +204,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ],
                 ),
 
-                SizedBox(height: 3.h),
+                const SizedBox(height: 14),
 
                 // Payment Amount Input
                 Text(
@@ -213,7 +213,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                SizedBox(height: 2.h),
+                const SizedBox(height: 10),
                 TextFormField(
                   keyboardType: TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
@@ -228,13 +228,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   },
                 ),
 
-                SizedBox(height: 2.h),
+                const SizedBox(height: 10),
 
                 // Change Display
                 if (_paymentAmount != null &&
                     _paymentAmount! >= totalAmount) ...[
                   Container(
-                    padding: EdgeInsets.all(2.w),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: AppTheme.successLight.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
@@ -266,7 +266,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 ] else if (_paymentAmount != null &&
                     _paymentAmount! < totalAmount) ...[
                   Container(
-                    padding: EdgeInsets.all(2.w),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: AppTheme.errorLight.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
@@ -484,9 +484,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 CustomIconWidget(
                   iconName: 'check_circle',
                   color: Colors.white,
-                  size: 5.w,
+                  size: 18,
                 ),
-                SizedBox(width: 3.w),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     _selectedPaymentMethod == 'credit'
@@ -640,9 +640,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 CustomIconWidget(
                   iconName: 'check_circle',
                   color: Colors.white,
-                  size: 5.w,
+                  size: 18,
                 ),
-                SizedBox(width: 3.w),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     _selectedPaymentMethod == 'credit'
@@ -678,6 +678,62 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         });
       }
     }
+  }
+
+Widget _paymentChip(String label, String value) {
+  final bodyStyle = AppTheme.lightTheme.textTheme.bodyMedium;
+    final isSelected = _selectedPaymentMethod == value;
+
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          setState(() {
+            _selectedPaymentMethod = value;
+          });
+        },
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? AppTheme.primaryLight.withValues(alpha: 0.08)
+                : AppTheme.lightTheme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isSelected
+                  ? AppTheme.primaryLight
+                  : AppTheme.fieldBorderLight,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isSelected) ...[
+                const Icon(Icons.check_circle_rounded,
+                    size: 15, color: AppTheme.primaryLight),
+                const SizedBox(width: 5),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  style: bodyStyle?.copyWith(
+                    color: isSelected
+                        ? AppTheme.primaryLight
+                        : AppTheme.textPrimaryLight,
+                    fontWeight:
+                        isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildCartOnlyCheckout() {
@@ -729,61 +785,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       );
     }
 
-    Widget paymentOption(String label, String value) {
-      final isSelected = _selectedPaymentMethod == value;
-
-      return Expanded(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () {
-            setState(() {
-              _selectedPaymentMethod = value;
-            });
-          },
-          child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? AppTheme.primaryLight.withValues(alpha: 0.08)
-                  : AppTheme.lightTheme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isSelected
-                    ? AppTheme.primaryLight
-                    : AppTheme.fieldBorderLight,
-                width: isSelected ? 1.5 : 1,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isSelected) ...[
-                  const Icon(Icons.check_circle_rounded,
-                      size: 15, color: AppTheme.primaryLight),
-                  const SizedBox(width: 5),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    style: bodyStyle?.copyWith(
-                      color: isSelected
-                          ? AppTheme.primaryLight
-                          : AppTheme.textPrimaryLight,
-                      fontWeight:
-                          isSelected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
     return Scaffold(
       backgroundColor: AppTheme.lightTheme.scaffoldBackgroundColor,
       resizeToAvoidBottomInset: true,
@@ -797,7 +798,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           icon: CustomIconWidget(
             iconName: 'arrow_back',
             color: AppTheme.lightTheme.colorScheme.onSurface,
-            size: 6.w,
+            size: 22,
           ),
         ),
       ),
@@ -1010,11 +1011,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        paymentOption('Cash', 'cash'),
+                        _paymentChip('Cash', 'cash'),
                         const SizedBox(width: 8),
-                        paymentOption('GCash', 'gcash'),
+                        _paymentChip('GCash', 'gcash'),
                         const SizedBox(width: 8),
-                        paymentOption('Credit', 'credit'),
+                        _paymentChip('Credit', 'credit'),
                       ],
                     ),
                     _utangCustomerTile(_cartTotal),
@@ -1253,18 +1254,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           icon: CustomIconWidget(
             iconName: 'arrow_back',
             color: AppTheme.lightTheme.colorScheme.onSurface,
-            size: 6.w,
+            size: 22,
           ),
         ),
       ),
       body: SingleChildScrollView(
-        padding: EdgeInsets.all(4.w),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Product Information Card
             Container(
-              padding: EdgeInsets.all(4.w),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppTheme.lightTheme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
@@ -1285,14 +1286,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 3.h),
+                  const SizedBox(height: 14),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Product Image
                       Container(
-                        width: 20.w,
-                        height: 20.w,
+                        width: 56,
+                        height: 56,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(8),
                           color: AppTheme.lightTheme.colorScheme.surface,
@@ -1301,14 +1302,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           borderRadius: BorderRadius.circular(8),
                           child: CustomImageWidget(
                             imageUrl: productImage,
-                            width: 20.w,
-                            height: 20.w,
+                            width: 56,
+                            height: 56,
                             fit: BoxFit.cover,
                             semanticLabel: productName,
                           ),
                         ),
                       ),
-                      SizedBox(width: 4.w),
+                      const SizedBox(width: 12),
                       // Product Info
                       Expanded(
                         child: Column(
@@ -1316,12 +1317,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           children: [
                             Text(
                               productName,
-                              style: AppTheme.lightTheme.textTheme.titleLarge
+                              style: AppTheme.lightTheme.textTheme.titleMedium
                                   ?.copyWith(
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            SizedBox(height: 1.h),
+                            const SizedBox(height: 6),
                             Text(
                               category,
                               style: AppTheme.lightTheme.textTheme.bodyMedium
@@ -1330,7 +1331,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               ),
                             ),
                             if (description.isNotEmpty) ...[
-                              SizedBox(height: 1.h),
+                              const SizedBox(height: 6),
                               Text(
                                 description,
                                 style: AppTheme.lightTheme.textTheme.bodySmall
@@ -1341,7 +1342,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ],
-                            SizedBox(height: 1.h),
+                            const SizedBox(height: 6),
                             Row(
                               children: [
                                 CustomIconWidget(
@@ -1349,9 +1350,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                   color: stock <= 10
                                       ? AppTheme.errorLight
                                       : AppTheme.textSecondaryLight,
-                                  size: 4.w,
+                                  size: 16,
                                 ),
-                                SizedBox(width: 1.w),
+                                const SizedBox(width: 4),
                                 Text(
                                   'Stock: $stock',
                                   style: AppTheme.lightTheme.textTheme.bodySmall
@@ -1373,11 +1374,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
 
-            SizedBox(height: 4.h),
+            const SizedBox(height: 16),
 
             // Quantity Picker Card
             Container(
-              padding: EdgeInsets.all(4.w),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppTheme.lightTheme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
@@ -1398,7 +1399,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 3.h),
+                  const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -1408,8 +1409,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             ? _decrementSingleProductQuantity
                             : null,
                         child: Container(
-                          width: 15.w,
-                          height: 15.w,
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
                             color: _singleProductQuantity > 1
                                 ? AppTheme.lightTheme.colorScheme.primary
@@ -1423,16 +1424,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               color: _singleProductQuantity > 1
                                   ? Colors.white
                                   : AppTheme.lightTheme.colorScheme.outline,
-                              size: 6.w,
+                              size: 22,
                             ),
                           ),
                         ),
                       ),
-                      SizedBox(width: 8.w),
+                      const SizedBox(width: 16),
                       // Quantity Display
                       Container(
-                        width: 30.w,
-                        padding: EdgeInsets.symmetric(vertical: 2.h),
+                        width: 110,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
                         decoration: BoxDecoration(
                           color: AppTheme.lightTheme.colorScheme.surface,
                           borderRadius: BorderRadius.circular(8),
@@ -1447,13 +1448,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             Text(
                               _singleProductQuantity.toString(),
                               style: AppTheme
-                                  .lightTheme.textTheme.headlineMedium
+                                  .lightTheme.textTheme.titleMedium
                                   ?.copyWith(
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                                 color: AppTheme.lightTheme.colorScheme.primary,
                               ),
                             ),
-                            SizedBox(height: 0.5.h),
+                            const SizedBox(height: 4),
                             Text(
                               'pieces',
                               style: AppTheme.lightTheme.textTheme.bodySmall
@@ -1464,15 +1465,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                           ],
                         ),
                       ),
-                      SizedBox(width: 8.w),
+                      const SizedBox(width: 16),
                       // Increment Button
                       GestureDetector(
                         onTap: _singleProductQuantity < stock
                             ? _incrementSingleProductQuantity
                             : null,
                         child: Container(
-                          width: 15.w,
-                          height: 15.w,
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
                             color: _singleProductQuantity < stock
                                 ? AppTheme.lightTheme.colorScheme.primary
@@ -1486,7 +1487,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               color: _singleProductQuantity < stock
                                   ? Colors.white
                                   : AppTheme.lightTheme.colorScheme.outline,
-                              size: 6.w,
+                              size: 22,
                             ),
                           ),
                         ),
@@ -1497,11 +1498,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
 
-            SizedBox(height: 4.h),
+            const SizedBox(height: 16),
 
             // Price and Total Card
             Container(
-              padding: EdgeInsets.all(4.w),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppTheme.lightTheme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
@@ -1522,7 +1523,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 3.h),
+                  const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -1539,7 +1540,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                     ],
                   ),
-                  SizedBox(height: 2.h),
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -1556,12 +1557,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                     ],
                   ),
-                  SizedBox(height: 2.h),
+                  const SizedBox(height: 10),
                   Divider(
                     color: AppTheme.dividerLight,
                     thickness: 1,
                   ),
-                  SizedBox(height: 2.h),
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -1586,11 +1587,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
 
-            SizedBox(height: 4.h),
+            const SizedBox(height: 16),
 
             // Customer Details Section (Optional)
             Container(
-              padding: EdgeInsets.all(4.w),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppTheme.lightTheme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
@@ -1620,9 +1621,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             CustomIconWidget(
                               iconName: 'person',
                               color: AppTheme.primaryLight,
-                              size: 5.w,
+                              size: 18,
                             ),
-                            SizedBox(width: 2.w),
+                            const SizedBox(width: 8),
                             Text(
                               'Customer Details (Optional)',
                               style: AppTheme.lightTheme.textTheme.titleMedium
@@ -1637,7 +1638,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               ? 'expand_less'
                               : 'expand_more',
                           color: AppTheme.textSecondaryLight,
-                          size: 5.w,
+                          size: 18,
                         ),
                       ],
                     ),
@@ -1645,7 +1646,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
                   // Customer Input Fields (Conditional)
                   if (_showCustomerDetails) ...[
-                    SizedBox(height: 3.h),
+                    const SizedBox(height: 14),
                     // Customer Name Input
                     Text(
                       'Customer Name',
@@ -1653,14 +1654,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       decoration: InputDecoration(
                         hintText: 'Enter customer name',
                         prefixIcon: CustomIconWidget(
                           iconName: 'person',
                           color: AppTheme.textSecondaryLight,
-                          size: 5.w,
+                          size: 18,
                         ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
@@ -1674,7 +1675,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       },
                     ),
 
-                    SizedBox(height: 2.h),
+                    const SizedBox(height: 10),
 
                     // Customer Contact Input
                     Text(
@@ -1683,7 +1684,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       keyboardType: TextInputType.phone,
                       decoration: InputDecoration(
@@ -1691,7 +1692,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         prefixIcon: CustomIconWidget(
                           iconName: 'phone',
                           color: AppTheme.textSecondaryLight,
-                          size: 5.w,
+                          size: 18,
                         ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
@@ -1709,11 +1710,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
 
-            SizedBox(height: 4.h),
+            const SizedBox(height: 16),
 
             // Payment Details Card
             Container(
-              padding: EdgeInsets.all(4.w),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppTheme.lightTheme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(12),
@@ -1738,7 +1739,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 2.h),
+                    const SizedBox(height: 10),
 
                     // Payment Method Selection
                     Text(
@@ -1747,60 +1748,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     Row(
                       children: [
-                        Expanded(
-                          child: RadioListTile<String>(
-                            title: const Text('Cash'),
-                            value: 'cash',
-                            groupValue: _selectedPaymentMethod,
-                            onChanged: (value) {
-                              setState(() {
-                                _selectedPaymentMethod = value;
-                              });
-                            },
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                        Expanded(
-                          child: RadioListTile<String>(
-                            title: const Text('GCash'),
-                            value: 'gcash',
-                            groupValue: _selectedPaymentMethod,
-                            onChanged: (value) {
-                              setState(() {
-                                _selectedPaymentMethod = value;
-                              });
-                            },
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
+                        _paymentChip('Cash', 'cash'),
+                        const SizedBox(width: 8),
+                        _paymentChip('GCash', 'gcash'),
+                        const SizedBox(width: 8),
+                        _paymentChip('Credit', 'credit'),
                       ],
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: RadioListTile<String>(
-                            title: const Text('Credit'),
-                            value: 'credit',
-                            groupValue: _selectedPaymentMethod,
-                            onChanged: (value) {
-                              setState(() {
-                                _selectedPaymentMethod = value;
-                              });
-                            },
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                          ),
-                        ),
-                      ],
-                    ),
+                    const SizedBox(height: 8),
                     _utangCustomerTile(_singleProductTotal),
 
-                    SizedBox(height: 2.h),
+                    const SizedBox(height: 10),
 
                     // Payment Amount Input
                     Text(
@@ -1809,7 +1770,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       keyboardType:
                           TextInputType.numberWithOptions(decimal: true),
@@ -1831,9 +1792,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     if (_selectedPaymentMethod != 'credit' &&
                         _paymentAmount != null &&
                         _paymentAmount! >= _singleProductTotal) ...[
-                      SizedBox(height: 1.h),
+                      const SizedBox(height: 6),
                       Container(
-                        padding: EdgeInsets.all(2.w),
+                        padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: AppTheme.successLight.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(8),
@@ -1865,9 +1826,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ] else if (_selectedPaymentMethod != 'credit' &&
                         _paymentAmount != null &&
                         _paymentAmount! < _singleProductTotal) ...[
-                      SizedBox(height: 1.h),
+                      const SizedBox(height: 6),
                       Container(
-                        padding: EdgeInsets.all(2.w),
+                        padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           color: AppTheme.errorLight.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(8),
@@ -1890,7 +1851,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
 
-            SizedBox(height: 4.h),
+            const SizedBox(height: 16),
 
             // Action Buttons
             Row(
@@ -1900,7 +1861,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     onPressed:
                         _isProcessing ? null : () => Navigator.pop(context),
                     style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: 3.h),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -1914,7 +1875,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                   ),
                 ),
-                SizedBox(width: 4.w),
+                const SizedBox(width: 12),
                 Expanded(
                   flex: 2,
                   child: ElevatedButton(
@@ -1925,7 +1886,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         ? null
                         : _completeSingleProductPurchase,
                     style: ElevatedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: 3.h),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       backgroundColor: AppTheme.primaryLight,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
@@ -1934,8 +1895,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                     child: _isProcessing
                         ? SizedBox(
-                            width: 5.w,
-                            height: 5.w,
+                            width: 18,
+                            height: 18,
                             child: const CircularProgressIndicator(
                               strokeWidth: 2,
                               valueColor:
@@ -1948,9 +1909,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               CustomIconWidget(
                                 iconName: 'shopping_cart',
                                 color: Colors.white,
-                                size: 5.w,
+                                size: 18,
                               ),
-                              SizedBox(width: 2.w),
+                              const SizedBox(width: 8),
                               Text(
                                 'Buy',
                                 style: AppTheme.lightTheme.textTheme.titleMedium
@@ -1966,7 +1927,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ],
             ),
 
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
           ],
         ),
       ),

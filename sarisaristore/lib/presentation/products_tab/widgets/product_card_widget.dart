@@ -343,7 +343,7 @@ class ProductCardWidget extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (context) => Container(
-        padding: EdgeInsets.all(4.w),
+        padding: const EdgeInsets.all(12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -355,7 +355,7 @@ class ProductCardWidget extends StatelessWidget {
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            SizedBox(height: 3.h),
+            const SizedBox(height: 14),
             ListTile(
               leading: CustomIconWidget(
                 iconName: 'edit',
@@ -396,7 +396,7 @@ class ProductCardWidget extends StatelessWidget {
                 }
               },
             ),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
           ],
         ),
       ),

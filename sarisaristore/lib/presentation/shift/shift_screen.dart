@@ -130,7 +130,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                           controller: _opening,
                           autofocus: true,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.w700),
+                          style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700),
                           decoration: const InputDecoration(prefixText: '₱ ', hintText: '0.00'),
                         ),
                         if (_error_ != null) ...[
@@ -139,7 +139,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                         ],
                         const SizedBox(height: 24),
                         SizedBox(
-                          height: 52,
+                          height: 44,
                           child: ElevatedButton.icon(
                             onPressed: _starting ? null : _start,
                             icon: const Icon(Icons.play_arrow_rounded),
@@ -216,7 +216,7 @@ class _Taken extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text('${shift.cashierName} is on shift',
-                textAlign: TextAlign.center, style: GoogleFonts.inter(fontSize: 20, fontWeight: FontWeight.w800)),
+                textAlign: TextAlign.center, style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(_since(shift.startedAt), style: GoogleFonts.inter(color: AppTheme.textSecondaryLight)),
             const SizedBox(height: 16),
@@ -268,7 +268,7 @@ class _OnShiftState extends State<_OnShift> {
                 style: GoogleFonts.inter(color: Colors.white70, fontSize: 13)),
             const SizedBox(height: 14),
             Text(t == null ? '...' : peso(t.salesTotal),
-                style: GoogleFonts.inter(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+                style: GoogleFonts.inter(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
             Text(t == null ? '' : '${t.transactionCount} sales this shift',
                 style: GoogleFonts.inter(color: Colors.white70, fontSize: 13)),
           ]),
@@ -277,7 +277,7 @@ class _OnShiftState extends State<_OnShift> {
         if (t != null) _TotalsCard(totals: t),
         const SizedBox(height: 20),
         SizedBox(
-          height: 52,
+          height: 44,
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.errorLight),
             onPressed: () async {
@@ -423,7 +423,7 @@ class _EndShiftScreenState extends State<EndShiftScreen> {
                   controller: _counted,
                   autofocus: true,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: GoogleFonts.inter(fontSize: 22, fontWeight: FontWeight.w700),
+                  style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w700),
                   decoration: const InputDecoration(prefixText: '₱ ', hintText: '0.00'),
                 ),
                 if (diff != null) ...[
@@ -445,7 +445,7 @@ class _EndShiftScreenState extends State<EndShiftScreen> {
                 ],
                 const SizedBox(height: 20),
                 SizedBox(
-                  height: 52,
+                  height: 44,
                   child: ElevatedButton(
                     onPressed: _saving ? null : _end,
                     child: Text(_saving ? 'Ending shift...' : 'End shift'),

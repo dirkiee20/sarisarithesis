@@ -183,7 +183,7 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (context) => Container(
-        padding: EdgeInsets.all(4.w),
+        padding: AppTheme.formCardPadding,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -195,12 +195,12 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            SizedBox(height: 3.h),
+            const SizedBox(height: 12),
             Text(
               'Select Product Image',
               style: AppTheme.lightTheme.textTheme.titleMedium,
             ),
-            SizedBox(height: 3.h),
+            const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
@@ -234,7 +234,7 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
                   ),
               ],
             ),
-            SizedBox(height: 4.h),
+            const SizedBox(height: 16),
           ],
         ),
       ),
@@ -262,11 +262,11 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
               child: CustomIconWidget(
                 iconName: icon,
                 color: AppTheme.lightTheme.colorScheme.primary,
-                size: 6.w,
+                size: 22,
               ),
             ),
           ),
-          SizedBox(height: 1.h),
+          const SizedBox(height: 6),
           Text(
             label,
             style: AppTheme.lightTheme.textTheme.bodySmall,
@@ -310,7 +310,7 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
                     child: CustomIconWidget(
                       iconName: 'close',
                       color: Colors.white,
-                      size: 5.w,
+                      size: 18,
                     ),
                   ),
                 ),
@@ -350,69 +350,80 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
       );
     }
 
-    return GestureDetector(
-      onTap: _showImageOptions,
-      child: Container(
-        width: double.infinity,
-        height: 25.h,
-        decoration: BoxDecoration(
-          color: AppTheme.lightTheme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color:
-                AppTheme.lightTheme.colorScheme.outline.withValues(alpha: 0.3),
-            width: 1,
+    final hasImage = _selectedImage != null;
+    final scheme = AppTheme.lightTheme.colorScheme;
+    return Material(
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        key: const Key('product-photo-picker'),
+        onTap: _showImageOptions,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 60,
+                  height: 60,
+                  child: hasImage
+                      ? (kIsWeb
+                          ? Image.network(
+                              _selectedImage!.path,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) => _buildPlaceholder(),
+                            )
+                          : CustomImageWidget(
+                              imageUrl: _selectedImage!.path,
+                              width: 60,
+                              height: 60,
+                              fit: BoxFit.cover,
+                              semanticLabel: "Selected product image for upload",
+                            ))
+                      : _buildPlaceholder(),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Product photo',
+                      style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasImage ? 'Tap to change the photo' : 'Optional · tap to add one',
+                      style: AppTheme.lightTheme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                hasImage ? Icons.edit_outlined : Icons.add_a_photo_outlined,
+                size: 20,
+                color: scheme.primary,
+              ),
+              const SizedBox(width: 4),
+            ],
           ),
         ),
-        child: _selectedImage != null
-            ? ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: kIsWeb
-                    ? Image.network(
-                        _selectedImage!.path,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) {
-                          return _buildPlaceholder();
-                        },
-                      )
-                    : CustomImageWidget(
-                        imageUrl: _selectedImage!.path,
-                        width: double.infinity,
-                        height: 25.h,
-                        fit: BoxFit.cover,
-                        semanticLabel: "Selected product image for upload",
-                      ),
-              )
-            : _buildPlaceholder(),
       ),
     );
   }
 
   Widget _buildPlaceholder() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        CustomIconWidget(
-          iconName: 'add_a_photo',
-          color: AppTheme.lightTheme.colorScheme.outline,
-          size: 12.w,
-        ),
-        SizedBox(height: 2.h),
-        Text(
-          'Add Product Photo',
-          style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
-            color: AppTheme.lightTheme.colorScheme.outline,
-          ),
-        ),
-        SizedBox(height: 1.h),
-        Text(
-          'Tap to select from camera or gallery',
-          style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
-            color: AppTheme.lightTheme.colorScheme.outline,
-          ),
-          textAlign: TextAlign.center,
-        ),
-      ],
+    return Container(
+      color: const Color(0xFFF1F5F9),
+      alignment: Alignment.center,
+      child: const Icon(Icons.inventory_2_outlined, size: 26, color: Color(0xFF94A3B8)),
     );
   }
 }

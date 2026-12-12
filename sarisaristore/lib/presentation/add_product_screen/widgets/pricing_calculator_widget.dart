@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sizer/sizer.dart';
 
 import '../../../core/app_export.dart';
 
@@ -89,12 +88,12 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.all(4.w),
+      padding: AppTheme.formCardPadding,
       decoration: BoxDecoration(
         color: AppTheme.lightTheme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: AppTheme.lightTheme.colorScheme.outline.withValues(alpha: 0.3),
+          color: AppTheme.lightTheme.colorScheme.outlineVariant,
           width: 1,
         ),
       ),
@@ -103,11 +102,9 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
         children: [
           Text(
             'Pricing Information',
-            style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppTheme.formSectionTitle,
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -116,11 +113,9 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
                   children: [
                     Text(
                       'Cost Price *',
-                      style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: AppTheme.formLabel,
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       controller: widget.costController,
                       validator: widget.costValidator,
@@ -139,18 +134,16 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
                   ],
                 ),
               ),
-              SizedBox(width: 4.w),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Selling Price *',
-                      style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: AppTheme.formLabel,
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       controller: widget.priceController,
                       validator: widget.priceValidator,
@@ -171,10 +164,10 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
               ),
             ],
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 12),
           Container(
             width: double.infinity,
-            padding: EdgeInsets.all(3.w),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: _getProfitColor().withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
@@ -188,56 +181,61 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Profit Amount',
-                          style:
-                              AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
-                            color: AppTheme.lightTheme.colorScheme.outline,
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Profit Amount',
+                            style: AppTheme.lightTheme.textTheme.bodySmall
+                                ?.copyWith(
+                              color: AppTheme.lightTheme.colorScheme.outline,
+                            ),
                           ),
-                        ),
-                        SizedBox(height: 0.5.h),
-                        Text(
-                          '₱ ${_profitAmount.toStringAsFixed(2)}',
-                          style: AppTheme.lightTheme.textTheme.titleMedium
-                              ?.copyWith(
-                            color: _getProfitColor(),
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(height: 2),
+                          Text(
+                            '₱ ${_profitAmount.toStringAsFixed(2)}',
+                            style: AppTheme.lightTheme.textTheme.titleMedium
+                                ?.copyWith(
+                              color: _getProfitColor(),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          'Profit Margin',
-                          style:
-                              AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
-                            color: AppTheme.lightTheme.colorScheme.outline,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'Profit Margin',
+                            style: AppTheme.lightTheme.textTheme.bodySmall
+                                ?.copyWith(
+                              color: AppTheme.lightTheme.colorScheme.outline,
+                            ),
                           ),
-                        ),
-                        SizedBox(height: 0.5.h),
-                        Text(
-                          '${_profitMargin.toStringAsFixed(1)}%',
-                          style: AppTheme.lightTheme.textTheme.titleMedium
-                              ?.copyWith(
-                            color: _getProfitColor(),
-                            fontWeight: FontWeight.w600,
+                          const SizedBox(height: 2),
+                          Text(
+                            '${_profitMargin.toStringAsFixed(1)}%',
+                            style: AppTheme.lightTheme.textTheme.titleMedium
+                                ?.copyWith(
+                              color: _getProfitColor(),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                 ),
-                SizedBox(height: 2.h),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Container(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 3.w, vertical: 1.h),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
                         color: _getProfitColor(),
                         borderRadius: BorderRadius.circular(16),
@@ -250,9 +248,9 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
                                 ? 'trending_up'
                                 : 'trending_down',
                             color: Colors.white,
-                            size: 4.w,
+                            size: 16,
                           ),
-                          SizedBox(width: 1.w),
+                          const SizedBox(width: 4),
                           Text(
                             _getProfitStatus(),
                             style: AppTheme.lightTheme.textTheme.bodySmall
@@ -269,7 +267,7 @@ class _PricingCalculatorWidgetState extends State<PricingCalculatorWidget> {
               ],
             ),
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 8),
           Text(
             'Tip: Aim for 20-30% profit margin for healthy business growth',
             style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(

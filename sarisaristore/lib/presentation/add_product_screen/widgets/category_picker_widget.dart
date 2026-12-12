@@ -130,7 +130,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
         minChildSize: 0.5,
         expand: false,
         builder: (context, scrollController) => Container(
-          padding: EdgeInsets.all(4.w),
+          padding: AppTheme.formCardPadding,
           child: Column(
             children: [
               Container(
@@ -141,12 +141,12 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              SizedBox(height: 3.h),
+              const SizedBox(height: 12),
               Text(
                 'Select Category',
                 style: AppTheme.lightTheme.textTheme.titleMedium,
               ),
-              SizedBox(height: 3.h),
+              const SizedBox(height: 12),
               Expanded(
                 child: ListView.builder(
                   controller: scrollController,
@@ -157,7 +157,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                         widget.selectedCategory == category['name'];
 
                     return Container(
-                      margin: EdgeInsets.only(bottom: 2.h),
+                      margin: const EdgeInsets.only(bottom: 8),
                       child: InkWell(
                         onTap: () {
                           widget.onCategorySelected(category['name'] as String);
@@ -165,7 +165,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                         },
                         borderRadius: BorderRadius.circular(12),
                         child: Container(
-                          padding: EdgeInsets.all(4.w),
+                          padding: AppTheme.formCardPadding,
                           decoration: BoxDecoration(
                             color: isSelected
                                 ? AppTheme.lightTheme.colorScheme.primary
@@ -199,11 +199,11 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                                         ? Colors.white
                                         : AppTheme
                                             .lightTheme.colorScheme.outline,
-                                    size: 6.w,
+                                    size: 22,
                                   ),
                                 ),
                               ),
-                              SizedBox(width: 4.w),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,7 +223,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                                             : FontWeight.w500,
                                       ),
                                     ),
-                                    SizedBox(height: 0.5.h),
+                                    const SizedBox(height: 2),
                                     Text(
                                       (category['subcategories']
                                               as List<String>)
@@ -246,7 +246,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                                   iconName: 'check_circle',
                                   color:
                                       AppTheme.lightTheme.colorScheme.primary,
-                                  size: 6.w,
+                                  size: 22,
                                 ),
                             ],
                           ),
@@ -270,14 +270,14 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
       children: [
         Text(
           'Category *',
-          style: AppTheme.lightTheme.textTheme.titleSmall,
+          style: AppTheme.formLabel,
         ),
-        SizedBox(height: 1.h),
+        const SizedBox(height: 6),
         GestureDetector(
           onTap: _showCategoryPicker,
           child: Container(
             width: double.infinity,
-            padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               color: AppTheme.lightTheme.colorScheme.surface,
               borderRadius: BorderRadius.circular(8),
@@ -293,8 +293,8 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
               children: [
                 if (widget.selectedCategory != null) ...[
                   Container(
-                    width: 10.w,
-                    height: 10.w,
+                    width: 26,
+                    height: 26,
                     decoration: BoxDecoration(
                       color: AppTheme.lightTheme.colorScheme.primary
                           .withValues(alpha: 0.1),
@@ -307,11 +307,11 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                           orElse: () => {'icon': 'category'},
                         )['icon'] as String,
                         color: AppTheme.lightTheme.colorScheme.primary,
-                        size: 5.w,
+                        size: 16,
                       ),
                     ),
                   ),
-                  SizedBox(width: 3.w),
+                  const SizedBox(width: 10),
                 ],
                 Expanded(
                   child: Text(
@@ -326,7 +326,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                 CustomIconWidget(
                   iconName: 'keyboard_arrow_down',
                   color: AppTheme.lightTheme.colorScheme.outline,
-                  size: 6.w,
+                  size: 20,
                 ),
               ],
             ),
@@ -334,7 +334,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
         ),
         if (widget.validator != null &&
             widget.validator!(widget.selectedCategory) != null) ...[
-          SizedBox(height: 1.h),
+          const SizedBox(height: 4),
           Text(
             widget.validator!(widget.selectedCategory)!,
             style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(

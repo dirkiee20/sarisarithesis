@@ -179,7 +179,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           icon: CustomIconWidget(
             iconName: 'arrow_back',
             color: AppTheme.lightTheme.colorScheme.onSurface,
-            size: 6.w,
+            size: 22,
           ),
         ),
         actions: [
@@ -188,7 +188,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
             icon: CustomIconWidget(
               iconName: 'add',
               color: AppTheme.primaryLight,
-              size: 6.w,
+              size: 22,
             ),
           ),
         ],
@@ -197,7 +197,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         children: [
           // Summary Cards
           Container(
-            padding: EdgeInsets.all(4.w),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppTheme.lightTheme.colorScheme.surface,
               border: Border(
@@ -213,7 +213,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 Expanded(
                   child: Container(
                     padding:
-                        EdgeInsets.symmetric(horizontal: 3.w, vertical: 1.h),
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppTheme.lightTheme.colorScheme.surface,
                       borderRadius: BorderRadius.circular(8),
@@ -244,11 +244,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     ),
                   ),
                 ),
-                SizedBox(width: 3.w),
+                const SizedBox(width: 10),
                 // Total Amount
                 Expanded(
                   child: Container(
-                    padding: EdgeInsets.all(2.w),
+                    padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: AppTheme.errorLight.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
@@ -293,14 +293,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                               color: AppTheme.textSecondaryLight,
                               size: 15.w,
                             ),
-                            SizedBox(height: 2.h),
+                            const SizedBox(height: 10),
                             Text(
                               'No expenses found',
                               style: theme.textTheme.titleMedium?.copyWith(
                                 color: AppTheme.textSecondaryLight,
                               ),
                             ),
-                            SizedBox(height: 1.h),
+                            const SizedBox(height: 6),
                             Text(
                               'Tap the + button to add your first expense',
                               style: theme.textTheme.bodyMedium?.copyWith(
@@ -312,7 +312,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                         ),
                       )
                     : ListView.builder(
-                        padding: EdgeInsets.all(2.w),
+                        padding: const EdgeInsets.all(8),
                         itemCount: _filteredExpenses.length,
                         itemBuilder: (context, index) {
                           final expense = _filteredExpenses[index];

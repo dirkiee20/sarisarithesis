@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sizer/sizer.dart';
 
 import '../../../core/app_export.dart';
 import '../../../data/models/product_model.dart';
@@ -58,7 +57,7 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
     final isDifferencePositive = difference > 0;
 
     return Container(
-      padding: EdgeInsets.all(6.w),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppTheme.lightTheme.colorScheme.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -70,15 +69,15 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
           // Handle bar
           Center(
             child: Container(
-              width: 12.w,
-              height: 0.5.h,
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
                 color: AppTheme.dividerLight,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 14),
 
           // Header
           Row(
@@ -90,11 +89,11 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                     Text(
                       'Adjust Stock',
                       style:
-                          AppTheme.lightTheme.textTheme.headlineSmall?.copyWith(
+                          AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    SizedBox(height: 0.5.h),
+                    const SizedBox(height: 4),
                     Text(
                       widget.product.name,
                       style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
@@ -116,12 +115,12 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
               ),
             ],
           ),
-          SizedBox(height: 4.h),
+          const SizedBox(height: 16),
 
           // Current stock info
           Container(
             width: double.infinity,
-            padding: EdgeInsets.all(4.w),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: AppTheme.lightTheme.colorScheme.secondary
                   .withValues(alpha: 0.1),
@@ -138,10 +137,10 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                   color: AppTheme.lightTheme.colorScheme.secondary,
                   size: 20,
                 ),
-                SizedBox(width: 3.w),
+                const SizedBox(width: 10),
                 Text(
                   'Current Stock: $_currentStock units',
-                  style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
+                  style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
                     color: AppTheme.lightTheme.colorScheme.secondary,
                     fontWeight: FontWeight.w600,
                   ),
@@ -149,16 +148,14 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
               ],
             ),
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 14),
 
           // Stock adjustment controls
           Text(
             'New Stock Level',
-            style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppTheme.formLabel,
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 10),
 
           // Number picker with +/- buttons
           Row(
@@ -175,8 +172,8 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                   }
                 },
                 child: Container(
-                  width: 12.w,
-                  height: 12.w,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     color: AppTheme.lightTheme.colorScheme.surface,
                     border: Border.all(color: AppTheme.dividerLight),
@@ -191,7 +188,7 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                   ),
                 ),
               ),
-              SizedBox(width: 4.w),
+              const SizedBox(width: 12),
 
               // Stock input field
               Expanded(
@@ -202,12 +199,12 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
                   ],
-                  style: AppTheme.lightTheme.textTheme.headlineMedium?.copyWith(
+                  style: AppTheme.lightTheme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                   decoration: InputDecoration(
                     hintText: '0',
-                    contentPadding: EdgeInsets.symmetric(vertical: 3.h),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
@@ -230,7 +227,7 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                   },
                 ),
               ),
-              SizedBox(width: 4.w),
+              const SizedBox(width: 12),
 
               // Increase button
               GestureDetector(
@@ -242,8 +239,8 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                   HapticFeedback.lightImpact();
                 },
                 child: Container(
-                  width: 12.w,
-                  height: 12.w,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     color: AppTheme.lightTheme.colorScheme.surface,
                     border: Border.all(color: AppTheme.dividerLight),
@@ -260,13 +257,13 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
               ),
             ],
           ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 14),
 
           // Difference indicator
           if (difference != 0)
             Container(
               width: double.infinity,
-              padding: EdgeInsets.all(3.w),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: isDifferencePositive
                     ? AppTheme.successLight.withValues(alpha: 0.1)
@@ -288,10 +285,10 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                         : AppTheme.errorLight,
                     size: 20,
                   ),
-                  SizedBox(width: 3.w),
+                  const SizedBox(width: 10),
                   Text(
                     '${isDifferencePositive ? '+' : ''}$difference units',
-                    style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
+                    style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
                       color: isDifferencePositive
                           ? AppTheme.successLight
                           : AppTheme.errorLight,
@@ -301,22 +298,20 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                 ],
               ),
             ),
-          SizedBox(height: 3.h),
+          const SizedBox(height: 14),
 
           // Adjustment reason
           Text(
             'Reason for Adjustment',
-            style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+            style: AppTheme.formLabel,
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 10),
 
           DropdownButtonFormField<String>(
             value: _selectedReason,
             decoration: InputDecoration(
               contentPadding:
-                  EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
@@ -348,13 +343,13 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
 
           // Custom reason field
           if (_selectedReason == 'Other') ...[
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
             TextFormField(
               controller: _customReasonController,
               decoration: InputDecoration(
                 hintText: 'Enter custom reason...',
                 contentPadding:
-                    EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: const BorderSide(color: AppTheme.fieldBorderLight),
@@ -371,7 +366,7 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
               ),
             ),
           ],
-          SizedBox(height: 4.h),
+          const SizedBox(height: 16),
 
           // Action buttons
           Row(
@@ -380,29 +375,29 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
                 child: OutlinedButton(
                   onPressed: () => Navigator.pop(context),
                   style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.symmetric(vertical: 2.h),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     side: BorderSide(color: AppTheme.dividerLight),
                   ),
                   child: Text(
                     'Cancel',
-                    style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
+                    style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
               ),
-              SizedBox(width: 4.w),
+              const SizedBox(width: 12),
               Expanded(
                 child: ElevatedButton(
                   onPressed: difference != 0 ? _handleStockUpdate : null,
                   style: ElevatedButton.styleFrom(
-                    padding: EdgeInsets.symmetric(vertical: 2.h),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     backgroundColor: AppTheme.primaryLight,
                     foregroundColor: Colors.white,
                   ),
                   child: Text(
                     'Update Stock',
-                    style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
+                    style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
                       color: Colors.white,
                       fontWeight: FontWeight.w600,
                     ),
@@ -411,7 +406,7 @@ class _StockAdjustmentModalState extends State<StockAdjustmentModal> {
               ),
             ],
           ),
-          SizedBox(height: 2.h),
+          const SizedBox(height: 10),
         ],
       ),
     );

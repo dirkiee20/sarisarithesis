@@ -134,7 +134,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
             children: [
               // Header
               Container(
-                padding: EdgeInsets.all(4.w),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppTheme.primaryLight,
                   borderRadius: const BorderRadius.only(
@@ -147,13 +147,13 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                     CustomIconWidget(
                       iconName: 'receipt_long',
                       color: Colors.white,
-                      size: 6.w,
+                      size: 22,
                     ),
-                    SizedBox(width: 2.w),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         isEditing ? 'Edit Expense' : 'Add Expense',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w600,
                             ),
@@ -164,7 +164,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                       icon: CustomIconWidget(
                         iconName: 'close',
                         color: Colors.white,
-                        size: 5.w,
+                        size: 18,
                       ),
                     ),
                   ],
@@ -174,7 +174,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
               // Form Content
               Flexible(
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.all(4.w),
+                  padding: const EdgeInsets.all(12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -185,7 +185,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                               fontWeight: FontWeight.w600,
                             ),
                       ),
-                      SizedBox(height: 1.h),
+                      const SizedBox(height: 6),
                       TextFormField(
                         controller: _categoryController,
                         decoration: InputDecoration(
@@ -193,7 +193,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                           prefixIcon: CustomIconWidget(
                             iconName: 'category',
                             color: AppTheme.textSecondaryLight,
-                            size: 5.w,
+                            size: 18,
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
@@ -207,7 +207,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                         },
                       ),
 
-                      SizedBox(height: 3.h),
+                      const SizedBox(height: 14),
 
                       // Amount Field
                       Text(
@@ -216,7 +216,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                               fontWeight: FontWeight.w600,
                             ),
                       ),
-                      SizedBox(height: 1.h),
+                      const SizedBox(height: 6),
                       TextFormField(
                         controller: _amountController,
                         keyboardType:
@@ -240,7 +240,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                         },
                       ),
 
-                      SizedBox(height: 3.h),
+                      const SizedBox(height: 14),
 
                       // Date Field
                       Text(
@@ -249,11 +249,11 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                               fontWeight: FontWeight.w600,
                             ),
                       ),
-                      SizedBox(height: 1.h),
+                      const SizedBox(height: 6),
                       InkWell(
                         onTap: _selectDate,
                         child: Container(
-                          padding: EdgeInsets.all(3.w),
+                          padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
                             border: Border.all(
                               color: AppTheme.dividerLight,
@@ -265,9 +265,9 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                               CustomIconWidget(
                                 iconName: 'calendar_today',
                                 color: AppTheme.textSecondaryLight,
-                                size: 5.w,
+                                size: 18,
                               ),
-                              SizedBox(width: 2.w),
+                              const SizedBox(width: 8),
                               Text(
                                 '${_selectedDate.month}/${_selectedDate.day}/${_selectedDate.year}',
                                 style: Theme.of(context).textTheme.bodyLarge,
@@ -276,14 +276,14 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                               CustomIconWidget(
                                 iconName: 'arrow_drop_down',
                                 color: AppTheme.textSecondaryLight,
-                                size: 5.w,
+                                size: 18,
                               ),
                             ],
                           ),
                         ),
                       ),
 
-                      SizedBox(height: 3.h),
+                      const SizedBox(height: 14),
 
                       // Description Field (Optional)
                       Text(
@@ -292,7 +292,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                               fontWeight: FontWeight.w600,
                             ),
                       ),
-                      SizedBox(height: 1.h),
+                      const SizedBox(height: 6),
                       TextFormField(
                         controller: _descriptionController,
                         maxLines: 3,
@@ -310,7 +310,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
 
               // Action Buttons
               Container(
-                padding: EdgeInsets.all(4.w),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   border: Border(
                     top: BorderSide(
@@ -326,7 +326,7 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                         onPressed:
                             _isLoading ? null : () => Navigator.pop(context),
                         style: OutlinedButton.styleFrom(
-                          padding: EdgeInsets.symmetric(vertical: 2.h),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -340,12 +340,12 @@ class _AddExpenseDialogState extends State<AddExpenseDialog> {
                         ),
                       ),
                     ),
-                    SizedBox(width: 3.w),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: ElevatedButton(
                         onPressed: _isLoading ? null : _saveExpense,
                         style: ElevatedButton.styleFrom(
-                          padding: EdgeInsets.symmetric(vertical: 2.h),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
                           backgroundColor: AppTheme.primaryLight,
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(

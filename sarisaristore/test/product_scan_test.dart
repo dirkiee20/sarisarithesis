@@ -229,6 +229,8 @@ void main() {
       expect(await _fieldText(tester, 'Enter product name'), 'Lucky Me Pancit Canton Chilimansi 60g');
       expect(await _fieldText(tester, 'Enter product description (optional)'), 'Instant fried noodles.');
       expect(await _fieldText(tester, 'Enter or scan barcode'), '4807770270291');
+      await tester.ensureVisible(find.text('Food & Beverages', skipOffstage: false).first);
+      await tester.pumpAndSettle();
       expect(find.text('Food & Beverages'), findsWidgets);
       await _settleFonts(tester);
     });

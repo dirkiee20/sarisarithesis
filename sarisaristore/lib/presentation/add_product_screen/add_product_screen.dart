@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart' as picker;
 import 'package:permission_handler/permission_handler.dart';
-import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
 import '../../core/feature_flags.dart';
@@ -427,9 +426,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 CustomIconWidget(
                   iconName: 'check_circle',
                   color: Colors.white,
-                  size: 5.w,
+                  size: 18,
                 ),
-                SizedBox(width: 3.w),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'Product "${_nameController.text.trim()}" added successfully!',
@@ -525,7 +524,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
             icon: CustomIconWidget(
               iconName: 'close',
               color: AppTheme.lightTheme.colorScheme.onSurface,
-              size: 6.w,
+              size: 22,
             ),
           ),
           actions: [
@@ -533,8 +532,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
               onPressed: _isSaving ? null : _saveProduct,
               child: _isSaving
                   ? SizedBox(
-                      width: 4.w,
-                      height: 4.w,
+                      width: 16,
+                      height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         valueColor: AlwaysStoppedAnimation<Color>(
@@ -550,7 +549,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ),
                     ),
             ),
-            SizedBox(width: 2.w),
+            const SizedBox(width: 8),
           ],
         ),
         body: Form(
@@ -560,7 +559,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
               : AutovalidateMode.disabled,
           child: ListView(
             controller: _scrollController,
-            padding: EdgeInsets.all(4.w),
+            padding: AppTheme.formCardPadding,
             children: [
               if (FeatureFlags.photoRestock) ...[
                 ProductScanCard(
@@ -570,7 +569,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   onTakePhoto: () => _scanProduct(picker.ImageSource.camera),
                   onChooseFromGallery: () => _scanProduct(picker.ImageSource.gallery),
                 ),
-                SizedBox(height: 3.h),
+                const SizedBox(height: 12),
               ],
 
               // Product Image Section
@@ -584,11 +583,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 initialImage: _selectedImage,
               ),
 
-              SizedBox(height: 4.h),
+              const SizedBox(height: 12),
 
               // Basic Information Card
               Container(
-                padding: EdgeInsets.all(4.w),
+                padding: AppTheme.formCardPadding,
                 decoration: BoxDecoration(
                   color: AppTheme.lightTheme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
@@ -600,18 +599,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     Text(
                       'Basic Information',
                       style:
-                          AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                          AppTheme.formSectionTitle,
                     ),
-                    SizedBox(height: 3.h),
+                    const SizedBox(height: 12),
 
                     // Product Name
                     Text(
                       'Product Name *',
-                      style: AppTheme.lightTheme.textTheme.titleSmall,
+                      style: AppTheme.formLabel,
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       controller: _nameController,
                       validator: _validateProductName,
@@ -621,24 +618,24 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       ),
                     ),
 
-                    SizedBox(height: 3.h),
+                    const SizedBox(height: 12),
 
                     // Description
                     Text(
                       'Description',
-                      style: AppTheme.lightTheme.textTheme.titleSmall,
+                      style: AppTheme.formLabel,
                     ),
-                    SizedBox(height: 1.h),
+                    const SizedBox(height: 6),
                     TextFormField(
                       controller: _descriptionController,
-                      maxLines: 3,
+                      maxLines: 2,
                       textCapitalization: TextCapitalization.sentences,
                       decoration: const InputDecoration(
                         hintText: 'Enter product description (optional)',
                       ),
                     ),
 
-                    SizedBox(height: 3.h),
+                    const SizedBox(height: 12),
 
                     // Category Picker
                     CategoryPickerWidget(
@@ -655,11 +652,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 ),
               ),
 
-              SizedBox(height: 3.h),
+              const SizedBox(height: 12),
 
               // Barcode Section
               Container(
-                padding: EdgeInsets.all(4.w),
+                padding: AppTheme.formCardPadding,
                 decoration: BoxDecoration(
                   color: AppTheme.lightTheme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
@@ -670,7 +667,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 ),
               ),
 
-              SizedBox(height: 3.h),
+              const SizedBox(height: 12),
 
               // Pricing Calculator
               PricingCalculatorWidget(
@@ -680,7 +677,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 priceValidator: _validateSellingPrice,
               ),
 
-              SizedBox(height: 3.h),
+              const SizedBox(height: 12),
 
               // Stock Quantity
               StockQuantityPickerWidget(
@@ -688,13 +685,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 validator: _validateQuantity,
               ),
 
-              SizedBox(height: 6.h),
+              const SizedBox(height: 16),
 
               // Save Button
               ElevatedButton(
                 onPressed: _isSaving ? null : _saveProduct,
                 style: ElevatedButton.styleFrom(
-                  padding: EdgeInsets.symmetric(vertical: 3.h),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -704,15 +701,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           SizedBox(
-                            width: 5.w,
-                            height: 5.w,
+                            width: 18,
+                            height: 18,
                             child: const CircularProgressIndicator(
                               strokeWidth: 2,
                               valueColor:
                                   AlwaysStoppedAnimation<Color>(Colors.white),
                             ),
                           ),
-                          SizedBox(width: 3.w),
+                          const SizedBox(width: 10),
                           const Text('Saving Product...'),
                         ],
                       )
@@ -722,15 +719,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           CustomIconWidget(
                             iconName: 'add',
                             color: Colors.white,
-                            size: 5.w,
+                            size: 18,
                           ),
-                          SizedBox(width: 2.w),
+                          const SizedBox(width: 8),
                           const Text('Add Product'),
                         ],
                       ),
               ),
 
-              SizedBox(height: 2.h),
+              const SizedBox(height: 8),
             ],
           ),
         ),

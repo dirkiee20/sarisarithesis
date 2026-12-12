@@ -258,7 +258,7 @@ class _StockManagementTabState extends State<StockManagementTab>
           // Multi-select toolbar
           if (_isMultiSelectMode)
             Container(
-              padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(
                 color: AppTheme.primaryLight.withValues(alpha: 0.1),
                 border: Border(
@@ -366,7 +366,7 @@ class _StockManagementTabState extends State<StockManagementTab>
                   child: const Icon(Icons.photo_camera),
                 ),
               ),
-              SizedBox(width: 3.w),
+              const SizedBox(width: 10),
             ],
             const CashierAssistantBubble(small: true),
           ],
@@ -766,7 +766,7 @@ class _StockManagementTabState extends State<StockManagementTab>
                   'Report saved to: $filePath',
                   style: AppTheme.lightTheme.textTheme.bodySmall,
                 ),
-                SizedBox(height: 2.h),
+                const SizedBox(height: 10),
                 Text(
                   'Report for ${products.length} products (${format.toUpperCase()} format)',
                   style: AppTheme.lightTheme.textTheme.bodyMedium,
@@ -1051,7 +1051,7 @@ class _StockManagementTabState extends State<StockManagementTab>
                   'You have ${lowStockProducts.length} products that need attention:',
                   style: AppTheme.lightTheme.textTheme.bodyMedium,
                 ),
-                SizedBox(height: 2.h),
+                const SizedBox(height: 10),
                 ...lowStockProducts.take(3).map((product) {
                   final status = _getStockStatus(product.stock, 10);
                   return Padding(
@@ -1068,7 +1068,7 @@ class _StockManagementTabState extends State<StockManagementTab>
                             shape: BoxShape.circle,
                           ),
                         ),
-                        SizedBox(width: 2.w),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             '${product.name} (${product.stock} left)',
@@ -1205,7 +1205,7 @@ class _BulkStockUpdateDialogState extends State<_BulkStockUpdateDialog> {
               'Update stock for ${widget.selectedProducts.length} selected products:',
               style: AppTheme.lightTheme.textTheme.bodyMedium,
             ),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
 
             // Show first few selected products
             ...widget.selectedProducts.take(3).map((product) => Padding(
@@ -1223,7 +1223,7 @@ class _BulkStockUpdateDialogState extends State<_BulkStockUpdateDialog> {
                 ),
               ),
 
-            SizedBox(height: 3.h),
+            const SizedBox(height: 14),
 
             // Adjustment type selector
             Text(
@@ -1232,12 +1232,12 @@ class _BulkStockUpdateDialogState extends State<_BulkStockUpdateDialog> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            SizedBox(height: 1.h),
+            const SizedBox(height: 6),
             DropdownButtonFormField<String>(
               value: _adjustmentType,
               decoration: InputDecoration(
                 contentPadding:
-                    EdgeInsets.symmetric(horizontal: 3.w, vertical: 1.5.h),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -1258,7 +1258,7 @@ class _BulkStockUpdateDialogState extends State<_BulkStockUpdateDialog> {
               },
             ),
 
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
 
             // Value input
             Text(
@@ -1267,7 +1267,7 @@ class _BulkStockUpdateDialogState extends State<_BulkStockUpdateDialog> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            SizedBox(height: 1.h),
+            const SizedBox(height: 6),
             TextFormField(
               controller: _valueController,
               keyboardType: TextInputType.number,
@@ -1292,7 +1292,7 @@ class _BulkStockUpdateDialogState extends State<_BulkStockUpdateDialog> {
               },
             ),
 
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
 
             // Reason input
             Text(
@@ -1301,7 +1301,7 @@ class _BulkStockUpdateDialogState extends State<_BulkStockUpdateDialog> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            SizedBox(height: 1.h),
+            const SizedBox(height: 6),
             TextFormField(
               controller: _reasonController,
               decoration: InputDecoration(
@@ -1413,7 +1413,7 @@ class _ExportReportDialogState extends State<_ExportReportDialog> {
               'Export ${productsToExport.length} products to report',
               style: AppTheme.lightTheme.textTheme.bodyMedium,
             ),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
 
             // Export scope
             Text(
@@ -1422,7 +1422,7 @@ class _ExportReportDialogState extends State<_ExportReportDialog> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            SizedBox(height: 1.h),
+            const SizedBox(height: 6),
             RadioListTile<bool>(
               title: const Text('All Products'),
               value: false,
@@ -1439,7 +1439,7 @@ class _ExportReportDialogState extends State<_ExportReportDialog> {
                   setState(() => _exportFiltered = value ?? false),
             ),
 
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
 
             // Format selection
             Text(
@@ -1448,12 +1448,12 @@ class _ExportReportDialogState extends State<_ExportReportDialog> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            SizedBox(height: 1.h),
+            const SizedBox(height: 6),
             DropdownButtonFormField<String>(
               value: _format,
               decoration: InputDecoration(
                 contentPadding:
-                    EdgeInsets.symmetric(horizontal: 3.w, vertical: 1.5.h),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -1467,7 +1467,7 @@ class _ExportReportDialogState extends State<_ExportReportDialog> {
               onChanged: (value) => setState(() => _format = value ?? 'csv'),
             ),
 
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
 
             // Include details
             CheckboxListTile(
@@ -1546,7 +1546,7 @@ class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
               'Configure when products are considered low stock',
               style: AppTheme.lightTheme.textTheme.bodyMedium,
             ),
-            SizedBox(height: 3.h),
+            const SizedBox(height: 14),
 
             // Threshold setting
             Text(
@@ -1555,14 +1555,14 @@ class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            SizedBox(height: 1.h),
+            const SizedBox(height: 6),
             Text(
               'Products with stock at or below this level will be marked as low stock',
               style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
                 color: AppTheme.textSecondaryLight,
               ),
             ),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -1576,7 +1576,7 @@ class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
                         setState(() => _threshold = value.toInt()),
                   ),
                 ),
-                SizedBox(width: 3.w),
+                const SizedBox(width: 10),
                 Container(
                   width: 12.w,
                   child: TextField(
@@ -1593,14 +1593,14 @@ class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      contentPadding: EdgeInsets.symmetric(vertical: 1.h),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 6),
                     ),
                   ),
                 ),
               ],
             ),
 
-            SizedBox(height: 3.h),
+            const SizedBox(height: 14),
 
             // Notifications setting
             CheckboxListTile(
@@ -1612,11 +1612,11 @@ class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
                   'Show notification badge when products are low stock'),
             ),
 
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
 
             // Preview
             Container(
-              padding: EdgeInsets.all(3.w),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: AppTheme.lightTheme.colorScheme.surface,
                 border: Border.all(color: AppTheme.dividerLight),
@@ -1631,7 +1631,7 @@ class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 1.h),
+                  const SizedBox(height: 6),
                   Text(
                     'Products with ≤ $_threshold units will be marked as low stock',
                     style: AppTheme.lightTheme.textTheme.bodySmall,

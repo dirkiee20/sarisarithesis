@@ -37,7 +37,7 @@ class ExpenseItemWidget extends StatelessWidget {
 
     return Container(
       margin: EdgeInsets.only(bottom: 2.h),
-      padding: EdgeInsets.all(4.w),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
@@ -70,11 +70,11 @@ class ExpenseItemWidget extends StatelessWidget {
                         child: CustomIconWidget(
                           iconName: 'receipt_long',
                           color: AppTheme.primaryLight,
-                          size: 5.w,
+                          size: 18,
                         ),
                       ),
                     ),
-                    SizedBox(width: 3.w),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -88,7 +88,7 @@ class ExpenseItemWidget extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          SizedBox(height: 0.5.h),
+                          const SizedBox(height: 4),
                           Text(
                             _formatDate(expense.expenseDate),
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -116,7 +116,7 @@ class ExpenseItemWidget extends StatelessWidget {
           // Description (if available)
           if (expense.description != null &&
               expense.description!.isNotEmpty) ...[
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
             Text(
               expense.description!,
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -128,7 +128,7 @@ class ExpenseItemWidget extends StatelessWidget {
           ],
 
           // Action Buttons
-          SizedBox(height: 2.h),
+          const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -137,7 +137,7 @@ class ExpenseItemWidget extends StatelessWidget {
                 icon: CustomIconWidget(
                   iconName: 'edit',
                   color: AppTheme.primaryLight,
-                  size: 4.w,
+                  size: 16,
                 ),
                 label: Text(
                   'Edit',
@@ -147,16 +147,16 @@ class ExpenseItemWidget extends StatelessWidget {
                   ),
                 ),
                 style: TextButton.styleFrom(
-                  padding: EdgeInsets.symmetric(horizontal: 2.w, vertical: 1.h),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 ),
               ),
-              SizedBox(width: 2.w),
+              const SizedBox(width: 8),
               TextButton.icon(
                 onPressed: onDelete,
                 icon: CustomIconWidget(
                   iconName: 'delete',
                   color: AppTheme.errorLight,
-                  size: 4.w,
+                  size: 16,
                 ),
                 label: Text(
                   'Delete',
@@ -166,7 +166,7 @@ class ExpenseItemWidget extends StatelessWidget {
                   ),
                 ),
                 style: TextButton.styleFrom(
-                  padding: EdgeInsets.symmetric(horizontal: 2.w, vertical: 1.h),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 ),
               ),
             ],

@@ -221,7 +221,8 @@ class AppTheme {
     inputDecorationTheme: InputDecorationTheme(
       fillColor: surfaceLight,
       filled: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       // Every field shows its outline so people can see where to type.
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8.0),
@@ -483,7 +484,8 @@ class AppTheme {
     inputDecorationTheme: InputDecorationTheme(
       fillColor: surfaceDark,
       filled: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       // Every field shows its outline so people can see where to type.
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8.0),
@@ -603,6 +605,24 @@ class AppTheme {
     ),
     dialogTheme: DialogThemeData(backgroundColor: dialogDark),
   );
+
+  // ── Form sizing shared by Add/Edit Product and the other forms ──────────
+  /// Label above a field ("Product Name *").
+  static TextStyle get formLabel => GoogleFonts.inter(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: textSecondaryLight,
+      );
+
+  /// Title of a form card ("Basic Information").
+  static TextStyle get formSectionTitle => GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: textPrimaryLight,
+      );
+
+  static const double formGap = 12;
+  static const EdgeInsets formCardPadding = EdgeInsets.all(14);
 
   /// Helper method to build text theme with Inter font family
   /// Implements typography standards for retail business applications

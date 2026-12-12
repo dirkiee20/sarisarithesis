@@ -87,7 +87,7 @@ class _UtangScreenState extends State<UtangScreen> {
                 Text('Total utang in this branch', style: GoogleFonts.inter(color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 4),
                 Text(_peso(_total),
-                    style: GoogleFonts.inter(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+                    style: GoogleFonts.inter(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
                 Text('$owing customer${owing == 1 ? '' : 's'} owe the store',
                     style: GoogleFonts.inter(color: Colors.white70, fontSize: 13)),
               ]),
@@ -234,7 +234,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('Owes the store', style: GoogleFonts.inter(color: AppTheme.textSecondaryLight)),
                     Text(_peso(c.balance < 0 ? 0 : c.balance),
-                        style: GoogleFonts.inter(fontSize: 30, fontWeight: FontWeight.w800)),
+                        style: GoogleFonts.inter(fontSize: 24, fontWeight: FontWeight.w800)),
                     if (c.creditLimit != null)
                       Text('Limit ${_peso(c.creditLimit!)}${c.overLimit ? ' · over the limit' : ''}',
                           style: GoogleFonts.inter(
@@ -339,7 +339,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${widget.customer.name} pays', style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text('${widget.customer.name} pays', style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
             TextField(
               controller: _amount,
@@ -419,7 +419,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('New utang customer', style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800)),
+            Text('New utang customer', style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             Text('Shared with the other cashiers in this branch.',
                 style: GoogleFonts.inter(fontSize: 12.5, color: AppTheme.textSecondaryLight)),
@@ -496,7 +496,7 @@ class _CustomerPickerState extends State<_CustomerPicker> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Who is buying on utang?', style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800)),
+              Text('Who is buying on utang?', style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w700)),
               const SizedBox(height: 10),
               TextField(
                 controller: _search,

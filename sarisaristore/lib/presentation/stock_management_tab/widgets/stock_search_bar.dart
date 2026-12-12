@@ -187,7 +187,7 @@ class _StockSearchBarState extends State<StockSearchBar> {
                                 color: AppTheme.textSecondaryLight,
                                 size: 16,
                               ),
-                              SizedBox(width: 2.w),
+                              const SizedBox(width: 8),
                               Text(
                                 option['label']!,
                                 style: AppTheme.lightTheme.textTheme.bodyMedium,
@@ -226,7 +226,7 @@ class _StockSearchBarState extends State<StockSearchBar> {
                         color: AppTheme.textSecondaryLight,
                         size: 20,
                       ),
-                      SizedBox(width: 1.w),
+                      const SizedBox(width: 4),
                       Text(
                         'Actions',
                         style:
@@ -266,7 +266,7 @@ class _StockSearchBarState extends State<StockSearchBar> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
-        padding: EdgeInsets.all(6.w),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: AppTheme.lightTheme.colorScheme.surface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -286,15 +286,15 @@ class _StockSearchBarState extends State<StockSearchBar> {
                 ),
               ),
             ),
-            SizedBox(height: 3.h),
+            const SizedBox(height: 14),
 
             Text(
               'Quick Actions',
-              style: AppTheme.lightTheme.textTheme.headlineSmall?.copyWith(
+              style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
-            SizedBox(height: 3.h),
+            const SizedBox(height: 14),
 
             // Action items
             _buildActionItem(
@@ -324,7 +324,7 @@ class _StockSearchBarState extends State<StockSearchBar> {
                 widget.onLowStockSettings?.call();
               },
             ),
-            SizedBox(height: 2.h),
+            const SizedBox(height: 10),
           ],
         ),
       ),

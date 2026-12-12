@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sizer/sizer.dart';
 
 import '../../../core/app_export.dart';
 import '../../../services/barcode_scanner_service.dart';
@@ -73,9 +72,9 @@ class _BarcodeScannerWidgetState extends State<BarcodeScannerWidget> {
       children: [
         Text(
           'Barcode',
-          style: AppTheme.lightTheme.textTheme.titleSmall,
+          style: AppTheme.formLabel,
         ),
-        SizedBox(height: 1.h),
+        const SizedBox(height: 6),
         TextFormField(
           controller: widget.controller,
           validator: widget.validator,
@@ -86,13 +85,14 @@ class _BarcodeScannerWidgetState extends State<BarcodeScannerWidget> {
           ],
           decoration: InputDecoration(
             hintText: 'Enter or scan barcode',
+            suffixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 36),
             suffixIcon: Container(
-              margin: EdgeInsets.all(1.w),
+              margin: const EdgeInsets.all(4),
               child: GestureDetector(
                 onTap: _isScanning ? null : _scanBarcode,
                 child: Container(
-                  width: 12.w,
-                  height: 12.w,
+                  width: 34,
+                  height: 32,
                   decoration: BoxDecoration(
                     color: _isScanning
                         ? AppTheme.lightTheme.colorScheme.outline
@@ -103,8 +103,8 @@ class _BarcodeScannerWidgetState extends State<BarcodeScannerWidget> {
                   child: Center(
                     child: _isScanning
                         ? SizedBox(
-                            width: 4.w,
-                            height: 4.w,
+                            width: 14,
+                            height: 14,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               valueColor: AlwaysStoppedAnimation<Color>(
@@ -115,7 +115,7 @@ class _BarcodeScannerWidgetState extends State<BarcodeScannerWidget> {
                         : CustomIconWidget(
                             iconName: 'qr_code_scanner',
                             color: Colors.white,
-                            size: 5.w,
+                            size: 18,
                           ),
                   ),
                 ),
@@ -123,7 +123,7 @@ class _BarcodeScannerWidgetState extends State<BarcodeScannerWidget> {
             ),
           ),
         ),
-        SizedBox(height: 1.h),
+        const SizedBox(height: 4),
         Text(
           'Tap the scanner icon to scan product barcode',
           style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
