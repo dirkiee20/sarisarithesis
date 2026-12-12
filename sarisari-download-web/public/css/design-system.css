@@ -1792,15 +1792,32 @@ a:hover {
   z-index: 2;
 }
 
+.lp-app {
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+}
+
 .lp-trio {
   gap: 14px;
-  align-items: flex-start;
+  padding: 40px 16px;
 }
 
 .lp-trio .phone {
-  width: min(180px, 30%);
+  width: min(210px, 31.5%);
   position: relative;
   z-index: 1;
+}
+
+.lp-step.is-reverse {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+}
+
+.lp-app.is-reverse {
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.78fr);
+}
+
+.lp-section[id],
+.lp-band[id] {
+  scroll-margin-top: var(--nav-height);
 }
 
 .lp-trio .phone:nth-child(2) {
@@ -2018,7 +2035,9 @@ a:hover {
 @media (max-width: 960px) {
   .lp-hero-grid,
   .lp-step,
-  .lp-app {
+  .lp-app,
+  .lp-step.is-reverse,
+  .lp-app.is-reverse {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
   }
