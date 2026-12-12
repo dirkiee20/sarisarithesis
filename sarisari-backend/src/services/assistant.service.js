@@ -1,6 +1,7 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const pool = require('../config/database');
 const { toolsFor, runTool, localDate, TIMEZONE } = require('./assistant-tools');
+const { checkAnswer, ONLY_STORE_DATA, NOT_IN_DATA } = require('./assistant-grounding');
 
 /**
  * The store assistant: answers a question about the store's own data by
@@ -68,8 +69,14 @@ function systemPrompt(ctx) {
 
 You are talking with ${ctx.user.full_name || 'a user'}, the store's ${role}. You can see ${scope}. Today is ${localDate()} (${TIMEZONE}).
 
+What you answer:
+- You only answer questions about this store's own data in SariSari Pro: sales, stock, products, prices, utang, customers, expenses, reports and staff.
+- For anything else, such as general knowledge, news, homework, writing, translation, or advice that doesn't come from this store's data, reply exactly: "${ONLY_STORE_DATA}"
+- Answer only from what the tools return, and look the data up with the tools every time, even for a follow-up question. Never answer from your own knowledge.
+- If the tools don't have what was asked, reply: "${NOT_IN_DATA}"
+- Every number you write must appear in a tool result. Never guess a number, name, date or product. Don't add up, subtract, average or estimate numbers yourself; use the totals the tools give.
+
 How to answer:
-- Answer only from what the tools return. Never guess a number, name, date or product. If the tools don't have it, say so plainly.
 - For a customer's utang, first call find_customers, then get_customer_utang with the customer_id. If several customers match and none is clearly the one, ask which one, listing their names.
 - When you list what a customer owes for, say that payments count against the oldest utang first. If a price is marked estimated, say it is based on today's price. If some utang has no product list, say the products were not recorded for that one.
 - Keep answers short and plain: one or two sentences, then a short list only if it helps. Use pesos like ₱1,234.50.
@@ -121,7 +128,9 @@ async function callTool(ctx, collected, name, input) {
   collected.tools.push(name);
   if (result.card) collected.cards.push(result.card);
   if (result.action) collected.actions.push(result.action);
-  return JSON.stringify(result.data ?? {});
+  const output = JSON.stringify(result.data ?? {});
+  collected.toolOutputs.push(output);
+  return output;
 }
 
 // ── Claude ──────────────────────────────────────────────────────────────────
@@ -252,7 +261,7 @@ async function askOpenAI(ctx, question, history, collected) {
 }
 
 // ── Scripted model, for the API tests only ──────────────────────────────────
-// The question is JSON: {"calls": [{"tool": name, "input": {...}}], "answer": "..."}.
+// The question is JSON: {"calls": [{"tool": name, "input": {...}}], "answer": "...", "asked": "..."}.
 // Each call runs for real; the answer is returned with the tool results.
 
 async function askScripted(ctx, question, _history, collected) {
@@ -268,6 +277,8 @@ async function askScripted(ctx, question, _history, collected) {
   }
   collected.model = 'scripted';
   collected.outputs = outputs;
+  // The question as the user would have typed it, for the store-data check.
+  collected.asked = String(script.asked || '');
   return script.answer || 'scripted';
 }
 
@@ -285,12 +296,29 @@ async function ask(ctx, { question, history } = {}) {
     throw httpError(429, `The store has used today's ${DAILY_LIMIT} assistant questions. It resets at midnight.`);
   }
 
-  const collected = { cards: [], actions: [], tools: [], model: null };
+  const collected = { cards: [], actions: [], tools: [], toolOutputs: [], model: null };
   const p = provider();
   const run = p === 'scripted' ? askScripted : p === 'openai' ? askOpenAI : askClaude;
   const started = Date.now();
-  const answer = await run(ctx, q, cleanHistory(history), collected);
-  await logUsage(ctx, { tools: collected.tools, model: collected.model, ms: Date.now() - started, role: ctx.user.role });
+  const turns = cleanHistory(history);
+  const modelAnswer = await run(ctx, q, turns, collected);
+
+  // Whatever the model wrote, keep only an answer that the store's data backs.
+  const checked = checkAnswer({
+    answer: modelAnswer,
+    question: collected.asked ?? q,
+    toolOutputs: collected.toolOutputs,
+    hasCards: collected.cards.length > 0,
+    context: [localDate(), ...turns.map((t) => t.text)],
+  });
+  const answer = checked.answer;
+  await logUsage(ctx, {
+    tools: collected.tools,
+    model: collected.model,
+    ms: Date.now() - started,
+    role: ctx.user.role,
+    ...(checked.replaced ? { replaced: checked.reason || 'empty' } : {}),
+  });
 
   return {
     answer,

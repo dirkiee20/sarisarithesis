@@ -9,6 +9,7 @@ import '../../data/models/product_model.dart';
 import '../../services/analytics_service.dart';
 import '../../services/expense_service.dart';
 import '../../services/file_service.dart';
+import '../../core/assistant_routing.dart';
 import '../../services/local_utang_answer.dart';
 import '../../services/product_service.dart';
 import '../../services/smart_assistant_service.dart';
@@ -131,7 +132,17 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
       _inputController.clear();
     });
 
-    if (_goesToSmartAssistant(text, reply)) {
+    final route = routeFor(text, reply.intent);
+    if (route == AssistantRoute.phoneUtang) {
+      // The phone answers utang from its own data first, and asks the
+      // server only when it doesn't have that customer.
+      final onPhone = await LocalUtangAnswer().tryAnswer(text).catchError((_) => null);
+      if (onPhone != null) {
+        _addAssistantMessage(onPhone);
+      } else {
+        await _askSmart(text, reply);
+      }
+    } else if (route == AssistantRoute.server) {
       await _askSmart(text, reply);
     } else if (reply.canCompleteSale) {
       await _completeAssistantSale(reply);
@@ -163,22 +174,6 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
         _ChatMessage.assistant(message, cartItems: cartItems, cards: cards, actions: actions),
       ];
     });
-  }
-
-  /// Utang questions, and anything the phone's own parser doesn't know,
-  /// go to the store assistant on the server. Sales, stock and expenses
-  /// stay on the phone.
-  bool _goesToSmartAssistant(String text, CashierAssistantReply reply) {
-    const local = {
-      CashierAssistantIntent.createSale,
-      CashierAssistantIntent.addStock,
-      CashierAssistantIntent.addExpense,
-      CashierAssistantIntent.generateReport,
-      CashierAssistantIntent.greeting,
-      CashierAssistantIntent.help,
-    };
-    if (local.contains(reply.intent)) return false;
-    return isUtangQuestion(text) || reply.intent == CashierAssistantIntent.unknown;
   }
 
   Future<void> _askSmart(String text, CashierAssistantReply local) async {
