@@ -451,6 +451,20 @@ class _UtangCustomerScreenState extends State<UtangCustomerScreen> {
                   .join(' · '),
               style: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.textSecondary),
             ),
+            for (final item in e.items)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${item.quantity} × ${item.name} · ${peso(item.subtotal)}${item.priceEstimated ? ' (price estimated)' : ''}',
+                  style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textPrimary),
+                ),
+              ),
+            if (!e.isPayment && e.unpaid > 0 && e.unpaid < e.amount)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('${peso(e.unpaid)} still unpaid',
+                    style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w600, color: OwnerTheme.warning)),
+              ),
           ]),
         ),
         Text(
