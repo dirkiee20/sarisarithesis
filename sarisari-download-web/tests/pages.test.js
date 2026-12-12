@@ -95,6 +95,41 @@ test('pages send basic security headers', async () => {
   assert.ok(res.headers.get('x-frame-options') || res.headers.get('content-security-policy'));
 });
 
+test('home, product and features show real app screens in phone frames', async () => {
+  for (const path of ['/', '/product', '/features']) {
+    const html = await (await get(path)).text();
+    const shots = html.match(/src="\/img\/screens\/[a-z0-9-]+\.webp"/g) || [];
+    assert.ok(shots.length >= 4, `${path} shows ${shots.length} screenshots`);
+    // Every phone has a status bar above the screenshot and a navigation bar below it.
+    const phones = html.match(/<div class="phone[ "]/g) || [];
+    assert.equal(phones.length, shots.length, `${path}: phones and screenshots differ`);
+    assert.equal((html.match(/class="phone-status/g) || []).length, shots.length);
+    assert.equal((html.match(/class="phone-nav/g) || []).length, shots.length);
+    assert.doesNotMatch(html, /product-showcase|Interactive preview/);
+  }
+});
+
+test('every screenshot on the pages exists and is served as an image', async () => {
+  const seen = new Set();
+  for (const path of ['/', '/product', '/features']) {
+    const html = await (await get(path)).text();
+    for (const m of html.matchAll(/src="(\/img\/screens\/[a-z0-9-]+\.webp)"/g)) seen.add(m[1]);
+  }
+  for (const src of seen) {
+    const res = await get(src);
+    assert.equal(res.status, 200, `${src} gave ${res.status}`);
+    assert.equal(res.headers.get('content-type'), 'image/webp');
+    await res.body?.cancel();
+  }
+});
+
+test('home page plans fall back to the standard prices when the backend is down', async () => {
+  const html = await (await get('/')).text();
+  assert.match(html, /₱299/);
+  assert.match(html, /₱999/);
+  assert.match(html, /href="\/register\?plan=pro"/);
+});
+
 test('Windows installers download without sign-in', async () => {
   for (const path of ['/downloads/sarisari-cashier-windows.exe', '/downloads/sarisari-owner-windows.exe']) {
     const res = await get(path);

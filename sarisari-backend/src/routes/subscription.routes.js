@@ -83,6 +83,12 @@ router.get(
       // Includes `complete` and `missing`, which the owner app's dashboard
       // uses to remind the owner until the BIR details are filled in.
       tax: describeTaxProfile(tenant),
+      // The header of a sale's receipt in the cashier app.
+      store: {
+        name: tenant.business_name || null,
+        address: tenant.address || null,
+        phone: tenant.phone || null,
+      },
     });
   })
 );

@@ -388,7 +388,7 @@ class _AccountScreenState extends State<AccountScreen> {
                           final shift = ShiftService.instance.current;
                           final sync = LiveSyncService.instance;
                           return _SectionCard(
-                            title: 'Shift & Utang',
+                            title: 'Shift, Sales & Utang',
                             children: [
                               _ActionTile(
                                 icon: Icons.badge_outlined,
@@ -406,6 +406,11 @@ class _AccountScreenState extends State<AccountScreen> {
                                 icon: Icons.menu_book_outlined,
                                 label: 'Utang (credit)',
                                 onTap: () => Navigator.pushNamed(context, AppRoutes.utang),
+                              ),
+                              _ActionTile(
+                                icon: Icons.point_of_sale_outlined,
+                                label: 'Sales and receipts',
+                                onTap: () => Navigator.pushNamed(context, AppRoutes.sales),
                               ),
                               _InfoTile(
                                 icon: sync.online ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,

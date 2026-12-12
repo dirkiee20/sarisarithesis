@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:sarisari_pro/data/database/database_helper.dart';
 import 'package:sarisari_pro/presentation/products_tab/products.dart';
 import 'package:sarisari_pro/routes/app_routes.dart';
@@ -14,6 +13,8 @@ import 'package:sarisari_pro/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sizer/sizer.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/test_fonts.dart';
 
 late Database db;
 
@@ -71,7 +72,10 @@ Future<void> openProducts(WidgetTester tester) async {
     builder: (context, o, d) => MaterialApp(
       theme: AppTheme.lightTheme,
       home: const ProductsTab(),
-      routes: {AppRoutes.checkout: AppRoutes.routes[AppRoutes.checkout]!},
+      routes: {
+        AppRoutes.checkout: AppRoutes.routes[AppRoutes.checkout]!,
+        AppRoutes.receipt: AppRoutes.routes[AppRoutes.receipt]!,
+      },
     ),
   ));
   await settle(tester);
@@ -91,7 +95,7 @@ Future<void> finish(WidgetTester tester) async {
 
 void main() {
   setUpAll(() {
-    GoogleFonts.config.allowRuntimeFetching = false;
+    serveInterFontForTests();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'), (call) async => '/tmp');
   });
@@ -154,7 +158,16 @@ void main() {
     await tester.tap(complete);
     await settle(tester, 12);
 
-    expect(find.text('Cart (2)'), findsNothing); // back on Products
+    // The sale's receipt shows in place of the checkout.
+    expect(find.text('Cart (2)'), findsNothing);
+    expect(find.text('Sale complete'), findsOneWidget);
+    expect(find.text('THIS IS NOT AN OFFICIAL RECEIPT OR INVOICE'), findsOneWidget);
+    expect(find.text('2 x ₱16.00'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('receipt-done')));
+    await settle(tester);
+
+    // Back on Products, with the cart emptied.
+    expect(find.text('Sale complete'), findsNothing);
     expect(find.byKey(const Key('cart-bar')), findsNothing);
     expect(await stockOf(tester, 'Coca-Cola Mismo 290ml'), 1);
     expect(await stockOf(tester, 'Nescafe Classic Sachet'), 9);
