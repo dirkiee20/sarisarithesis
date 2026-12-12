@@ -18,6 +18,7 @@ import '../screens/branches/branches_screen.dart';
 import '../screens/billing/billing_screen.dart';
 import '../screens/shifts/shifts_screen.dart';
 import '../screens/utang/receivables_screen.dart';
+import '../screens/tax/tax_settings_screen.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -37,6 +38,7 @@ class AppRoutes {
   static const String billing = '/billing';
   static const String shifts = '/shifts';
   static const String utang = '/utang';
+  static const String tax = '/tax';
 
   static Map<String, WidgetBuilder> routes = _framed({
     initial: (_) => const SplashScreen(),
@@ -58,6 +60,7 @@ class AppRoutes {
         ),
     shifts: (_) => const ShiftsScreen(),
     utang: (_) => const ReceivablesScreen(),
+    tax: (_) => const TaxSettingsScreen(),
   });
 
   // ── Wide screens (web) ───────────────────────────────
@@ -72,6 +75,7 @@ class AppRoutes {
     addExpense: 720,
     account: 860,
     billing: 1080,
+    tax: 760,
   };
 
   static Map<String, WidgetBuilder> _framed(Map<String, WidgetBuilder> builders) {
@@ -118,7 +122,7 @@ class AppRoutes {
         icon: Icons.person_outline_rounded,
         activeIcon: Icons.person_rounded,
         route: account,
-        alsoFor: {billing}),
+        alsoFor: {billing, tax}),
   ];
 
   /// ... and the pages the dashboard's quick actions and Account open.

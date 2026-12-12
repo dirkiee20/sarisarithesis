@@ -69,6 +69,15 @@ export default function TenantTax({ tenant, onChanged }) {
   };
 
   const taxTypes = summary?.taxTypes || {};
+  // What the store still has to provide, from the details on file.
+  const missing = [
+    ['tin', 'TIN'],
+    ['rdo_code', 'RDO code'],
+    ['bir_cor_number', 'COR number'],
+    ['business_permit_number', 'business permit number'],
+  ]
+    .filter(([column]) => !tenant[column])
+    .map(([, label]) => label);
 
   return (
     <div className="grid-2">
@@ -76,6 +85,14 @@ export default function TenantTax({ tenant, onChanged }) {
         <div className="card-header">
           <div className="card-title">Tax registration</div>
         </div>
+        <p className="muted" style={{ marginBottom: 12 }}>
+          The owner can enter these in the owner app under Account, Tax details. Check them here and correct any mistake.
+        </p>
+        {missing.length > 0 && (
+          <div className="warn-panel" style={{ marginBottom: 12 }}>
+            Not on file yet: {missing.join(', ')}.
+          </div>
+        )}
         {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
         {message && <div className="note-panel" style={{ marginBottom: 12 }}>{message}</div>}
         <div className="form-group">

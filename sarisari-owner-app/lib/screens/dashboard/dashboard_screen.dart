@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/billing_service.dart';
+import '../../core/tax_service.dart';
 import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
 import '../../routes/app_routes.dart';
@@ -70,6 +71,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String get _storeName => _data?.storeName ?? 'My Store';
   String get _ownerName => _data?.ownerName ?? 'Owner';
   String get _tier => _billing?.tier ?? _data?.tier ?? 'free';
+  TaxProfile? get _tax => TaxProfile.fromJson(_billing?.raw['tax']);
 
   List<Map<String, dynamic>> get _kpis {
     final source = _data?.kpis ?? const [];
@@ -279,6 +281,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   billing: _billing!,
                   onTap: () async {
                     await Navigator.pushNamed(context, AppRoutes.billing);
+                    await _loadDashboard();
+                  },
+                ),
+              ),
+            ),
+
+          // ── Tax details reminder ─────────────────────
+          // Shown until the owner has every BIR detail on file.
+          if (_tax != null && !_tax!.complete)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 0),
+                child: _TaxReminder(
+                  tax: _tax!,
+                  onTap: () async {
+                    await Navigator.pushNamed(context, AppRoutes.tax);
                     await _loadDashboard();
                   },
                 ),
@@ -1052,6 +1070,60 @@ class _BillingReminder extends StatelessWidget {
               if (!pending)
                 Text('Pay', style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: color)),
               Icon(Icons.chevron_right_rounded, color: color),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reminds the owner to finish their BIR details, and says what is left.
+class _TaxReminder extends StatelessWidget {
+  const _TaxReminder({required this.tax, required this.onTap});
+  final TaxProfile tax;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const color = OwnerTheme.warning;
+    final left = tax.missing.length;
+    return Material(
+      color: color.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: color.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.account_balance_outlined, color: color),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Finish your tax details',
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: OwnerTheme.textPrimary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      left == 1
+                          ? 'Add your ${tax.missing.first} so your BIR details are complete.'
+                          : '$left BIR details are still missing, like your ${tax.missing.first}.',
+                      style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              Text('Add', style: GoogleFonts.inter(fontWeight: FontWeight.w800, color: color)),
+              const Icon(Icons.chevron_right_rounded, color: color),
             ],
           ),
         ),

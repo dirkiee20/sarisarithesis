@@ -9,6 +9,8 @@ const { asyncHandler } = require('../middleware/error.middleware');
 const { getLimit, getPlan, hasFeature } = require('../config/plans');
 const { upgradeError } = require('../middleware/plan.middleware');
 const { findBranch, getMainBranchId, resolveBranchScope } = require('../services/branch-scope');
+const { TAX_TYPES } = require('../config/policies');
+const { describeTaxProfile, saveTaxProfile } = require('../services/tax.service');
 
 /** An active branch of this store, or an error to send back. */
 async function activeBranchOrError(tenantId, branchId) {
@@ -113,6 +115,43 @@ router.put(
       params
     );
     res.json({ tenant: result.rows[0] });
+  })
+);
+
+// ── GET /api/users/me/tax ──────────────────────────────────────────────────
+// The owner's own store tax profile, plus the tax types to choose from.
+// Allowed for inactive/suspended owners, like the store details above.
+router.get(
+  '/me/tax',
+  authenticateForBilling,
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const result = await pool.query(
+      `SELECT tin, tax_type, rdo_code, bir_cor_number, business_permit_number
+       FROM tenants WHERE id = $1`,
+      [req.tenantId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Store not found' });
+    }
+    res.json({ tax: describeTaxProfile(result.rows[0]), taxTypes: TAX_TYPES });
+  })
+);
+
+// ── PUT /api/users/me/tax ──────────────────────────────────────────────────
+// The owner sets their own store's tax type and BIR details. Only the fields
+// sent are changed. Same checks as the admin's PATCH /admin/tenants/:id/tax,
+// so an admin can still review and correct them.
+router.put(
+  '/me/tax',
+  authenticateForBilling,
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const tenant = await saveTaxProfile(req.tenantId, req.body);
+    if (!tenant) {
+      return res.status(404).json({ error: 'Store not found' });
+    }
+    res.json({ tax: describeTaxProfile(tenant), message: 'Tax details saved' });
   })
 );
 
