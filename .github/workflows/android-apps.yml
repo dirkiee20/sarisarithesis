@@ -8,7 +8,8 @@ name: Android Apps
 # pubspec.yaml files. The APKs go on that release; if there is no release with
 # that tag yet, a draft release is made, to publish when you are ready.
 # Publishing a release made by hand also builds the APKs and attaches them.
-# Every other run (pushes, pull requests) only checks that both APKs build.
+# Every other run (pushes to main, pull requests) only checks that both APKs
+# build.
 #
 # Repository secrets it reads (Settings > Secrets and variables > Actions):
 #   ANDROID_KEYSTORE_BASE64    the release keystore file, base64 encoded
@@ -30,7 +31,7 @@ on:
   release:
     types: [published]
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
     paths:
       - 'sarisaristore/**'
       - 'sarisari-owner-app/**'
@@ -85,7 +86,7 @@ jobs:
     if: needs.plan.outputs.build == 'true'
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - app: sarisaristore
@@ -102,10 +103,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Java 21: Android lint in the Android Gradle plugin 9.x crashes on
+      # Java 17 (it calls List.removeLast, new in Java 21). The apps still
+      # compile for Java 17.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            ${{ matrix.app }}/android/*.gradle*
+            ${{ matrix.app }}/android/app/*.gradle*
+            ${{ matrix.app }}/android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Install Flutter 3.50.3
         working-directory: ${{ runner.temp }}
@@ -160,7 +169,9 @@ jobs:
           flutter --version
           flutter config --no-analytics
           flutter pub get
-          flutter build apk --release
+          # One more try after a pause if the first build fails, for when
+          # Maven Central turns the runner away (HTTP 429, too many requests).
+          flutter build apk --release || { echo "Build failed; trying once more in 60 seconds."; sleep 60; flutter build apk --release; }
 
       - name: Check the signature
         env:
