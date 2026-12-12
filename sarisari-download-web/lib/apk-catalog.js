@@ -51,6 +51,47 @@ const APPS = {
     ),
     externalUrlEnv: 'OWNER_APK_URL',
   },
+  // Windows installers, built by the "Windows Apps" GitHub workflow. Set
+  // CASHIER_WINDOWS_URL / OWNER_WINDOWS_URL to the release download links
+  // (or drop the files in public/downloads) to switch the buttons on.
+  cashierWindows: {
+    id: 'cashierWindows',
+    name: 'SariSari Pro — Cashier for Windows',
+    shortName: 'Cashier App',
+    audience: 'Store Counter PC',
+    version: process.env.CASHIER_VERSION || ANDROID_RELEASE.version,
+    releaseDate: ANDROID_RELEASE.releaseDate,
+    platform: 'Windows',
+    architecture: '64-bit installer',
+    minOs: 'Windows 10 or 11 (64-bit)',
+    packageId: 'SariSari Pro Cashier',
+    downloadFilename: 'SariSari-Pro-Cashier-Windows-Setup.exe',
+    routePath: '/downloads/sarisari-cashier-windows.exe',
+    bundledPath: path.join(PATHS.downloadsDir, 'sarisari-cashier-windows.exe'),
+    workspaceApkPath: path.resolve(PATHS.root, '../dist/SariSari-Pro-Cashier-Windows-Setup.exe'),
+    externalUrlEnv: 'CASHIER_WINDOWS_URL',
+    contentType: 'application/vnd.microsoft.portable-executable',
+    fileKind: 'Windows installer',
+  },
+  ownerWindows: {
+    id: 'ownerWindows',
+    name: 'SariSari Pro — Owner for Windows',
+    shortName: 'Owner App',
+    audience: 'Owner PC or Laptop',
+    version: process.env.OWNER_VERSION || ANDROID_RELEASE.version,
+    releaseDate: ANDROID_RELEASE.releaseDate,
+    platform: 'Windows',
+    architecture: '64-bit installer',
+    minOs: 'Windows 10 or 11 (64-bit)',
+    packageId: 'SariSari Pro Owner',
+    downloadFilename: 'SariSari-Pro-Owner-Windows-Setup.exe',
+    routePath: '/downloads/sarisari-owner-windows.exe',
+    bundledPath: path.join(PATHS.downloadsDir, 'sarisari-owner-windows.exe'),
+    workspaceApkPath: path.resolve(PATHS.root, '../dist/SariSari-Pro-Owner-Windows-Setup.exe'),
+    externalUrlEnv: 'OWNER_WINDOWS_URL',
+    contentType: 'application/vnd.microsoft.portable-executable',
+    fileKind: 'Windows installer',
+  },
 };
 
 const hashCache = new Map();

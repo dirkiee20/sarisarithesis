@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/device_platform.dart';
+
 /// Service for handling barcode scanning functionality
 class BarcodeScannerService {
   static final BarcodeScannerService _instance =
@@ -28,6 +30,15 @@ class BarcodeScannerService {
 
   /// Scan barcode and return the result
   Future<String?> scanBarcode(BuildContext context) async {
+    // The Windows app has no camera scanner. A USB barcode scanner types the
+    // code like a keyboard, so it goes into a text box (typing works too).
+    if (isDesktopApp) {
+      return showDialog<String>(
+        context: context,
+        builder: (context) => const _TypedBarcodeDialog(),
+      );
+    }
+
     // Check permission first
     if (!await hasCameraPermission()) {
       final granted = await requestCameraPermission();
@@ -239,5 +250,66 @@ class _BarcodeScannerDialogState extends State<_BarcodeScannerDialog> {
 
     // Close dialog and return result
     Navigator.pop(context, barcode);
+  }
+}
+
+/// Windows: a USB barcode scanner (or the keyboard) enters the code here.
+/// Scanners press Enter after the code, which confirms it.
+class _TypedBarcodeDialog extends StatefulWidget {
+  const _TypedBarcodeDialog();
+
+  @override
+  State<_TypedBarcodeDialog> createState() => _TypedBarcodeDialogState();
+}
+
+class _TypedBarcodeDialogState extends State<_TypedBarcodeDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final code = _controller.text.trim();
+    if (code.isEmpty) return;
+    Navigator.pop(context, code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Scan Barcode'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Scan the product with a USB barcode scanner, or type the code.'),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('typed_barcode_field'),
+            controller: _controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Barcode',
+              border: OutlineInputBorder(),
+            ),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _submit,
+          child: const Text('Use code'),
+        ),
+      ],
+    );
   }
 }

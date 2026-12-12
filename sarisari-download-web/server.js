@@ -139,14 +139,14 @@ function serveApk(req, res, appConfig) {
 
   if (source.type !== 'file') {
     sendJson(res, 404, {
-      error: `${appConfig.name} APK is not currently available on the server.`,
+      error: `${appConfig.name} ${appConfig.fileKind || 'APK'} is not currently available on the server.`,
     });
     return;
   }
 
   const totalSize = source.sizeBytes;
   const baseHeaders = {
-    'Content-Type': 'application/vnd.android.package-archive',
+    'Content-Type': appConfig.contentType || 'application/vnd.android.package-archive',
     'Content-Disposition': `attachment; filename="${appConfig.downloadFilename}"`,
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-store',
@@ -378,11 +378,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/releases/catalog' || pathname === '/api/releases') {
-      const [cashier, owner] = await Promise.all([
+      const [cashier, owner, cashierWindows, ownerWindows] = await Promise.all([
         getReleaseMetadata(APPS.cashier),
         getReleaseMetadata(APPS.owner),
+        getReleaseMetadata(APPS.cashierWindows),
+        getReleaseMetadata(APPS.ownerWindows),
       ]);
-      return sendJson(res, 200, { apps: { cashier, owner } });
+      return sendJson(res, 200, { apps: { cashier, owner, cashierWindows, ownerWindows } });
     }
 
     if (pathname === '/downloads/sarisari-cashier.apk') {
@@ -391,6 +393,14 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/downloads/sarisari-owner.apk') {
       return serveApk(req, res, APPS.owner);
+    }
+
+    if (pathname === '/downloads/sarisari-cashier-windows.exe') {
+      return serveApk(req, res, APPS.cashierWindows);
+    }
+
+    if (pathname === '/downloads/sarisari-owner-windows.exe') {
+      return serveApk(req, res, APPS.ownerWindows);
     }
 
     if (pathname.startsWith('/api/bff/')) {
@@ -483,9 +493,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/downloads') {
-      const [cashier, owner] = await Promise.all([
+      const [cashier, owner, cashierWindows, ownerWindows] = await Promise.all([
         getReleaseMetadata(APPS.cashier),
         getReleaseMetadata(APPS.owner),
+        getReleaseMetadata(APPS.cashierWindows),
+        getReleaseMetadata(APPS.ownerWindows),
       ]);
       return sendHtml(
         res,
@@ -496,7 +508,7 @@ const server = http.createServer(async (req, res) => {
           canonicalPath: '/downloads',
           currentPath: pathname,
           user,
-          bodyHtml: publicPages.renderDownloadsPage({ releases: { cashier, owner } }),
+          bodyHtml: publicPages.renderDownloadsPage({ releases: { cashier, owner, cashierWindows, ownerWindows } }),
         })
       );
     }

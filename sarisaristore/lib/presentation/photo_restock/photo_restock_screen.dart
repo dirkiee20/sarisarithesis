@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
+import '../../core/device_platform.dart';
 import '../../services/plan_service.dart';
 import '../../services/product_service.dart';
 import '../../services/on_device/on_device_stock_recognizer.dart';
@@ -82,6 +83,8 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
   }
 
   Future<void> _capture(ImageSource source) async {
+    // The Windows app has no camera: choose a photo file instead.
+    if (!takesPhotosWithCamera) source = ImageSource.gallery;
     setState(() {
       _stage = _Stage.capturing;
       _errorMessage = null;
@@ -249,9 +252,11 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
     switch (_stage) {
       case _Stage.capturing:
         return _centered(
-          icon: Icons.photo_camera_outlined,
-          title: 'Opening the camera...',
-          body: 'Lay the products out so each one is visible, then take the photo.',
+          icon: takesPhotosWithCamera ? Icons.photo_camera_outlined : Icons.photo_library_outlined,
+          title: takesPhotosWithCamera ? 'Opening the camera...' : 'Choose a photo...',
+          body: takesPhotosWithCamera
+              ? 'Lay the products out so each one is visible, then take the photo.'
+              : 'Pick a photo of the products, with each one visible.',
         );
       case _Stage.processing:
         return ListView(
@@ -291,16 +296,18 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
             ),
             const SizedBox(height: 10),
             if (!_upgradeRequired) ...[
-              ElevatedButton.icon(
-                onPressed: () => _capture(ImageSource.camera),
-                icon: const Icon(Icons.photo_camera),
-                label: const Text('Take another photo'),
-              ),
-              const SizedBox(height: 6),
+              if (takesPhotosWithCamera) ...[
+                ElevatedButton.icon(
+                  onPressed: () => _capture(ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera),
+                  label: const Text('Take another photo'),
+                ),
+                const SizedBox(height: 6),
+              ],
               OutlinedButton.icon(
                 onPressed: () => _capture(ImageSource.gallery),
                 icon: const Icon(Icons.photo_library_outlined),
-                label: const Text('Choose from gallery'),
+                label: Text(takesPhotosWithCamera ? 'Choose from gallery' : 'Choose another photo'),
               ),
               const SizedBox(height: 6),
             ],
@@ -535,8 +542,8 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
           children: [
             OutlinedButton.icon(
               onPressed: saving ? null : () => _capture(ImageSource.camera),
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Retake'),
+              icon: Icon(takesPhotosWithCamera ? Icons.photo_camera_outlined : Icons.photo_library_outlined),
+              label: Text(takesPhotosWithCamera ? 'Retake' : 'Choose again'),
             ),
             const SizedBox(width: 10),
             Expanded(
