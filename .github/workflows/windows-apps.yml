@@ -55,15 +55,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.50.3
-          cache: true
+      - name: Install Flutter 3.50.3
+        # Straight from the Flutter repository: the usual setup action needs
+        # unzip, which the current Windows runner image lacks.
+        run: |
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git C:\flutter
+          "C:\flutter\bin" >> $env:GITHUB_PATH
 
       - name: Get packages
         run: |
-          flutter config --enable-windows-desktop
+          flutter --version
+          flutter config --no-analytics --enable-windows-desktop
           flutter pub get
 
       - name: Build the Windows app
