@@ -299,8 +299,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: _kpis.length,
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      childAspectRatio: 1.55,
+                      // One row of four on wide screens (web), two by two on phones.
+                      crossAxisCount: MediaQuery.sizeOf(context).width >= 720 ? 4 : 2,
+                      childAspectRatio: MediaQuery.sizeOf(context).width >= 720 ? 1.9 : 1.55,
                       crossAxisSpacing: 3.w,
                       mainAxisSpacing: 3.w,
                     ),

@@ -1,6 +1,8 @@
 import 'package:sqflite/sqflite.dart' as sqflite;
 import 'package:path/path.dart';
 
+import 'web_database.dart';
+
 /// Database helper for SQLite database management
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -28,6 +30,15 @@ class DatabaseHelper {
 
   /// Initialize database
   Future<sqflite.Database> _initDB(String filePath) async {
+    final web = webDatabaseFactory();
+    if (web != null) {
+      // Browser: online only, so the database is kept in memory for this tab.
+      return web.openDatabase(
+        sqflite.inMemoryDatabasePath,
+        options: sqflite.OpenDatabaseOptions(version: 5, onCreate: _createDB, onUpgrade: _upgradeDB),
+      );
+    }
+
     final dbPath = await sqflite.getDatabasesPath();
     final path = join(dbPath, filePath);
 
@@ -282,6 +293,7 @@ class DatabaseHelper {
       await _database!.close();
       _database = null;
     }
+    if (webDatabaseFactory() != null) return; // in memory: closing removed it
     final dbPath = await sqflite.getDatabasesPath();
     final path = join(dbPath, 'sarisari_pro.db');
     await sqflite.deleteDatabase(path);

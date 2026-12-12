@@ -33,7 +33,7 @@ pubspec.lock
 .pub-cache/
 .pub/
 /build/
-/web/
+# web/ holds the browser version (index.html, icons); keep it in git.
 
 # Symbolication related
 app.*.symbols

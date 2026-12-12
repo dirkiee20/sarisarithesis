@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../core/responsive.dart';
 import '../routes/app_routes.dart';
 import '../theme/owner_theme.dart';
 
@@ -37,6 +38,8 @@ class OwnerBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Wide screens use the side menu instead.
+    if (ShellScope.sideNavOf(context)) return const SizedBox.shrink();
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
+import '../../core/responsive.dart';
 import '../../widgets/cashier_assistant_bubble.dart';
 import '../../widgets/custom_bottom_bar.dart';
 import '../../data/models/product_model.dart';
@@ -303,7 +304,9 @@ class _StockManagementTabState extends State<StockManagementTab>
                 : RefreshIndicator(
                     onRefresh: _refreshStockData,
                     color: AppTheme.primaryLight,
-                    child: ListView.builder(
+                    // Two across on wide screens (web).
+                    child: ResponsiveListView.builder(
+                      maxColumns: 2,
                       padding: EdgeInsets.only(bottom: 20.h),
                       itemCount: filteredProducts.length,
                       itemBuilder: (context, index) {

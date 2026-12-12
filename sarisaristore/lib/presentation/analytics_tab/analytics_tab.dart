@@ -245,8 +245,9 @@ class _AnalyticsTabState extends State<AnalyticsTab>
             SliverPadding(
               padding: EdgeInsets.fromLTRB(4.w, 0, 4.w, 12),
               sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  // One row of four on wide screens (web), two by two on phones.
+                  crossAxisCount: MediaQuery.sizeOf(context).width >= 720 ? 4 : 2,
                   mainAxisSpacing: 10,
                   crossAxisSpacing: 10,
                   mainAxisExtent: 86,

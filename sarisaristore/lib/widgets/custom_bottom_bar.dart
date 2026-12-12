@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../core/responsive.dart';
 import '../services/live/live_sync_service.dart';
 
 /// Navigation item data structure for bottom navigation
@@ -140,6 +141,10 @@ class CustomBottomBar extends StatelessWidget {
           .toList(),
     );
 
+    // Wide screens use the side menu instead of the bottom bar, but still
+    // show the notice below when the server refuses this account.
+    final shown = ShellScope.sideNavOf(context) ? const SizedBox.shrink() : bar;
+
     // When the server refuses this account, say so on every tab.
     return ListenableBuilder(
       listenable: LiveSyncService.instance,
@@ -172,7 +177,7 @@ class CustomBottomBar extends StatelessWidget {
           ],
         );
       },
-      child: bar,
+      child: shown,
     );
   }
 

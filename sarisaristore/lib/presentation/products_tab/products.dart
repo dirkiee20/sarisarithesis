@@ -4,6 +4,7 @@ import '../../services/live/live_sync_service.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
+import '../../core/responsive.dart';
 import '../../data/models/product_model.dart';
 import '../../services/product_service.dart';
 import '../../services/barcode_scanner_service.dart';
@@ -400,7 +401,8 @@ class _ProductsTabState extends State<ProductsTab>
                             )
                       : RefreshIndicator(
                           onRefresh: _refreshProducts,
-                          child: ListView.builder(
+                          // Two or three across on wide screens (web).
+                          child: ResponsiveListView.builder(
                             padding: EdgeInsets.only(bottom: 10.h),
                             itemCount: filteredProducts.length,
                             itemBuilder: (context, index) {
