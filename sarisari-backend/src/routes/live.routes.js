@@ -12,6 +12,7 @@ const {
   isUuid,
   resolveBranchScope,
 } = require('../services/branch-scope');
+const { itemsForEntries, openCredits, saveCreditItems } = require('../services/utang-items');
 
 /**
  * Live branch data shared by the phones in a branch: products and stock,
@@ -246,6 +247,10 @@ async function applyCreditEntry(db, req, item) {
       await shiftIdFor(db, req.tenantId, item.shiftId), when(item.occurredAt),
     ]
   );
+  if (inserted.rowCount && type === 'credit') {
+    // What the customer took on credit, so the store can list it later.
+    await saveCreditItems(db, req.tenantId, item.id, item.items, canonicalProductId);
+  }
   if (inserted.rowCount) {
     // The balance changed; phones re-pull the customer.
     await db.query(
@@ -1074,10 +1079,19 @@ router.get(
     customer.branch_name = branch.rows[0]?.name || null;
     const entries = await pool.query(
       `SELECT id, entry_type, amount::float, payment_method, reference, note, cashier_name, occurred_at
-       FROM credit_entries WHERE customer_id = $1 ORDER BY occurred_at DESC LIMIT 200`,
+       FROM credit_entries WHERE customer_id = $1 ORDER BY occurred_at DESC`,
       [customer.id]
     );
-    res.json({ customer, entries: entries.rows });
+    // Each credit entry carries its products; `unpaid` says how much of it is
+    // still owed, matching payments to the oldest utang first.
+    const items = await itemsForEntries(pool, req.tenantId, entries.rows);
+    const unpaid = new Map(openCredits(entries.rows).map((c) => [c.entry.id, c.remaining]));
+    const out = entries.rows.slice(0, 200).map((e) => (
+      e.entry_type === 'credit'
+        ? { ...e, items: items.get(e.id) || [], unpaid: unpaid.get(e.id) || 0 }
+        : e
+    ));
+    res.json({ customer, entries: out });
   })
 );
 

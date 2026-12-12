@@ -157,15 +157,21 @@ class UtangService {
   }
 
   /// Adds utang (inside the sale's database transaction when given).
+  ///
+  /// [items] are the sale's lines ({productId, name, quantity, unitPrice,
+  /// subtotal}); they go to the server with the entry so the store can see
+  /// what the utang is for.
   Future<void> addCredit(
     String customerId,
     double amount, {
     String? reference,
     String? note,
+    List<Map<String, dynamic>>? items,
     sqflite.DatabaseExecutor? executor,
     LiveContext? context,
   }) async {
-    await _entry(customerId, 'credit', amount, reference: reference, note: note, executor: executor, context: context);
+    await _entry(customerId, 'credit', amount,
+        reference: reference, note: note, items: items, executor: executor, context: context);
   }
 
   /// A credit sale was voided: take its utang off the customer's balance.
@@ -194,6 +200,7 @@ class UtangService {
     String? method,
     String? reference,
     String? note,
+    List<Map<String, dynamic>>? items,
     sqflite.DatabaseExecutor? executor,
     LiveContext? context,
   }) async {
@@ -230,6 +237,7 @@ class UtangService {
           if (method != null) 'paymentMethod': method,
           if (reference != null) 'reference': reference,
           if (note != null) 'note': note,
+          if (items != null && items.isNotEmpty) 'items': items,
           if (shiftId != null) 'shiftId': shiftId,
           'occurredAt': now,
         },

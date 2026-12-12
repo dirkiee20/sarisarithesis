@@ -91,10 +91,16 @@ class UtangEntry {
         reference = _str(j['reference']),
         note = _str(j['note']),
         cashierName = _str(j['cashier_name']),
-        occurredAt = _date(j['occurred_at']);
+        occurredAt = _date(j['occurred_at']),
+        unpaid = _num(j['unpaid']),
+        items = _list(j['items']).map(UtangItem.new).toList();
 
   final String id;
   final bool isPayment;
+  /// What is still owed on this utang (payments go to the oldest first).
+  final double unpaid;
+  /// The products taken on credit; empty when the server has none.
+  final List<UtangItem> items;
   final double amount;
   final String method;
   final String reference;
@@ -109,6 +115,23 @@ class UtangEntry {
     if (isPayment) return method.isEmpty ? 'Payment' : 'Payment · ${method[0].toUpperCase()}${method.substring(1)}';
     return note.isNotEmpty ? note : 'Utang';
   }
+}
+
+/// One product of a credit sale.
+class UtangItem {
+  UtangItem(Map<String, dynamic> j)
+      : name = _str(j['product_name'], 'Item'),
+        quantity = _num(j['quantity']).round(),
+        unitPrice = _num(j['unit_price']),
+        subtotal = _num(j['subtotal']),
+        priceEstimated = j['price_estimated'] == true;
+
+  final String name;
+  final int quantity;
+  final double unitPrice;
+  final double subtotal;
+  /// The price is today's selling price, not the price at the sale.
+  final bool priceEstimated;
 }
 
 class Receivables {
