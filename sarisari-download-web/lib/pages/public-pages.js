@@ -296,6 +296,7 @@ function renderChangelogPage() {
         <p class="form-hint">If version 1.0.0 is on your phone, uninstall it before installing 1.0.1. Version 1.0.1 is signed with the store's own release key, so Android can't install it over 1.0.0. Uninstalling deletes what the app keeps on the phone, including sales not yet synced to the server, so sync first.</p>
         <h3 style="font-size:1rem;margin-top:16px;">SariSari Pro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
         <ul class="split-list" style="margin-top:10px;">
+          <li>${checkSvg()}<span>A receipt for each sale, with a sales history list, printing and PDF</span></li>
           <li>${checkSvg()}<span>Adding a product by photo fills in the prices it knows: the saved price of a matching product, or the SRP printed on the pack</span></li>
           <li>${checkSvg()}<span>The SariSari Pro icon on the sign-in screen</span></li>
         </ul>
