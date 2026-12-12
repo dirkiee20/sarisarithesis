@@ -1,0 +1,231 @@
+name: Android Apps
+
+# Builds the release APKs of the cashier app (sarisaristore) and the owner app
+# (sarisari-owner-app), signed with the store's release key.
+#
+# To make a release: run this workflow by hand ("Run workflow") with the tag
+# of the version, for example v1.0.1. The tag must match the version in both
+# pubspec.yaml files. The APKs go on that release; if there is no release with
+# that tag yet, a draft release is made, to publish when you are ready.
+# Publishing a release made by hand also builds the APKs and attaches them.
+# Every other run (pushes, pull requests) only checks that both APKs build.
+#
+# Repository secrets it reads (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64    the release keystore file, base64 encoded
+#   ANDROID_KEYSTORE_PASSWORD  the keystore password
+#   ANDROID_KEY_ALIAS          optional, the key alias (default: sarisari)
+#   ANDROID_KEY_PASSWORD       optional, the key password (default: the
+#                              keystore password)
+# Optional repository variable:
+#   ANDROID_SIGNING_SHA256     the release certificate's SHA-256, so a release
+#                              signed with any other key is refused
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Put the APKs on this release, for example v1.0.1. Makes a draft release if none exists. Leave empty to only build.'
+        required: false
+        default: ''
+  release:
+    types: [published]
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'sarisaristore/**'
+      - 'sarisari-owner-app/**'
+      - '.github/workflows/android-apps.yml'
+  pull_request:
+    paths:
+      - 'sarisaristore/**'
+      - 'sarisari-owner-app/**'
+      - '.github/workflows/android-apps.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apps-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    name: Decide what to do
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ github.event.inputs.release_tag }}
+        run: |
+          tag=""
+          if [ "$EVENT" = "release" ]; then tag="$RELEASE_TAG"; fi
+          if [ "$EVENT" = "workflow_dispatch" ]; then tag="$(echo "$INPUT_TAG" | tr -d '[:space:]')"; fi
+          build=true
+          if [ "$EVENT" = "release" ]; then
+            # A release made by this workflow already has both APKs; publishing
+            # it should not rebuild them.
+            assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            if echo "$assets" | grep -qx 'sarisari-cashier.apk' && echo "$assets" | grep -qx 'sarisari-owner.apk'; then
+              echo "Release $tag already has both APKs."
+              build=false
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.title }} APK
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - app: sarisaristore
+            title: Cashier
+            asset: sarisari-cashier.apk
+          - app: sarisari-owner-app
+            title: Owner
+            asset: sarisari-owner.apk
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Flutter 3.50.3
+        working-directory: ${{ runner.temp }}
+        run: |
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Check the version
+        run: |
+          version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | tr -d '[:space:]')"
+          echo "pubspec.yaml version: $version"
+          if [ -n "$TAG" ] && [ "$TAG" != "v${version%%+*}" ]; then
+            echo "::error::The tag $TAG does not match version $version in ${{ matrix.app }}/pubspec.yaml. Raise the version or use tag v${version%%+*}."
+            exit 1
+          fi
+
+      - name: Set up the release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            if [ -n "$TAG" ]; then
+              echo "::error::The secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are needed to sign release APKs."
+              exit 1
+            fi
+            # A check build: sign with a key made just for this run, so the
+            # release signing setup is still tested. Its APK can't update
+            # anyone's app.
+            echo "::warning::No release key in this run, so this check build is signed with a throwaway key. Its APK will not install as an update."
+            KEYSTORE_PASSWORD="throwaway-$GITHUB_RUN_ID"
+            KEY_ALIAS=sarisari
+            KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/release.keystore" -storetype PKCS12 \
+              -storepass "$KEYSTORE_PASSWORD" -alias sarisari -keyalg RSA -keysize 2048 \
+              -validity 1 -dname "CN=Throwaway check build"
+          else
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+          fi
+          keystore="$RUNNER_TEMP/release.keystore"
+          {
+            echo "SARISARI_KEYSTORE_PATH=$keystore"
+            echo "SARISARI_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "SARISARI_KEY_ALIAS=${KEY_ALIAS:-sarisari}"
+            echo "SARISARI_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the release APK
+        run: |
+          flutter --version
+          flutter config --no-analytics
+          flutter pub get
+          flutter build apk --release
+
+      - name: Check the signature
+        env:
+          EXPECTED_SHA256: ${{ vars.ANDROID_SIGNING_SHA256 }}
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          dn="$(sed -n 's/^Signer #1 certificate DN: //p' "$RUNNER_TEMP/certs.txt")"
+          sha="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt")"
+          expected="$(echo "$EXPECTED_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')"
+          echo "### ${{ matrix.title }} APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "Signed by: $dn" >> "$GITHUB_STEP_SUMMARY"
+          echo "Certificate SHA-256: $sha" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$TAG" ]; then
+            if echo "$dn" | grep -q 'CN=Android Debug'; then
+              echo "::error::This APK is signed with a debug key, not the release key."
+              exit 1
+            fi
+            if [ -n "$expected" ] && [ "$sha" != "$expected" ]; then
+              echo "::error::This APK is signed with a different key ($sha) from ANDROID_SIGNING_SHA256 ($expected). Phones would refuse it as an update."
+              exit 1
+            fi
+          fi
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$apk" "$RUNNER_TEMP/out/${{ matrix.asset }}"
+          echo "$sha" > "$RUNNER_TEMP/out/${{ matrix.asset }}.sha256-cert"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ runner.temp }}/out/*
+          retention-days: 14
+
+  release:
+    name: Put the APKs on the release
+    needs: [plan, build]
+    if: needs.plan.outputs.tag != '' && needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Upload to the release
+        run: |
+          cd out
+          cashier_cert="$(cat sarisari-cashier.apk.sha256-cert)"
+          owner_cert="$(cat sarisari-owner.apk.sha256-cert)"
+          if [ "$cashier_cert" != "$owner_cert" ]; then
+            echo "::error::The two APKs are signed with different keys."
+            exit 1
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" sarisari-cashier.apk sarisari-owner.apk --clobber --repo "$GITHUB_REPOSITORY"
+            echo "Uploaded both APKs to release $TAG." >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf 'Android apps for SariSari Pro %s.\n\n- Cashier app: sarisari-cashier.apk\n- Owner app: sarisari-owner.apk\n\nSigning certificate SHA-256: %s\n' \
+              "${TAG#v}" "$cashier_cert" > notes.md
+            gh release create "$TAG" sarisari-cashier.apk sarisari-owner.apk \
+              --draft --target "$GITHUB_SHA" --title "SariSari Pro ${TAG#v}" \
+              --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+            echo "Made draft release $TAG with both APKs. Publish it on GitHub when ready." >> "$GITHUB_STEP_SUMMARY"
+          fi
