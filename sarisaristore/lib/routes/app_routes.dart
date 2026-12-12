@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/responsive.dart';
 import '../presentation/splash_screen/splash_screen.dart';
 import '../presentation/login_screen/login_screen.dart';
 import '../presentation/register_screen/register_screen.dart';
@@ -33,7 +34,7 @@ class AppRoutes {
   static const String shift = '/shift';
   static const String utang = '/utang';
 
-  static Map<String, WidgetBuilder> routes = {
+  static Map<String, WidgetBuilder> routes = _framed({
     initial: (context) => const SplashScreen(),
     splash: (context) => const SplashScreen(),
     login: (context) => const LoginScreen(),
@@ -70,5 +71,99 @@ class AppRoutes {
       }
       return const CheckoutScreen(cartOnly: true);
     },
+  });
+
+  // ── Wide screens (web) ───────────────────────────────
+
+  /// Widest each page gets on a desktop. Sign-in and forms stay narrow;
+  /// pages not listed fill the space next to the side menu.
+  static const Map<String, double> _maxWidths = {
+    initial: 480,
+    splash: 480,
+    login: 520,
+    register: 640,
+    onboarding: 640,
+    addProduct: 760,
+    editProduct: 760,
+    account: 860,
+    checkout: 960,
+    expenses: 1040,
+    shift: 860,
+    cashierAssistant: 860,
   };
+
+  static Map<String, WidgetBuilder> _framed(Map<String, WidgetBuilder> builders) {
+    return builders.map((name, builder) {
+      final maxWidth = _maxWidths[name];
+      if (maxWidth == null) return MapEntry(name, builder);
+      // Sign-in pages have a dark full-page background; carry it to the edges.
+      final backdrop = (name == login || name == register)
+          ? const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
+              ),
+            )
+          : null;
+      return MapEntry(
+          name, (context) => PageFrame(maxWidth: maxWidth, backdrop: backdrop, child: builder(context)));
+    });
+  }
+
+  /// Pages without the side menu.
+  static const Set<String> withoutSideNav = {initial, splash, login, register, onboarding};
+
+  /// The side menu on wide screens: the bottom bar's tabs ...
+  static const List<ShellDestination> sideNav = [
+    ShellDestination(
+        label: 'Products',
+        icon: Icons.inventory_2_outlined,
+        activeIcon: Icons.inventory_2,
+        route: productsTab,
+        alsoFor: {addProduct, editProduct, checkout}),
+    ShellDestination(
+        label: 'Analytics',
+        icon: Icons.analytics_outlined,
+        activeIcon: Icons.analytics,
+        route: analyticsTab),
+    ShellDestination(
+        label: 'Stock',
+        icon: Icons.warehouse_outlined,
+        activeIcon: Icons.warehouse,
+        route: stockManagementTab),
+    ShellDestination(
+        label: 'Account',
+        icon: Icons.person_outline_rounded,
+        activeIcon: Icons.person_rounded,
+        route: account),
+  ];
+
+  /// ... and the pages Account and Analytics open.
+  static const List<ShellDestination> sideNavMore = [
+    ShellDestination(
+        label: 'Shift',
+        icon: Icons.schedule_outlined,
+        activeIcon: Icons.schedule_rounded,
+        route: shift,
+        replace: false),
+    ShellDestination(
+        label: 'Utang',
+        icon: Icons.menu_book_outlined,
+        activeIcon: Icons.menu_book_rounded,
+        route: utang,
+        replace: false),
+    ShellDestination(
+        label: 'Expenses',
+        icon: Icons.receipt_long_outlined,
+        activeIcon: Icons.receipt_long_rounded,
+        route: expenses,
+        replace: false),
+    ShellDestination(
+        label: 'Assistant',
+        icon: Icons.smart_toy_outlined,
+        activeIcon: Icons.smart_toy_rounded,
+        route: cashierAssistant,
+        replace: false),
+  ];
 }

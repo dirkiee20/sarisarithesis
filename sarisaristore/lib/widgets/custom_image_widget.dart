@@ -1,4 +1,6 @@
 import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -6,7 +8,7 @@ import '../core/app_export.dart';
 
 extension ImageTypeExtension on String {
   ImageType get imageType {
-    if (this.startsWith('http') || this.startsWith('https')) {
+    if (this.startsWith('http') || this.startsWith('https') || this.startsWith('blob:')) {
       return ImageType.network;
     } else if (this.endsWith('.svg')) {
       return ImageType.svg;
@@ -150,6 +152,10 @@ class CustomImageWidget extends StatelessWidget {
             ),
           );
         case ImageType.file:
+          if (kIsWeb) {
+            // Browsers have no file paths; a photo kept on a phone can't show here.
+            return _placeholder();
+          }
           return Image.file(
             File(imageUrl!),
             height: height,

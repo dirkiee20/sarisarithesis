@@ -326,13 +326,15 @@ class _KpiRow extends StatelessWidget {
       ('Items sold', '${t.itemsSold}', t.itemsSold.toDouble(), p.itemsSold.toDouble(), Icons.inventory_2_outlined,
           OwnerTheme.accent),
     ];
+    // One row of four on wide screens (web), two by two on phones.
+    final wide = MediaQuery.sizeOf(context).width >= 720;
     return GridView.count(
-      crossAxisCount: 2,
+      crossAxisCount: wide ? 4 : 2,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       crossAxisSpacing: 3.w,
       mainAxisSpacing: 3.w,
-      childAspectRatio: 1.75,
+      childAspectRatio: wide ? 2.1 : 1.75,
       children: items
           .map((k) => Container(
                 padding: const EdgeInsets.all(12),

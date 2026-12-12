@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/owner_data_service.dart';
+import '../../core/responsive.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/product_photo.dart';
 import '../../widgets/branch_switcher.dart';
@@ -222,7 +223,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                                 ? 'No products yet. Tap Add product to start your catalog.'
                                 : 'No matching products.',
                           )
-                        : ListView.builder(
+                        // Two or three across on wide screens (web).
+                        : ResponsiveListView.builder(
               padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 12.h),
               itemCount: _filtered.length,
               itemBuilder: (_, i) {

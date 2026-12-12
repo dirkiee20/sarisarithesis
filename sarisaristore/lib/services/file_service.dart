@@ -1,10 +1,17 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 
+import 'web_download.dart';
+
 /// Service for handling file operations like saving and sharing reports
 class FileService {
+  /// Reports downloaded in this browser tab, by file name, for Share.
+  static final Map<String, String> _webReports = {};
+
   /// Check if device supports scoped storage (Android 10+)
   static Future<bool> _supportsScopedStorage() async {
     if (!Platform.isAndroid) return false;
@@ -77,6 +84,13 @@ class FileService {
     String fileName,
     String extension,
   ) async {
+    if (kIsWeb) {
+      // Browser: hand the report to the browser's Downloads.
+      final name = '$fileName.$extension';
+      downloadInBrowser(content, name);
+      _webReports[name] = content;
+      return name;
+    }
     try {
       // Request permissions first
       final hasPermission = await _requestStoragePermission();
@@ -111,6 +125,14 @@ class FileService {
 
   /// Share a file using the system's share dialog
   static Future<void> shareFile(String filePath, String title) async {
+    final webContent = _webReports[filePath];
+    if (kIsWeb && webContent != null) {
+      await Share.shareXFiles(
+        [XFile.fromData(utf8.encode(webContent), name: filePath, mimeType: 'text/plain')],
+        text: title,
+      );
+      return;
+    }
     try {
       final file = XFile(filePath);
       await Share.shareXFiles([file], text: title);

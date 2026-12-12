@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:sizer/sizer.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/responsive.dart';
+import '../widgets/online_only_gate.dart';
 
 import '../core/app_export.dart';
 import '../widgets/custom_error_widget.dart';
@@ -9,6 +13,10 @@ import '../services/demo_mode_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // The browser keeps no database between visits (it works online only),
+  // so start the server sync from the beginning on every page load.
+  if (kIsWeb) await _forgetSyncProgress();
 
   // Initialize database
   try {
@@ -45,7 +53,23 @@ void main() async {
   });
 }
 
+Future<void> _forgetSyncProgress() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in prefs.getKeys().toList()) {
+      if (key.startsWith('live_cursor_') || key == 'live_stock_branch') {
+        await prefs.remove(key);
+      }
+    }
+  } catch (e) {
+    debugPrint('Could not reset sync progress: $e');
+  }
+}
+
 class MyApp extends StatefulWidget {
+  static final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+  static final ShellRouteObserver routeObserver = ShellRouteObserver();
+
   @override
   State<MyApp> createState() => _MyAppState();
 }
@@ -55,7 +79,7 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    return Sizer(builder: (context, orientation, screenType) {
+    return ResponsiveSizer(builder: (context, orientation, screenType) {
       return ListenableBuilder(
         listenable: _demoModeService,
         builder: (context, child) {
@@ -71,10 +95,29 @@ class _MyAppState extends State<MyApp> {
                 data: MediaQuery.of(context).copyWith(
                   textScaler: TextScaler.linear(1.0),
                 ),
-                child: child!,
+                child: OnlineOnlyGate(
+                  child: AppShell(
+                    navigatorKey: MyApp.navigatorKey,
+                    observer: MyApp.routeObserver,
+                    title: 'SariSari Pro',
+                    subtitle: 'Cashier',
+                    accent: const Color(0xFF2C3E50),
+                    logo: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.asset('assets/images/app_logo.png', fit: BoxFit.cover),
+                    ),
+                    noNavRoutes: AppRoutes.withoutSideNav,
+                    destinations: AppRoutes.sideNav,
+                    moreDestinations: AppRoutes.sideNavMore,
+                    child: child!,
+                  ),
+                ),
               );
             },
             // 🚨 END CRITICAL SECTION
+            navigatorKey: MyApp.navigatorKey,
+            navigatorObservers: [MyApp.routeObserver],
+            scrollBehavior: const AppScrollBehavior(),
             debugShowCheckedModeBanner: false,
             routes: AppRoutes.routes,
             initialRoute: AppRoutes.initial,

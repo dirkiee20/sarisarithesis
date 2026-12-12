@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../core/responsive.dart';
+import '../theme/owner_theme.dart';
 import '../screens/splash/splash_screen.dart';
 import '../screens/login/login_screen.dart';
 import '../screens/register/register_screen.dart';
@@ -36,7 +38,7 @@ class AppRoutes {
   static const String shifts = '/shifts';
   static const String utang = '/utang';
 
-  static Map<String, WidgetBuilder> routes = {
+  static Map<String, WidgetBuilder> routes = _framed({
     initial: (_) => const SplashScreen(),
     login: (_) => const LoginScreen(),
     register: (_) => const RegisterScreen(),
@@ -56,5 +58,99 @@ class AppRoutes {
         ),
     shifts: (_) => const ShiftsScreen(),
     utang: (_) => const ReceivablesScreen(),
+  });
+
+  // ── Wide screens (web) ───────────────────────────────
+
+  /// Widest each page gets on a desktop. Sign-in and forms stay narrow;
+  /// pages not listed fill the space next to the side menu.
+  static const Map<String, double> _maxWidths = {
+    initial: 480,
+    login: 520,
+    register: 640,
+    addStaff: 720,
+    addExpense: 720,
+    account: 860,
+    billing: 1080,
   };
+
+  static Map<String, WidgetBuilder> _framed(Map<String, WidgetBuilder> builders) {
+    return builders.map((name, builder) {
+      final maxWidth = _maxWidths[name];
+      if (maxWidth == null) return MapEntry(name, builder);
+      // Sign-in pages have a dark full-page background; carry it to the edges.
+      final backdrop = withoutSideNav.contains(name)
+          ? const BoxDecoration(gradient: OwnerTheme.headerGradient)
+          : null;
+      return MapEntry(
+          name, (context) => PageFrame(maxWidth: maxWidth, backdrop: backdrop, child: builder(context)));
+    });
+  }
+
+  /// Pages without the side menu.
+  static const Set<String> withoutSideNav = {initial, login, register};
+
+  /// The side menu on wide screens: the bottom bar's tabs ...
+  static const List<ShellDestination> sideNav = [
+    ShellDestination(
+        label: 'Home',
+        icon: Icons.dashboard_outlined,
+        activeIcon: Icons.dashboard_rounded,
+        route: dashboard),
+    ShellDestination(
+        label: 'Analytics',
+        icon: Icons.analytics_outlined,
+        activeIcon: Icons.analytics_rounded,
+        route: analytics),
+    ShellDestination(
+        label: 'Products',
+        icon: Icons.inventory_2_outlined,
+        activeIcon: Icons.inventory_2_rounded,
+        route: products),
+    ShellDestination(
+        label: 'Staff',
+        icon: Icons.people_outline_rounded,
+        activeIcon: Icons.people_rounded,
+        route: staff,
+        alsoFor: {addStaff}),
+    ShellDestination(
+        label: 'Account',
+        icon: Icons.person_outline_rounded,
+        activeIcon: Icons.person_rounded,
+        route: account,
+        alsoFor: {billing}),
+  ];
+
+  /// ... and the pages the dashboard's quick actions and Account open.
+  static const List<ShellDestination> sideNavMore = [
+    ShellDestination(
+        label: 'Expenses',
+        icon: Icons.receipt_long_outlined,
+        activeIcon: Icons.receipt_long_rounded,
+        route: expenses,
+        alsoFor: {addExpense}),
+    ShellDestination(
+        label: 'Reports',
+        icon: Icons.bar_chart_outlined,
+        activeIcon: Icons.bar_chart_rounded,
+        route: reports),
+    ShellDestination(
+        label: 'Shifts',
+        icon: Icons.schedule_outlined,
+        activeIcon: Icons.schedule_rounded,
+        route: shifts,
+        replace: false),
+    ShellDestination(
+        label: 'Utang',
+        icon: Icons.menu_book_outlined,
+        activeIcon: Icons.menu_book_rounded,
+        route: utang,
+        replace: false),
+    ShellDestination(
+        label: 'Branches',
+        icon: Icons.store_mall_directory_outlined,
+        activeIcon: Icons.store_mall_directory_rounded,
+        route: branches,
+        replace: false),
+  ];
 }
