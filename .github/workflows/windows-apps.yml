@@ -1,0 +1,124 @@
+name: Windows Apps
+
+# Builds Windows installers for the cashier app (sarisaristore) and the
+# owner app (sarisari-owner-app). Every run keeps the installers as workflow
+# artifacts. When a GitHub release is published, the installers are also
+# attached to that release, next to the Android APKs.
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  push:
+    branches: [main, 'claude/**']
+    paths:
+      - 'sarisaristore/**'
+      - 'sarisari-owner-app/**'
+      - '.github/windows/**'
+      - '.github/workflows/windows-apps.yml'
+  pull_request:
+    paths:
+      - 'sarisaristore/**'
+      - 'sarisari-owner-app/**'
+      - '.github/windows/**'
+      - '.github/workflows/windows-apps.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.title }} for Windows
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: sarisaristore
+            title: SariSari Pro Cashier
+            exe: sarisari_pro.exe
+            file: SariSari-Pro-Cashier-Windows
+            app_id: '{{4A3CED88-64F1-4A53-B7C9-51428EDC5C82}'
+          - app: sarisari-owner-app
+            title: SariSari Pro Owner
+            exe: sarisari_owner.exe
+            file: SariSari-Pro-Owner-Windows
+            app_id: '{{CFE0EB5A-31BC-41D4-A7B0-156EEB84D708}'
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - name: Get packages
+        run: |
+          flutter config --enable-windows-desktop
+          flutter pub get
+
+      - name: Build the Windows app
+        run: flutter build windows --release
+
+      - name: Add the Visual C++ runtime next to the app
+        # So the app also starts on a PC that never installed it.
+        run: |
+          $release = "build\windows\x64\runner\Release"
+          foreach ($dll in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item "$env:WINDIR\System32\$dll" $release
+          }
+          Get-ChildItem $release
+
+      - name: Read the app version
+        id: version
+        run: |
+          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)' | Select-Object -First 1
+          $version = $line.Matches[0].Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Install Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Make the installer and the portable zip
+        run: |
+          $out = "$env:GITHUB_WORKSPACE\dist"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $release = (Resolve-Path "build\windows\x64\runner\Release").Path
+          $icon = (Resolve-Path "windows\runner\resources\app_icon.ico").Path
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
+            "/DAppName=${{ matrix.title }}" `
+            "/DAppId=${{ matrix.app_id }}" `
+            "/DAppExe=${{ matrix.exe }}" `
+            "/DAppVersion=${{ steps.version.outputs.version }}" `
+            "/DSourceDir=$release" `
+            "/DOutputDir=$out" `
+            "/DOutputName=${{ matrix.file }}-Setup" `
+            "/DIconFile=$icon" `
+            "$env:GITHUB_WORKSPACE\.github\windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          Compress-Archive -Path "$release\*" -DestinationPath "$out\${{ matrix.file }}-Portable.zip"
+          Get-ChildItem $out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Attach to the published release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" (Get-ChildItem "$env:GITHUB_WORKSPACE\dist\*").FullName --clobber --repo "${{ github.repository }}"

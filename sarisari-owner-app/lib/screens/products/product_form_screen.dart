@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/branch_scope.dart';
+import '../../core/device_platform.dart';
 import '../../core/live_service.dart';
 import '../../core/owner_data_service.dart';
 import '../../core/photo_resize.dart';
@@ -139,9 +140,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         .toList();
   }
 
-  Future<XFile?> _pick(ImageSource source) => widget.pickImage != null
-      ? widget.pickImage!(source)
-      : ImagePicker().pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+  Future<XFile?> _pick(ImageSource source) {
+    // The Windows app has no camera: choose a photo file instead.
+    if (!takesPhotosWithCamera) source = ImageSource.gallery;
+    return widget.pickImage != null
+        ? widget.pickImage!(source)
+        : ImagePicker().pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+  }
 
   String _openFailed(ImageSource source) =>
       'Could not open the ${source == ImageSource.camera ? 'camera' : 'gallery'}. Check the app\'s permissions.';
@@ -246,16 +251,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                   const SizedBox(height: 8),
                   Wrap(spacing: 8, runSpacing: 6, children: [
-                    _smallButton(
-                      key: const Key('photo-camera'),
-                      icon: Icons.photo_camera_outlined,
-                      label: 'Camera',
-                      onTap: _pickingPhoto ? null : () => _pickPhoto(ImageSource.camera),
-                    ),
+                    if (takesPhotosWithCamera)
+                      _smallButton(
+                        key: const Key('photo-camera'),
+                        icon: Icons.photo_camera_outlined,
+                        label: 'Camera',
+                        onTap: _pickingPhoto ? null : () => _pickPhoto(ImageSource.camera),
+                      ),
                     _smallButton(
                       key: const Key('photo-gallery'),
                       icon: Icons.photo_library_outlined,
-                      label: 'Gallery',
+                      label: takesPhotosWithCamera ? 'Gallery' : 'Choose file',
                       onTap: _pickingPhoto ? null : () => _pickPhoto(ImageSource.gallery),
                     ),
                     if (_hasPhoto)
@@ -523,19 +529,22 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             Row(children: [
               Expanded(
                 child: ElevatedButton.icon(
-                  onPressed: () => _scan(ImageSource.camera),
-                  icon: const Icon(Icons.photo_camera, size: 18),
-                  label: const Text('Take photo'),
+                  onPressed: () => _scan(takesPhotosWithCamera ? ImageSource.camera : ImageSource.gallery),
+                  icon: Icon(takesPhotosWithCamera ? Icons.photo_camera : Icons.photo_library_outlined, size: 18),
+                  label: Text(takesPhotosWithCamera ? 'Take photo' : 'Choose photo'),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _scan(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: const Text('Gallery'),
+              // The Windows app has no camera, so one button picks a file.
+              if (takesPhotosWithCamera) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _scan(ImageSource.gallery),
+                    icon: const Icon(Icons.photo_library_outlined, size: 18),
+                    label: const Text('Gallery'),
+                  ),
                 ),
-              ),
+              ],
             ]),
           if (!_scanning && _scanNotes.isNotEmpty) ...[
             const SizedBox(height: 10),
