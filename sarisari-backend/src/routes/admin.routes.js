@@ -36,7 +36,8 @@ const {
 const {
   getTaxSettings,
   saveTaxSettings,
-  validateTaxProfile,
+  saveTaxProfile,
+  describeTaxProfile,
 } = require('../services/tax.service');
 const {
   buildReport,
@@ -532,22 +533,13 @@ router.get(
 router.patch(
   '/tenants/:id/tax',
   asyncHandler(async (req, res) => {
-    const profile = validateTaxProfile(req.body || {});
-    const columns = Object.keys(profile);
-    if (columns.length === 0) {
-      return res.status(400).json({ error: 'No tax details provided' });
-    }
-    const assignments = columns.map((column, i) => `${column} = $${i + 2}`);
-    const result = await pool.query(
-      `UPDATE tenants SET ${assignments.join(', ')}, updated_at = NOW()
-       WHERE id = $1
-       RETURNING id, business_name, tin, tax_type, rdo_code, bir_cor_number, business_permit_number`,
-      [req.params.id, ...columns.map((column) => profile[column])]
-    );
-    if (result.rows.length === 0) {
+    // Same checks and columns as the owner's own Tax settings screen, so an
+    // admin can check and correct what the owner entered.
+    const tenant = await saveTaxProfile(req.params.id, req.body);
+    if (!tenant) {
       return res.status(404).json({ error: 'Tenant not found' });
     }
-    res.json({ tenant: result.rows[0], message: 'Tax details updated' });
+    res.json({ tenant, tax: describeTaxProfile(tenant), message: 'Tax details updated' });
   })
 );
 

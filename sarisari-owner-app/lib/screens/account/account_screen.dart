@@ -3,6 +3,7 @@ import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/branch_scope.dart';
+import '../../core/tax_service.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
@@ -16,6 +17,7 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> {
   String _name = '', _email = '', _store = '', _tier = 'pro';
+  TaxProfile? _tax;
 
   @override
   void initState() {
@@ -31,6 +33,21 @@ class _AccountScreenState extends State<AccountScreen> {
       _store = prefs.getString('owner_store') ?? 'My Store';
       _tier = prefs.getString('owner_tier') ?? 'free';
     });
+    _loadTax();
+  }
+
+  Future<void> _loadTax() async {
+    try {
+      final settings = await const TaxService().load();
+      if (mounted) setState(() => _tax = settings.profile);
+    } catch (_) {
+      // Offline: the row still opens Tax details, just without a status.
+    }
+  }
+
+  Future<void> _openTax() async {
+    await Navigator.pushNamed(context, AppRoutes.tax);
+    await _loadTax();
   }
 
   Future<void> _logout() async {
@@ -214,6 +231,26 @@ class _AccountScreenState extends State<AccountScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
+              child: _SectionCard(title: 'Tax', children: [
+                _ActionRow(
+                    icon: Icons.account_balance_outlined,
+                    label: 'Tax details',
+                    status: _tax == null
+                        ? null
+                        : _tax!.complete
+                            ? 'Complete'
+                            : 'Missing details',
+                    statusColor: _tax?.complete == true
+                        ? OwnerTheme.success
+                        : OwnerTheme.warning,
+                    onTap: _openTax),
+              ]),
+            ),
+          ),
+
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
               child: _SectionCard(title: 'Subscription', children: [
                 _ActionRow(
                     icon: Icons.upgrade_rounded,
@@ -345,12 +382,16 @@ class _ActionRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color? iconColor, labelColor;
+  final String? status;
+  final Color? statusColor;
   final VoidCallback onTap;
   const _ActionRow(
       {required this.icon,
       required this.label,
       this.iconColor,
       this.labelColor,
+      this.status,
+      this.statusColor,
       required this.onTap});
   @override
   Widget build(BuildContext context) => InkWell(
@@ -366,6 +407,14 @@ class _ActionRow extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                         color: labelColor ?? OwnerTheme.textPrimary))),
+            if (status != null) ...[
+              Text(status!,
+                  style: GoogleFonts.inter(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: statusColor ?? OwnerTheme.textSecondary)),
+              const SizedBox(width: 4),
+            ],
             const Icon(Icons.chevron_right_rounded,
                 size: 16, color: Color(0xFFCBD5E1)),
           ]),
