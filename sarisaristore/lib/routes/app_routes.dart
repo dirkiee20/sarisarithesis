@@ -15,6 +15,8 @@ import '../presentation/expenses_screen/expenses_screen.dart';
 import '../presentation/account_screen/account_screen.dart';
 import '../presentation/shift/shift_screen.dart';
 import '../presentation/utang/utang_screen.dart';
+import '../presentation/receipt/receipt_screen.dart';
+import '../presentation/sales_history/sales_history_screen.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -33,6 +35,8 @@ class AppRoutes {
   static const String account = '/account';
   static const String shift = '/shift';
   static const String utang = '/utang';
+  static const String sales = '/sales';
+  static const String receipt = '/receipt';
 
   static Map<String, WidgetBuilder> routes = _framed({
     initial: (context) => const SplashScreen(),
@@ -49,6 +53,16 @@ class AppRoutes {
     account: (context) => const AccountScreen(),
     shift: (context) => const ShiftScreen(),
     utang: (context) => const UtangScreen(),
+    sales: (context) => const SalesHistoryScreen(),
+    receipt: (context) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      final id = args is Map ? args['transactionId'] : args;
+      if (id is! int) return const SalesHistoryScreen();
+      return ReceiptScreen(
+        transactionId: id,
+        justSold: args is Map && args['justSold'] == true,
+      );
+    },
     editProduct: (context) {
       final product =
           ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
@@ -89,6 +103,8 @@ class AppRoutes {
     checkout: 960,
     expenses: 1040,
     shift: 860,
+    sales: 860,
+    receipt: 640,
     cashierAssistant: 860,
   };
 
@@ -153,6 +169,13 @@ class AppRoutes {
         activeIcon: Icons.menu_book_rounded,
         route: utang,
         replace: false),
+    ShellDestination(
+        label: 'Sales',
+        icon: Icons.point_of_sale_outlined,
+        activeIcon: Icons.point_of_sale_rounded,
+        route: sales,
+        replace: false,
+        alsoFor: {receipt}),
     ShellDestination(
         label: 'Expenses',
         icon: Icons.receipt_long_outlined,

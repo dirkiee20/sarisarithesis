@@ -13,6 +13,10 @@ class TransactionModel {
   final String? customerContact;
   final DateTime createdAt;
 
+  /// Who made the sale. The repository fills `cashier_name` right after the
+  /// insert, so it is read from the database but not written by [toMap].
+  final String? cashierName;
+
   TransactionModel({
     this.id,
     String? transactionNumber,
@@ -26,6 +30,7 @@ class TransactionModel {
     this.customerName,
     this.customerContact,
     DateTime? createdAt,
+    this.cashierName,
   })  : transactionNumber = transactionNumber ?? _generateTransactionNumber(),
         transactionDate = transactionDate ?? DateTime.now(),
         createdAt = createdAt ?? DateTime.now();
@@ -79,6 +84,7 @@ class TransactionModel {
       createdAt: createdAtValue != null
           ? DateTime.parse(createdAtValue as String)
           : DateTime.now(),
+      cashierName: map['cashier_name'] as String?,
     );
   }
 
