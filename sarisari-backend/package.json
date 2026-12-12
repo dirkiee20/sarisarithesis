@@ -11,7 +11,8 @@
     "seed-admin": "node src/database/seed-admin.js",
     "seed-demo-store": "node src/database/seed-demo-store.js",
     "seed-dirk-store": "node src/database/seed-dirk-store.js",
-    "test": "node --test --test-concurrency=1 tests/*.test.js"
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "eval:assistant": "node scripts/eval-assistant.js"
   },
   "keywords": [],
   "author": "",

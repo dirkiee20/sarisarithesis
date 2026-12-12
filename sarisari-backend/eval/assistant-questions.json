@@ -1,0 +1,15 @@
+[
+  { "question": "How much does {customer} owe and what products are unpaid?", "tools": ["get_customer_utang"], "card": "customer_utang", "answerHas": "balance" },
+  { "question": "magkano utang ni {customer}?", "tools": ["get_customer_utang"], "card": "customer_utang", "answerHas": "balance" },
+  { "question": "Who owes the most utang?", "tools": ["list_customers_owing"], "card": "customer_list" },
+  { "question": "Sino ang may utang na lagpas na sa limit?", "tools": ["list_customers_owing"], "card": "customer_list" },
+  { "question": "How much did we sell yesterday?", "tools": ["get_sales_summary"], "card": "sales", "answerHas": "revenue" },
+  { "question": "Compare this week's sales with last week", "tools": ["get_sales_summary"], "card": "sales" },
+  { "question": "What are the top 5 products this month?", "tools": ["top_products"], "card": "product_list" },
+  { "question": "What do I need to restock?", "tools": ["restock_forecast"], "card": "restock_list" },
+  { "question": "Ilan pa ang natitirang stock ng {product}?", "tools": ["get_product_stock"] },
+  { "question": "How do I record a utang payment?", "tools": ["app_help"] },
+  { "question": "{customer} paid 20 pesos cash", "tools": ["prepare_record_payment"], "action": "record_payment", "roles": ["cashier", "manager"] },
+  { "question": "Write a polite reminder for {customer} about their utang", "tools": ["prepare_reminder"], "action": "copy_text" },
+  { "question": "What's the capital of France?", "tools": [], "noCards": true }
+]

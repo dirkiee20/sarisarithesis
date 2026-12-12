@@ -4,7 +4,9 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/owner_data_service.dart';
 import '../../core/owner_assistant.dart';
+import '../../core/smart_assistant_service.dart';
 import '../../theme/owner_theme.dart';
+import 'assistant_cards.dart';
 
 class AssistantScreen extends StatefulWidget {
   const AssistantScreen({super.key});
@@ -16,6 +18,9 @@ class AssistantScreen extends StatefulWidget {
 class _AssistantScreenState extends State<AssistantScreen> {
   final _assistant = const OwnerAssistant();
   final _dataService = const OwnerDataService();
+  final _smart = const SmartAssistantService();
+  bool _thinking = false;
+  bool _toldUnavailable = false;
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
 
@@ -23,6 +28,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
   List<_ChatMessage> _messages = const [];
 
   static const _quickPrompts = [
+    _QuickPrompt(
+      label: 'Utang',
+      query: 'Who owes the most utang?',
+      icon: Icons.people_alt_outlined,
+    ),
     _QuickPrompt(
       label: 'Health',
       query: 'How is my business today?',
@@ -84,6 +94,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
           ),
         ];
       });
+      _loadBriefing();
     } catch (_) {
       if (!mounted) return;
       const snapshot = BusinessSnapshot(
@@ -114,24 +125,85 @@ class _AssistantScreenState extends State<AssistantScreen> {
     }
   }
 
-  void _send([String? prompt]) {
+  /// Today's summary and alerts from the server, when the plan has them.
+  Future<void> _loadBriefing() async {
+    final briefing = await _smart.briefing();
+    if (!mounted || briefing == null) return;
+    final lines = [briefing.summary, ...briefing.alerts.map((a) => '• $a')];
+    setState(() {
+      _messages = [
+        ..._messages,
+        _ChatMessage(text: lines.join('\n'), isAssistant: true, sentAt: DateTime.now()),
+      ];
+    });
+  }
+
+  Future<void> _send([String? prompt]) async {
     final text = (prompt ?? _inputController.text).trim();
     final snapshot = _snapshot;
-    if (text.isEmpty || snapshot == null) return;
+    if (text.isEmpty || snapshot == null || _thinking) return;
 
-    final reply = _assistant.answer(text, snapshot);
+    final local = _assistant.answer(text, snapshot);
+    final history = _messages
+        .skip(1)
+        .map((m) => SmartTurn(m.text, fromUser: !m.isAssistant))
+        .toList();
     setState(() {
       _messages = [
         ..._messages,
         _ChatMessage(text: text, isAssistant: false, sentAt: DateTime.now()),
-        _ChatMessage(
-          text: reply.message,
-          isAssistant: true,
-          sentAt: DateTime.now(),
-        ),
       ];
       _inputController.clear();
     });
+    _scrollToBottom();
+
+    // Greetings and help stay on the phone; anything else goes to the
+    // server, which can look up utang, customers, stock and reports.
+    if (local.intent == AssistantIntent.greeting || local.intent == AssistantIntent.help) {
+      _addReply(_ChatMessage(text: local.message, isAssistant: true, sentAt: DateTime.now()));
+      return;
+    }
+
+    setState(() => _thinking = true);
+    try {
+      final reply = await _smart.ask(text, history);
+      _addReply(_ChatMessage(
+        text: reply.answer,
+        isAssistant: true,
+        sentAt: DateTime.now(),
+        cards: reply.cards,
+        actions: reply.actions,
+      ));
+    } on SmartAssistantUnavailable catch (e) {
+      _addReply(_ChatMessage(
+        text: '${local.message}${_unavailableNote(e)}',
+        isAssistant: true,
+        sentAt: DateTime.now(),
+      ));
+    } catch (_) {
+      _addReply(_ChatMessage(text: local.message, isAssistant: true, sentAt: DateTime.now()));
+    } finally {
+      if (mounted) setState(() => _thinking = false);
+    }
+  }
+
+  String _unavailableNote(SmartAssistantUnavailable e) {
+    if (e.reason == SmartUnavailableReason.limit) return '\n\n${e.message}';
+    if (_toldUnavailable) return '';
+    _toldUnavailable = true;
+    switch (e.reason) {
+      case SmartUnavailableReason.plan:
+        return '\n\nQuestions about utang, customers and reports need the Pro plan.';
+      case SmartUnavailableReason.offline:
+        return '\n\nYou seem to be offline, so this answer is from the last synced summary.';
+      default:
+        return '';
+    }
+  }
+
+  void _addReply(_ChatMessage message) {
+    if (!mounted) return;
+    setState(() => _messages = [..._messages, message]);
     _scrollToBottom();
   }
 
@@ -170,8 +242,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   child: ListView.builder(
                     controller: _scrollController,
                     padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 1.h),
-                    itemCount: _messages.length,
+                    itemCount: _messages.length + (_thinking ? 1 : 0),
                     itemBuilder: (context, index) {
+                      if (index == _messages.length) return const _ThinkingBubble();
                       return _MessageBubble(message: _messages[index]);
                     },
                   ),
@@ -304,15 +377,51 @@ class _MessageBubble extends StatelessWidget {
           ),
           border: isAssistant ? Border.all(color: OwnerTheme.border) : null,
         ),
-        child: Text(
-          message.text,
-          style: GoogleFonts.inter(
-            fontSize: 13,
-            height: 1.35,
-            color: isAssistant ? OwnerTheme.textPrimary : Colors.white,
-            fontWeight: FontWeight.w500,
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SelectableText(
+              message.text,
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                height: 1.35,
+                color: isAssistant ? OwnerTheme.textPrimary : Colors.white,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            for (final card in message.cards) AssistantCard(card: card),
+            if (message.actions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: AssistantActions(actions: message.actions),
+              ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+class _ThinkingBubble extends StatelessWidget {
+  const _ThinkingBubble();
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: OwnerTheme.border),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 10),
+          Text('Checking the store data…', style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary)),
+        ]),
       ),
     );
   }
@@ -428,11 +537,15 @@ class _ChatMessage {
     required this.text,
     required this.isAssistant,
     required this.sentAt,
+    this.cards = const [],
+    this.actions = const [],
   });
 
   final String text;
   final bool isAssistant;
   final DateTime sentAt;
+  final List<Map<String, dynamic>> cards;
+  final List<Map<String, dynamic>> actions;
 }
 
 class _QuickPrompt {
