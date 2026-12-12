@@ -202,15 +202,11 @@ class _RegisterScreenState extends State<RegisterScreen>
                       Container(
                         width: 9.w,
                         height: 9.w,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
+                        child: ClipRRect(
                           borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.all(1.5.w),
-                          child: CustomImageWidget(
-                            imageUrl: 'assets/images/img_app_logo.svg',
-                            fit: BoxFit.contain,
+                          child: Image.asset(
+                            'assets/images/app_logo.png',
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
