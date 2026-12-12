@@ -20,6 +20,7 @@ const liveRoutes = require('./routes/live.routes');
 const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
 const publicRoutes = require('./routes/public.routes');
 const checkoutRoutes = require('./routes/checkout.routes');
+const assistantRoutes = require('./routes/assistant.routes');
 const ensureBaseSchema = require('./database/ensure-base-schema');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
 const ensurePlatformSchema = require('./database/ensure-platform-schema');
@@ -179,6 +180,7 @@ if (SUMMARY_ONLY_MODE) {
 }
 
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/assistant', assistantRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/admin', adminRoutes);
 
