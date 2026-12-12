@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pricing &amp; Plans — SariSari Pro</title>
+  <meta name="description" content="Compare Free, Pro, and Enterprise plans with VAT-inclusive PHP billing and transparent limits.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="http://localhost:3555/pricing">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SariSari Pro">
+  <meta property="og:title" content="Pricing &amp; Plans — SariSari Pro">
+  <meta property="og:description" content="Compare Free, Pro, and Enterprise plans with VAT-inclusive PHP billing and transparent limits.">
+  <meta property="og:url" content="http://localhost:3555/pricing">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <meta name="theme-color" content="#F7F4EC">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/design-system.css">
+  
+</head>
+<body>
+  
+  <div class="scroll-progress" aria-hidden="true"><div class="scroll-progress-bar" id="scroll-progress-bar"></div></div>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+  <header class="site-header" id="site-header">
+    <div class="container nav-inner">
+      <a href="/" class="brand-link" aria-label="SariSari Pro home">
+        <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15" fill="#4338CA"/><path d="M18 24.5L22 17H42L46 24.5" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 24.5H48V28.5C48 31.3 45.8 33.5 43 33.5C40.2 33.5 38 31.3 38 28.5C38 31.3 35.8 33.5 33 33.5H31C28.2 33.5 26 31.3 26 28.5C26 31.3 23.8 33.5 21 33.5C18.2 33.5 16 31.3 16 28.5Z" fill="#F4B63F"/><path d="M20 35V46C20 47 21 48 22 48H42C43 48 44 47 44 46V35" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>SariSari Pro</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="/product" class="nav-link">Product</a><a href="/features" class="nav-link">Features</a><a href="/pricing" class="nav-link is-active">Pricing</a><a href="/downloads" class="nav-link">Downloads</a><a href="/help" class="nav-link">Support</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="/downloads" class="btn btn-secondary">Download apps</a>
+       <a href="/register?plan=free" class="btn btn-ink">Start free</a>
+      </div>
+      <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-drawer" aria-label="Toggle navigation menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/>
+        </svg>
+      </button>
+    </div>
+    <div class="mobile-drawer" id="mobile-drawer">
+      <div class="mobile-drawer-links">
+        <a href="/product" class="">Product</a><a href="/features" class="">Features</a><a href="/pricing" class="is-active">Pricing</a><a href="/downloads" class="">Downloads</a><a href="/help" class="">Support</a>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a href="/downloads" class="btn btn-secondary btn-block">Download apps</a>
+        <a href="/register?plan=free" class="btn btn-ink btn-block">Start free</a>
+      </div>
+    </div>
+  </header>
+  <main id="main-content">
+  <section class="section section-surface">
+    <div class="container">
+      <div class="section-header centered" data-reveal>
+        <span class="pill pill-brand">Transparent Philippine Pricing</span>
+        <h1 class="display-title" style="margin-top:14px;">Choose the plan that fits your store</h1>
+        <p class="lead">Authoritative plan limits and VAT-inclusive pricing synced directly from our billing platform.</p>
+      </div>
+
+      <div class="pricing-controls" data-reveal>
+        <span class="form-label">Billing duration:</span>
+        <div class="segmented-control" role="group" aria-label="Select billing duration">
+          <button type="button" class="segmented-btn is-active" data-months="1">1 Month</button>
+          <button type="button" class="segmented-btn" data-months="3">3 Months</button>
+          <button type="button" class="segmented-btn" data-months="6">6 Months</button>
+          <button type="button" class="segmented-btn" data-months="12">12 Months</button>
+        </div>
+      </div>
+
+      <div class="pricing-grid" data-reveal>
+        
+      <article class="plan-card" data-plan-card="free" data-monthly-price="0">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <h2 style="font-size:1.3rem;">Free</h2>
+          
+        </div>
+        <p style="color:var(--ink-600);font-size:0.9rem;min-height:44px;">Your first month free while you set up your store.</p>
+        <div class="plan-price-row">
+          <span class="plan-price tabular" data-plan-total>Free</span>
+          <span class="plan-period" data-plan-period>for 1 month</span>
+        </div>
+        <p class="form-hint" data-plan-vat>No payment for the first month</p>
+        <ul class="plan-features">
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Free for your first month, then choose Pro or Enterprise</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Up to 50 products</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Up to 1 user account</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>1 branch</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>30-day report history</span></li>
+        </ul>
+        <a href="/register?plan=free" class="btn btn-secondary btn-block" data-plan-cta="free">
+          Start Free
+        </a>
+      </article>
+      <article class="plan-card is-featured" data-plan-card="pro" data-monthly-price="299">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <h2 style="font-size:1.3rem;">Pro</h2>
+          <span class="pill pill-brand">Recommended</span>
+        </div>
+        <p style="color:var(--ink-600);font-size:0.9rem;min-height:44px;">Best for active sari-sari stores using AI insights.</p>
+        <div class="plan-price-row">
+          <span class="plan-price tabular" data-plan-total>₱299</span>
+          <span class="plan-period" data-plan-period>/ 1 month</span>
+        </div>
+        <p class="form-hint" data-plan-vat>Includes 12% VAT</p>
+        <ul class="plan-features">
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Unlimited products</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Up to 5 user accounts</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>3 branches</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>365-day report history</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Staff &amp; cashier accounts</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>AI sales insights &amp; forecasts</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>100 photo scans/month (restock &amp; new products)</span></li>
+        </ul>
+        <a href="/register?plan=pro" class="btn btn-primary btn-block" data-plan-cta="pro">
+          Get Pro
+        </a>
+      </article>
+      <article class="plan-card" data-plan-card="enterprise" data-monthly-price="999">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <h2 style="font-size:1.3rem;">Enterprise</h2>
+          
+        </div>
+        <p style="color:var(--ink-600);font-size:0.9rem;min-height:44px;">For larger stores and teams that need priority support.</p>
+        <div class="plan-price-row">
+          <span class="plan-price tabular" data-plan-total>₱999</span>
+          <span class="plan-period" data-plan-period>/ 1 month</span>
+        </div>
+        <p class="form-hint" data-plan-vat>Includes 12% VAT</p>
+        <ul class="plan-features">
+          <li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Unlimited products</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Unlimited user accounts</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Unlimited branches</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Unlimited report history</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Staff &amp; cashier accounts</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>AI sales insights &amp; forecasts</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Unlimited photo scans (restock &amp; new products)</span></li><li><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><span>Priority support</span></li>
+        </ul>
+        <a href="/register?plan=enterprise" class="btn btn-secondary btn-block" data-plan-cta="enterprise">
+          Get Enterprise
+        </a>
+      </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <div class="section-header" data-reveal>
+        <h2 class="section-title">Full plan comparison</h2>
+        <p class="lead">Every feature and usage quota enforced by the platform.</p>
+      </div>
+      <div class="table-wrap" data-reveal>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Capability</th>
+              <th>Free</th>
+              <th>Pro</th>
+              <th>Enterprise</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th colspan="4" style="background:var(--surface-2);color:var(--ink-950);">Selling</th></tr>
+          <tr>
+            <td>Record sales at the counter (works offline)</td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+          </tr>
+          <tr>
+            <td>Products in the catalog</td>
+            <td><strong class="tabular">50 products</strong></td>
+            <td><strong>Unlimited</strong></td>
+            <td><strong>Unlimited</strong></td>
+          </tr>
+          <tr>
+            <td>Photo scan: restock and add products (image recognition)</td>
+            <td><span class="form-hint">&mdash;</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+          </tr>
+          <tr>
+            <td>Photo scans per month</td>
+            <td><span class="form-hint">&mdash;</span></td>
+            <td><strong class="tabular">100 scans</strong></td>
+            <td><strong>Unlimited</strong></td>
+          </tr><tr><th colspan="4" style="background:var(--surface-2);color:var(--ink-950);">Store management</th></tr>
+          <tr>
+            <td>Sync daily sales summaries to the cloud</td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+          </tr>
+          <tr>
+            <td>Owner app dashboard</td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+          </tr>
+          <tr>
+            <td>Record operating expenses</td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+          </tr>
+          <tr>
+            <td>Branches</td>
+            <td><strong class="tabular">1 branches</strong></td>
+            <td><strong class="tabular">3 branches</strong></td>
+            <td><strong>Unlimited</strong></td>
+          </tr>
+          <tr>
+            <td>Add staff and cashier accounts</td>
+            <td><span class="form-hint">&mdash;</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+          </tr>
+          <tr>
+            <td>User accounts (including the owner)</td>
+            <td><strong class="tabular">1 users</strong></td>
+            <td><strong class="tabular">5 users</strong></td>
+            <td><strong>Unlimited</strong></td>
+          </tr><tr><th colspan="4" style="background:var(--surface-2);color:var(--ink-950);">Reports and insights</th></tr>
+          <tr>
+            <td>Sales report history</td>
+            <td><strong class="tabular">30 days</strong></td>
+            <td><strong class="tabular">365 days</strong></td>
+            <td><strong>Unlimited</strong></td>
+          </tr>
+          <tr>
+            <td>AI sales insights and restock forecasts</td>
+            <td><span class="form-hint">&mdash;</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+          </tr><tr><th colspan="4" style="background:var(--surface-2);color:var(--ink-950);">Support</th></tr>
+          <tr>
+            <td>Priority support</td>
+            <td><span class="form-hint">&mdash;</span></td>
+            <td><span class="form-hint">&mdash;</span></td>
+            <td><span class="pill pill-success">Included</span></td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-surface">
+    <div class="container">
+      <div class="section-header" data-reveal>
+        <h2 class="section-title">Billing &amp; renewal terms</h2>
+        <p class="lead">Clear rules published directly from our billing policy.</p>
+      </div>
+      <div class="grid-2" data-reveal>
+        
+          <div class="card">
+            <span class="pill pill-neutral">B1 &bull; Every month on the due date</span>
+            <h3 style="margin-top:10px;font-size:1.05rem;">Monthly billing</h3>
+            <p style="margin-top:8px;color:var(--ink-600);font-size:0.9rem;">Pro and Enterprise subscriptions are billed monthly in advance. The due date is the same day each month as the first paid month. Prices already include 12% VAT.</p>
+          </div>
+          <div class="card">
+            <span class="pill pill-neutral">B2 &bull; 1 to 7 days after the due date</span>
+            <h3 style="margin-top:10px;font-size:1.05rem;">Grace period</h3>
+            <p style="margin-top:8px;color:var(--ink-600);font-size:0.9rem;">The store keeps full access while the payment is late. The owner is shown a reminder to pay.</p>
+          </div>
+          <div class="card">
+            <span class="pill pill-neutral">B3 &bull; 8 to 30 days after the due date</span>
+            <h3 style="margin-top:10px;font-size:1.05rem;">Suspension for non-payment</h3>
+            <p style="margin-top:8px;color:var(--ink-600);font-size:0.9rem;">Cloud features are locked: owner app, sales sync and AI insights. The cashier app keeps recording sales offline so no sales are lost. Paying the balance reactivates the store immediately.</p>
+          </div>
+          <div class="card">
+            <span class="pill pill-neutral">B4 &bull; 31 or more days after the due date</span>
+            <h3 style="margin-top:10px;font-size:1.05rem;">Downgrade to Free</h3>
+            <p style="margin-top:8px;color:var(--ink-600);font-size:0.9rem;">The subscription ends and the store is moved to the Free plan. Store data is kept, but paid features and extra staff accounts stop working. The owner may upgrade again at any time.</p>
+          </div>
+      </div>
+    </div>
+  </section></main>
+  
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a href="/" class="brand-link">
+            <svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="15" fill="#4338CA"/><path d="M18 24.5L22 17H42L46 24.5" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 24.5H48V28.5C48 31.3 45.8 33.5 43 33.5C40.2 33.5 38 31.3 38 28.5C38 31.3 35.8 33.5 33 33.5H31C28.2 33.5 26 31.3 26 28.5C26 31.3 23.8 33.5 21 33.5C18.2 33.5 16 31.3 16 28.5Z" fill="#F4B63F"/><path d="M20 35V46C20 47 21 48 22 48H42C43 48 44 47 44 46V35" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>SariSari Pro</span>
+          </a>
+          <p class="footer-about">A counter app and an owner app for sari-sari stores in the Philippines.</p>
+        </div>
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="/product">Product</a></li>
+            <li><a href="/features">Features</a></li>
+            <li><a href="/pricing">Pricing</a></li>
+            <li><a href="/downloads">Downloads</a></li>
+            <li><a href="/changelog">Changelog</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Help</h4>
+          <ul>
+            <li><a href="/help">Help center</a></li>
+            <li><a href="/faq">Questions</a></li>
+            <li><a href="/contact">Contact us</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Legal</h4>
+          <ul>
+            <li><a href="/legal/privacy">Privacy</a></li>
+            <li><a href="/legal/terms">Terms</a></li>
+            <li><a href="/legal/subscription-policy">Subscription and cancellation</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 SariSari Pro</span>
+        <span>Prices in Philippine pesos, 12% VAT included</span>
+      </div>
+    </div>
+  </footer>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="js/motion.js" defer></script>
+  <script src="js/app.js" defer></script>
+  
+</body>
+</html>

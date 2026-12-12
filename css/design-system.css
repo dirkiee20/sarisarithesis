@@ -1792,15 +1792,24 @@ a:hover {
   z-index: 2;
 }
 
+.lp-app {
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+}
+
 .lp-trio {
   gap: 14px;
-  align-items: flex-start;
+  padding: 40px 16px;
 }
 
 .lp-trio .phone {
-  width: min(180px, 30%);
+  width: min(210px, 31.5%);
   position: relative;
   z-index: 1;
+}
+
+.lp-section[id],
+.lp-band[id] {
+  scroll-margin-top: var(--nav-height);
 }
 
 .lp-trio .phone:nth-child(2) {
