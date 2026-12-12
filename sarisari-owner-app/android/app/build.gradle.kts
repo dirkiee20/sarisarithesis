@@ -5,6 +5,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release signing. The GitHub "Android Apps" workflow passes the store's
+// release key in these environment variables (from GitHub secrets). Without
+// them, for example a release build on your own computer, the build falls back
+// to this computer's debug key, and phones that have the GitHub version
+// installed will not accept it as an update.
+val releaseKeystore: String? = System.getenv("SARISARI_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.sarisaripro.sarisari_owner"
     compileSdk = flutter.compileSdkVersion
@@ -26,11 +33,24 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("SARISARI_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SARISARI_KEY_ALIAS")
+                keyPassword = System.getenv("SARISARI_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystore != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

@@ -3,19 +3,26 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { PATHS } = require('./env');
 
+// The Android version on offer. Keep it in step with the version in both
+// apps' pubspec.yaml and the GitHub release tag (v + version).
+const ANDROID_RELEASE = {
+  version: '1.0.1',
+  releaseDate: '2026-12-12',
+};
+
 const APPS = {
   cashier: {
     id: 'cashier',
     name: 'SariSari Pro — Cashier',
     shortName: 'Cashier App',
     audience: 'Store Counter & Staff',
-    version: process.env.CASHIER_VERSION || '1.0.0',
-    releaseDate: '2026-12-10',
+    version: process.env.CASHIER_VERSION || ANDROID_RELEASE.version,
+    releaseDate: ANDROID_RELEASE.releaseDate,
     platform: 'Android',
     architecture: 'Universal APK (arm64-v8a / armeabi-v7a)',
     minOs: 'Android 7.0+ (API 24+)',
     packageId: 'com.sarisari_pro.app',
-    downloadFilename: 'SariSari-Pro-Cashier-v1.0.0.apk',
+    downloadFilename: `SariSari-Pro-Cashier-v${ANDROID_RELEASE.version}.apk`,
     routePath: '/downloads/sarisari-cashier.apk',
     bundledPath: path.join(PATHS.downloadsDir, 'sarisari-cashier.apk'),
     workspaceApkPath: path.resolve(
@@ -29,13 +36,13 @@ const APPS = {
     name: 'SariSari Pro — Owner',
     shortName: 'Owner App',
     audience: 'Business Owners & Branch Managers',
-    version: process.env.OWNER_VERSION || '1.0.0',
-    releaseDate: '2026-12-10',
+    version: process.env.OWNER_VERSION || ANDROID_RELEASE.version,
+    releaseDate: ANDROID_RELEASE.releaseDate,
     platform: 'Android',
     architecture: 'Universal APK (arm64-v8a / armeabi-v7a)',
     minOs: 'Android 7.0+ (API 24+)',
     packageId: 'com.sarisaripro.sarisari_owner',
-    downloadFilename: 'SariSari-Pro-Owner-v1.0.0.apk',
+    downloadFilename: `SariSari-Pro-Owner-v${ANDROID_RELEASE.version}.apk`,
     routePath: '/downloads/sarisari-owner.apk',
     bundledPath: path.join(PATHS.downloadsDir, 'sarisari-owner.apk'),
     workspaceApkPath: path.resolve(
@@ -146,6 +153,7 @@ async function getReleaseMetadata(appConfig) {
 }
 
 module.exports = {
+  ANDROID_RELEASE,
   APPS,
   resolveApkSource,
   getReleaseMetadata,
