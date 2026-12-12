@@ -128,3 +128,27 @@ test('an admin sees what the owner entered and can correct it', async () => {
   assert.equal(mine.data.tax.rdoCode, '081');
   assert.equal(mine.data.tax.complete, true);
 });
+
+test('a cashier gets the store name and TIN for receipts, not the tax settings', async () => {
+  const owner = await registerStore(api, 'TaxReceipt');
+  await setPlan(api, admin, owner.tenantId, 'pro');
+  await api('PUT', '/api/users/me/tax', { token: owner.token, body: { taxType: 'vat', tin: '123456789000' } });
+  await api('PUT', '/api/users/me/store', {
+    token: owner.token,
+    body: { address: '12 Rizal St, Cebu City', phone: '0917 000 0000' },
+  });
+  const email = `cashier-${unique()}@test.local`;
+  await api('POST', '/api/users/invite', {
+    token: owner.token,
+    body: { email, fullName: 'Receipt cashier', password: 'secret123', role: 'cashier' },
+  });
+  const cashier = (await login(api, email, 'secret123')).data.accessToken;
+
+  const res = await api('GET', '/api/subscription', { token: cashier });
+  assert.equal(res.status, 200);
+  assert.match(res.data.store.name, /^TaxReceipt /);
+  assert.equal(res.data.store.address, '12 Rizal St, Cebu City');
+  assert.equal(res.data.store.phone, '0917 000 0000');
+  assert.equal(res.data.tax.tin, '123-456-789-000');
+  assert.equal(res.data.tax.taxType, 'vat');
+});
