@@ -741,32 +741,29 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             });
           },
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               color: isSelected
                   ? AppTheme.primaryLight.withValues(alpha: 0.08)
                   : AppTheme.lightTheme.colorScheme.surface,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color:
-                    isSelected ? AppTheme.primaryLight : AppTheme.dividerLight,
+                color: isSelected
+                    ? AppTheme.primaryLight
+                    : AppTheme.fieldBorderLight,
+                width: isSelected ? 1.5 : 1,
               ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Radio<String>(
-                  value: value,
-                  groupValue: _selectedPaymentMethod,
-                  onChanged: (newValue) {
-                    setState(() {
-                      _selectedPaymentMethod = newValue;
-                    });
-                  },
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
+                if (isSelected) ...[
+                  const Icon(Icons.check_circle_rounded,
+                      size: 15, color: AppTheme.primaryLight),
+                  const SizedBox(width: 5),
+                ],
                 Flexible(
                   child: Text(
                     label,
@@ -791,7 +788,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       backgroundColor: AppTheme.lightTheme.scaffoldBackgroundColor,
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        title: const Text('Cart Checkout'),
+        title: const Text('Checkout'),
         backgroundColor: AppTheme.lightTheme.colorScheme.surface,
         foregroundColor: AppTheme.lightTheme.colorScheme.onSurface,
         elevation: 0,
@@ -812,46 +809,33 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
+              Row(
+                children: [
+                  CustomIconWidget(
+                    iconName: 'shopping_cart',
+                    color: AppTheme.primaryLight,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 6),
+                  Text('Cart (${_cartItems.length})', style: sectionTitleStyle),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${_cartItems.fold<int>(0, (n, item) => n + (item['quantity'] as int))} items',
+                    style: mutedStyle,
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () => Navigator.pop(context),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    CustomIconWidget(
-                      iconName: 'shopping_cart',
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Cart (${_cartItems.length})',
-                        style:
-                            AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                    icon: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Add more'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 6),
               if (_cartItems.isEmpty)
                 Container(
                   width: double.infinity,
@@ -859,7 +843,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   decoration: BoxDecoration(
                     color: AppTheme.lightTheme.colorScheme.surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.dividerLight),
+                    border: Border.all(color: AppTheme.fieldBorderLight),
                   ),
                   child: Column(
                     children: [
@@ -904,7 +888,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 decoration: BoxDecoration(
                   color: AppTheme.lightTheme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.dividerLight),
+                  border: Border.all(color: AppTheme.fieldBorderLight),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -918,7 +902,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       },
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
+                          horizontal: 12,
                           vertical: 12,
                         ),
                         child: Row(
@@ -1004,11 +988,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
               const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppTheme.lightTheme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.dividerLight),
+                  border: Border.all(color: AppTheme.fieldBorderLight),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1158,7 +1142,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           decoration: BoxDecoration(
             color: AppTheme.lightTheme.colorScheme.surface,
             border: Border(
-              top: BorderSide(color: AppTheme.dividerLight),
+              top: BorderSide(color: AppTheme.fieldBorderLight),
             ),
             boxShadow: [
               BoxShadow(
@@ -1184,7 +1168,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     '\u20B1${_cartTotal.toStringAsFixed(2)}',
                     style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
                       color: AppTheme.primaryLight,
-                      fontSize: 18,
+                      fontSize: 17,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -1201,7 +1185,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ? null
                       : _completePurchase,
                   style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
                     backgroundColor: AppTheme.primaryLight,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
@@ -1232,7 +1216,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               style: AppTheme.lightTheme.textTheme.titleMedium
                                   ?.copyWith(
                                 color: Colors.white,
-                                fontSize: 15,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),

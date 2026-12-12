@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/app_export.dart';
 import '../../../data/models/product_model.dart';
 
+/// One line in the cart, sized like the product cards on the Products tab.
 class CartItemWidget extends StatelessWidget {
   final ProductModel product;
   final int quantity;
@@ -21,167 +22,138 @@ class CartItemWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final subtotal = product.sellingPrice * quantity;
+    final canAdd = quantity < product.stock;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Product Image
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: AppTheme.lightTheme.colorScheme.surface,
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: CustomImageWidget(
-                  imageUrl: product.imagePath ?? "",
-                  width: 52,
-                  height: 52,
-                  fit: BoxFit.cover,
-                  semanticLabel: "${product.name} product image",
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: AppTheme.lightTheme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.fieldBorderLight),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: CustomImageWidget(
+              imageUrl: product.imagePath ?? "",
+              width: 40,
+              height: 40,
+              fit: BoxFit.cover,
+              semanticLabel: "${product.name} product image",
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  product.name,
+                  style: GoogleFonts.inter(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimaryLight,
+                    height: 1.25,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ),
-            const SizedBox(width: 10),
-
-            // Product Details
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Product name and remove button
-                  Row(
+                const SizedBox(height: 2),
+                Text.rich(
+                  TextSpan(
+                    style: GoogleFonts.inter(
+                      fontSize: 12,
+                      color: AppTheme.textSecondaryLight,
+                    ),
                     children: [
-                      Expanded(
-                        child: Text(
-                          product.name,
-                          style: AppTheme.lightTheme.textTheme.titleMedium
-                              ?.copyWith(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: onRemove,
-                        icon: CustomIconWidget(
-                          iconName: 'close',
-                          color: AppTheme.errorLight,
-                          size: 18,
-                        ),
-                        padding: const EdgeInsets.all(4),
-                        constraints: const BoxConstraints(
-                          minWidth: 28,
-                          minHeight: 28,
+                      TextSpan(text: '₱${product.sellingPrice.toStringAsFixed(2)} each  ·  '),
+                      TextSpan(
+                        text: '₱${subtotal.toStringAsFixed(2)}',
+                        style: GoogleFonts.inter(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.textPrimaryLight,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-
-                  // Price and quantity controls
-                  Row(
-                    children: [
-                      // Quantity controls
-                      Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: AppTheme.dividerLight),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              onPressed: () {
-                                onQuantityChanged(quantity - 1);
-                                HapticFeedback.lightImpact();
-                              },
-                              icon: CustomIconWidget(
-                                iconName: 'remove',
-                                color: AppTheme.textPrimaryLight,
-                                size: 16,
-                              ),
-                              padding: const EdgeInsets.all(4),
-                              constraints: const BoxConstraints(
-                                minWidth: 28,
-                                minHeight: 28,
-                              ),
-                            ),
-                            Container(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
-                              child: Text(
-                                quantity.toString(),
-                                style: AppTheme.lightTheme.textTheme.titleMedium
-                                    ?.copyWith(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              onPressed: quantity < product.stock
-                                  ? () {
-                                      onQuantityChanged(quantity + 1);
-                                      HapticFeedback.lightImpact();
-                                    }
-                                  : null,
-                              icon: CustomIconWidget(
-                                iconName: 'add',
-                                color: quantity < product.stock
-                                    ? AppTheme.textPrimaryLight
-                                    : AppTheme.textDisabledLight,
-                                size: 16,
-                              ),
-                              padding: const EdgeInsets.all(4),
-                              constraints: const BoxConstraints(
-                                minWidth: 28,
-                                minHeight: 28,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-
-                      // Subtotal
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '\u20B1${product.sellingPrice.toStringAsFixed(2)} x $quantity',
-                            style: AppTheme.lightTheme.textTheme.bodySmall
-                                ?.copyWith(
-                              fontSize: 11,
-                              color: AppTheme.textSecondaryLight,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '\u20B1${subtotal.toStringAsFixed(2)}',
-                            style: AppTheme.lightTheme.textTheme.titleMedium
-                                ?.copyWith(
-                              fontSize: 14,
-                              color: AppTheme.primaryLight,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
-          ],
+          ),
+          const SizedBox(width: 6),
+          // Quantity stepper
+          Container(
+            height: 30,
+            decoration: BoxDecoration(
+              border: Border.all(color: AppTheme.fieldBorderLight),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _stepButton(
+                  icon: Icons.remove_rounded,
+                  tooltip: 'One less',
+                  onTap: () => onQuantityChanged(quantity - 1),
+                ),
+                SizedBox(
+                  width: 26,
+                  child: Text(
+                    '$quantity',
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.inter(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.textPrimaryLight,
+                    ),
+                  ),
+                ),
+                _stepButton(
+                  icon: Icons.add_rounded,
+                  tooltip: 'One more',
+                  onTap: canAdd ? () => onQuantityChanged(quantity + 1) : null,
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onRemove,
+            tooltip: 'Remove',
+            icon: const Icon(Icons.close_rounded, size: 18, color: AppTheme.errorLight),
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepButton({required IconData icon, required String tooltip, VoidCallback? onTap}) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap == null
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                onTap();
+              },
+        child: SizedBox(
+          width: 28,
+          height: 28,
+          child: Icon(
+            icon,
+            size: 16,
+            color: onTap == null ? AppTheme.textDisabledLight : AppTheme.textPrimaryLight,
+          ),
         ),
       ),
     );
