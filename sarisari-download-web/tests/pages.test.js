@@ -161,3 +161,19 @@ test('a Windows download link turns on when its release link is set', async () =
     delete process.env.CASHIER_WINDOWS_URL;
   }
 });
+
+test('Windows downloads use the GitHub release links by default', async () => {
+  const { ANDROID_RELEASE } = require('../lib/apk-catalog');
+  const base = `https://github.com/dirkiee20/sarisarithesis/releases/download/v${ANDROID_RELEASE.version}`;
+  for (const [path, file] of [
+    ['/downloads/sarisari-cashier-windows.exe', 'SariSari-Pro-Cashier-Windows-Setup.exe'],
+    ['/downloads/sarisari-owner-windows.exe', 'SariSari-Pro-Owner-Windows-Setup.exe'],
+  ]) {
+    const res = await get(path);
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), `${base}/${file}`);
+  }
+  const catalog = await (await get('/api/releases')).json();
+  assert.equal(catalog.apps.cashierWindows.available, true);
+  assert.equal(catalog.apps.ownerWindows.available, true);
+});

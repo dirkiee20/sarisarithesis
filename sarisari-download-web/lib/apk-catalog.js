@@ -10,6 +10,9 @@ const ANDROID_RELEASE = {
   releaseDate: '2026-12-12',
 };
 
+// Where the GitHub release keeps the files for ANDROID_RELEASE.version.
+const RELEASE_DOWNLOAD_BASE = `https://github.com/dirkiee20/sarisarithesis/releases/download/v${ANDROID_RELEASE.version}`;
+
 const APPS = {
   cashier: {
     id: 'cashier',
@@ -51,9 +54,9 @@ const APPS = {
     ),
     externalUrlEnv: 'OWNER_APK_URL',
   },
-  // Windows installers, built by the "Windows Apps" GitHub workflow. Set
-  // CASHIER_WINDOWS_URL / OWNER_WINDOWS_URL to the release download links
-  // (or drop the files in public/downloads) to switch the buttons on.
+  // Windows installers, built by the "Windows Apps" GitHub workflow and
+  // attached to the GitHub release. CASHIER_WINDOWS_URL / OWNER_WINDOWS_URL
+  // or a file in public/downloads take priority over the release link.
   cashierWindows: {
     id: 'cashierWindows',
     name: 'SariSari Pro — Cashier for Windows',
@@ -70,6 +73,7 @@ const APPS = {
     bundledPath: path.join(PATHS.downloadsDir, 'sarisari-cashier-windows.exe'),
     workspaceApkPath: path.resolve(PATHS.root, '../dist/SariSari-Pro-Cashier-Windows-Setup.exe'),
     externalUrlEnv: 'CASHIER_WINDOWS_URL',
+    defaultUrl: `${RELEASE_DOWNLOAD_BASE}/SariSari-Pro-Cashier-Windows-Setup.exe`,
     contentType: 'application/vnd.microsoft.portable-executable',
     fileKind: 'Windows installer',
   },
@@ -89,6 +93,7 @@ const APPS = {
     bundledPath: path.join(PATHS.downloadsDir, 'sarisari-owner-windows.exe'),
     workspaceApkPath: path.resolve(PATHS.root, '../dist/SariSari-Pro-Owner-Windows-Setup.exe'),
     externalUrlEnv: 'OWNER_WINDOWS_URL',
+    defaultUrl: `${RELEASE_DOWNLOAD_BASE}/SariSari-Pro-Owner-Windows-Setup.exe`,
     contentType: 'application/vnd.microsoft.portable-executable',
     fileKind: 'Windows installer',
   },
@@ -115,6 +120,10 @@ function resolveApkSource(appConfig) {
         };
       }
     }
+  }
+
+  if (appConfig.defaultUrl) {
+    return { type: 'redirect', url: appConfig.defaultUrl };
   }
 
   return { type: 'missing' };
