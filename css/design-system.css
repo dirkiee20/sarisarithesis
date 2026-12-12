@@ -1807,6 +1807,14 @@ a:hover {
   z-index: 1;
 }
 
+.lp-step.is-reverse {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+}
+
+.lp-app.is-reverse {
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.78fr);
+}
+
 .lp-section[id],
 .lp-band[id] {
   scroll-margin-top: var(--nav-height);
@@ -2027,7 +2035,9 @@ a:hover {
 @media (max-width: 960px) {
   .lp-hero-grid,
   .lp-step,
-  .lp-app {
+  .lp-app,
+  .lp-step.is-reverse,
+  .lp-app.is-reverse {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
   }
