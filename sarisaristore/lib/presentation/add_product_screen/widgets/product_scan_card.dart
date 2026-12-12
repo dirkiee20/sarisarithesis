@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/app_export.dart';
+import '../../../core/device_platform.dart';
 
 /// "Scan product" at the top of Add product: photograph the product and the
 /// form is filled in from its packaging.
@@ -84,12 +85,14 @@ class ProductScanCard extends StatelessWidget {
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                     ),
-                    onPressed: onTakePhoto,
-                    icon: const Icon(Icons.photo_camera, size: 18),
-                    label: const Text('Take photo'),
+                    onPressed: takesPhotosWithCamera ? onTakePhoto : onChooseFromGallery,
+                    icon: Icon(takesPhotosWithCamera ? Icons.photo_camera : Icons.photo_library_outlined, size: 18),
+                    label: Text(takesPhotosWithCamera ? 'Take photo' : 'Choose photo'),
                   ),
                 ),
-                const SizedBox(width: 8),
+                // The Windows app has no camera, so one button picks a file.
+                if (takesPhotosWithCamera) const SizedBox(width: 8),
+                if (takesPhotosWithCamera)
                 Expanded(
                   child: OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(

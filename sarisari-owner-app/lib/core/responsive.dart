@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
@@ -28,9 +29,9 @@ class Breakpoints {
   static const double threeColumns = 1040;
 }
 
-/// Same as Sizer, but in the browser its units are worked out from a
-/// phone-sized canvas, so a wide window doesn't blow up every size.
-/// Phone and tablet apps are unchanged.
+/// Same as Sizer, but in the browser and the Windows app its units are
+/// worked out from a phone-sized canvas, so a wide window doesn't blow up
+/// every size. Phone and tablet apps are unchanged.
 class ResponsiveSizer extends StatelessWidget {
   const ResponsiveSizer({super.key, required this.builder});
 
@@ -44,7 +45,7 @@ class ResponsiveSizer extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       return OrientationBuilder(builder: (context, orientation) {
-        final sizing = (debugBrowserSizing ?? kIsWeb)
+        final sizing = (debugBrowserSizing ?? (kIsWeb || _isDesktop))
             ? BoxConstraints(
                 maxWidth: math.min(constraints.maxWidth, Breakpoints.sizingWidth),
                 maxHeight: math.min(constraints.maxHeight, Breakpoints.sizingHeight),
@@ -56,6 +57,11 @@ class ResponsiveSizer extends StatelessWidget {
     });
   }
 }
+
+bool get _isDesktop =>
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.linux ||
+    defaultTargetPlatform == TargetPlatform.macOS;
 
 /// Lets a mouse drag lists and swipe cards in the browser, like a finger.
 class AppScrollBehavior extends MaterialScrollBehavior {

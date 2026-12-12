@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart' as picker;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/app_export.dart';
+import '../../core/device_platform.dart';
 import '../../core/feature_flags.dart';
 import '../../data/models/product_model.dart';
 import '../../services/plan_service.dart';
@@ -177,6 +178,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
   // ── Scan product ─────────────────────────────────────────────────────────
 
   Future<void> _scanProduct(picker.ImageSource source) async {
+    // The Windows app has no camera to scan with: choose a photo file.
+    if (!takesPhotosWithCamera) source = picker.ImageSource.gallery;
     final plan = await (widget.loadPlan?.call() ?? PlanService().cached());
     if (plan != null && !plan.photoRestock) {
       _showScanUpgrade(

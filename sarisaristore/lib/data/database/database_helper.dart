@@ -1,6 +1,6 @@
 import 'package:sqflite/sqflite.dart' as sqflite;
-import 'package:path/path.dart';
 
+import 'device_database.dart';
 import 'web_database.dart';
 
 /// Database helper for SQLite database management
@@ -39,14 +39,12 @@ class DatabaseHelper {
       );
     }
 
-    final dbPath = await sqflite.getDatabasesPath();
-    final path = join(dbPath, filePath);
-
-    return await sqflite.openDatabase(
+    // Phones use sqflite; the Windows app opens the same SQLite database
+    // file through dart:ffi, so it works offline too.
+    final path = await deviceDatabasePath(filePath);
+    return deviceDatabaseFactory().openDatabase(
       path,
-      version: 5,
-      onCreate: _createDB,
-      onUpgrade: _upgradeDB,
+      options: sqflite.OpenDatabaseOptions(version: 5, onCreate: _createDB, onUpgrade: _upgradeDB),
     );
   }
 
@@ -294,8 +292,6 @@ class DatabaseHelper {
       _database = null;
     }
     if (webDatabaseFactory() != null) return; // in memory: closing removed it
-    final dbPath = await sqflite.getDatabasesPath();
-    final path = join(dbPath, 'sarisari_pro.db');
-    await sqflite.deleteDatabase(path);
+    await deviceDatabaseFactory().deleteDatabase(await deviceDatabasePath('sarisari_pro.db'));
   }
 }

@@ -129,3 +129,35 @@ test('home page plans fall back to the standard prices when the backend is down'
   assert.match(html, /₱999/);
   assert.match(html, /href="\/register\?plan=pro"/);
 });
+
+test('Windows installers download without sign-in', async () => {
+  for (const path of ['/downloads/sarisari-cashier-windows.exe', '/downloads/sarisari-owner-windows.exe']) {
+    const res = await get(path);
+    // 200 when the file is bundled, 302 when hosted elsewhere, 404 when no build exists yet.
+    assert.ok([200, 302, 404].includes(res.status), `${path} got ${res.status}`);
+    await res.body?.cancel();
+  }
+});
+
+test('downloads page has the Windows apps', async () => {
+  const html = await (await get('/downloads')).text();
+  assert.match(html, /SariSari Pro for Windows/);
+  assert.match(html, /Cashier for Windows/);
+  assert.match(html, /Owner for Windows/);
+  const catalog = await (await get('/api/releases')).json();
+  assert.equal(catalog.apps.cashierWindows.platform, 'Windows');
+  assert.equal(catalog.apps.ownerWindows.downloadPath, '/downloads/sarisari-owner-windows.exe');
+});
+
+test('a Windows download link turns on when its release link is set', async () => {
+  process.env.CASHIER_WINDOWS_URL = 'https://example.com/SariSari-Pro-Cashier-Windows-Setup.exe';
+  try {
+    const res = await get('/downloads/sarisari-cashier-windows.exe');
+    assert.equal(res.status, 302);
+    assert.equal(res.headers.get('location'), process.env.CASHIER_WINDOWS_URL);
+    const html = await (await get('/downloads')).text();
+    assert.match(html, /href="\/downloads\/sarisari-cashier-windows\.exe"/);
+  } finally {
+    delete process.env.CASHIER_WINDOWS_URL;
+  }
+});

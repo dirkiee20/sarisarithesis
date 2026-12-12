@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
+import '../../core/device_platform.dart';
 import '../../data/models/product_model.dart';
 import '../stock_recognition_service.dart';
 import 'detection_counter.dart';
@@ -24,7 +25,10 @@ class OnDeviceStockRecognizer implements StockRecognizer {
   OnDeviceStockRecognizer({this.options = const YoloDecoderOptions()});
 
   /// True when a trained model and its labels are bundled with the app.
+  /// Always false in the Windows app, which has no TensorFlow Lite library,
+  /// so it uses the server's recognition instead.
   static Future<bool> isModelBundled({AssetBundle? bundle}) async {
+    if (!canRunOnDeviceModel) return false;
     try {
       final manifest = await AssetManifest.loadFromAssetBundle(bundle ?? rootBundle);
       final assets = manifest.listAssets();

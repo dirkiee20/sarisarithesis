@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../../core/app_export.dart';
+import '../../../core/device_platform.dart';
 
 class ProductImagePickerWidget extends StatefulWidget {
   final Function(XFile?) onImageSelected;
@@ -58,6 +59,8 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
   }
 
   Future<void> _initializeCamera() async {
+    // The Windows app has no camera plugin: photos come from files.
+    if (!takesPhotosWithCamera) return;
     try {
       _cameras = await availableCameras();
       if (_cameras.isEmpty) return;
@@ -204,17 +207,18 @@ class _ProductImagePickerWidgetState extends State<ProductImagePickerWidget> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _buildOptionButton(
-                  icon: 'camera_alt',
-                  label: 'Camera',
-                  onTap: () {
-                    Navigator.pop(context);
-                    _showCameraView();
-                  },
-                ),
+                if (takesPhotosWithCamera)
+                  _buildOptionButton(
+                    icon: 'camera_alt',
+                    label: 'Camera',
+                    onTap: () {
+                      Navigator.pop(context);
+                      _showCameraView();
+                    },
+                  ),
                 _buildOptionButton(
                   icon: 'photo_library',
-                  label: 'Gallery',
+                  label: takesPhotosWithCamera ? 'Gallery' : 'Choose file',
                   onTap: () {
                     Navigator.pop(context);
                     _pickFromGallery();
