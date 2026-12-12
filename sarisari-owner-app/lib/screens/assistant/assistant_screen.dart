@@ -4,6 +4,7 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/owner_data_service.dart';
 import '../../core/owner_assistant.dart';
+import '../../core/assistant_routing.dart';
 import '../../core/smart_assistant_service.dart';
 import '../../theme/owner_theme.dart';
 import 'assistant_cards.dart';
@@ -157,9 +158,9 @@ class _AssistantScreenState extends State<AssistantScreen> {
     });
     _scrollToBottom();
 
-    // Greetings and help stay on the phone; anything else goes to the
-    // server, which can look up utang, customers, stock and reports.
-    if (local.intent == AssistantIntent.greeting || local.intent == AssistantIntent.help) {
+    // The phone answers first. The server's assistant (the online AI) is
+    // asked only for what the phone can't answer, like utang or past days.
+    if (phoneCanAnswer(text, local.intent)) {
       _addReply(_ChatMessage(text: local.message, isAssistant: true, sentAt: DateTime.now()));
       return;
     }
@@ -176,15 +177,24 @@ class _AssistantScreenState extends State<AssistantScreen> {
       ));
     } on SmartAssistantUnavailable catch (e) {
       _addReply(_ChatMessage(
-        text: '${local.message}${_unavailableNote(e)}',
+        text: '${_phoneFallback(text, local)}${_unavailableNote(e)}',
         isAssistant: true,
         sentAt: DateTime.now(),
       ));
     } catch (_) {
-      _addReply(_ChatMessage(text: local.message, isAssistant: true, sentAt: DateTime.now()));
+      _addReply(_ChatMessage(text: _phoneFallback(text, local), isAssistant: true, sentAt: DateTime.now()));
     } finally {
       if (mounted) setState(() => _thinking = false);
     }
+  }
+
+  /// When the server can't be reached, the phone answers only what its own
+  /// summary really holds, so it never passes off today's figures as an
+  /// answer about utang or another day.
+  String _phoneFallback(String text, AssistantReply local) {
+    if (local.intent != AssistantIntent.unknown && !needsStoreLookup(text)) return local.message;
+    return "I can't answer that from this phone's summary, and the store server isn't available right now. "
+        '${local.intent == AssistantIntent.unknown ? local.message : ''}'.trim();
   }
 
   String _unavailableNote(SmartAssistantUnavailable e) {

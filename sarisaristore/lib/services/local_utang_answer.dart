@@ -4,15 +4,22 @@ import '../core/utang_lookup.dart';
 import '../data/database/database_helper.dart';
 import 'utang_service.dart';
 
-/// Utang answers from this phone's own data, used when the store assistant
-/// on the server can't be reached.
+/// Utang answers from this phone's own data. The phone answers first; the
+/// store assistant on the server is asked only when the phone can't.
 class LocalUtangAnswer {
   LocalUtangAnswer({sqflite.Database? database}) : _override = database;
   final sqflite.Database? _override;
 
   Future<sqflite.Database> get _db async => _override ?? await DatabaseHelper.instance.database;
 
-  Future<String> answer(String question) async {
+  Future<String> answer(String question) async =>
+      await tryAnswer(question) ??
+      'I couldn\'t find a customer named "${nameInQuestion(question)}" on this phone. '
+          'Check the spelling, or open Utang to see everyone.';
+
+  /// The answer from this phone's data, or null when the phone can't answer
+  /// (the question names a customer the phone doesn't have).
+  Future<String?> tryAnswer(String question) async {
     final utang = UtangService(database: _override);
     final name = nameInQuestion(question);
     if (name == null) return _owingList(await utang.customers(owingOnly: true));
@@ -22,10 +29,7 @@ class LocalUtangAnswer {
       for (final c in all) (c, nameScore(name, c.name)),
     ]..sort((a, b) => b.$2.compareTo(a.$2));
     final matches = ranked.where((r) => r.$2 >= 0.5).toList();
-    if (matches.isEmpty) {
-      return 'I couldn\'t find a customer named "$name" on this phone. '
-          'Check the spelling, or open Utang to see everyone.';
-    }
+    if (matches.isEmpty) return null;
     final best = matches.first;
     final close = matches.where((r) => r.$2 >= best.$2 - 0.05).toList();
     if (close.length > 1 && best.$2 < 1) {
