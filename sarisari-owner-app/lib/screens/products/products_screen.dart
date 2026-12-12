@@ -5,6 +5,7 @@ import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/product_photo.dart';
 import '../../widgets/branch_switcher.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
@@ -240,15 +241,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       ),
                       child: Row(
                         children: [
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              color: OwnerTheme.primary.withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(Icons.inventory_2_outlined,
-                                color: OwnerTheme.primary, size: 20),
+                          ProductPhoto(
+                            productId: p['liveId'] as String?,
+                            version: (p['imageUpdatedAt'] ?? '').toString(),
                           ),
                           const SizedBox(width: 12),
                           Expanded(

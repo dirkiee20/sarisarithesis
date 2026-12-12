@@ -351,6 +351,7 @@ router.get(
       pool.query(
         `SELECT p.id, p.name, p.category, p.barcode, p.description,
                 p.cost_price::float, p.selling_price::float, p.is_deleted,
+                p.image_updated_at,
                 COALESCE(bs.stock, 0)::int AS stock, bs.stock IS NOT NULL AS tracked,
                 GREATEST(p.seq, COALESCE(bs.seq, 0)) AS seq
          FROM live_products p
@@ -597,6 +598,7 @@ router.get(
     const result = await pool.query(
       `SELECT p.id, p.name, p.category, p.barcode, p.description,
               p.selling_price::float, p.cost_price::float,
+              p.image_updated_at,
               COALESCE(SUM(bs.stock), 0)::int AS stock,
               MAX(bs.updated_at) AS stock_updated_at,
               COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock)
@@ -862,10 +864,110 @@ router.post(
   })
 );
 
+const IMAGE_TYPES = {
+  'image/jpeg': [0xff, 0xd8, 0xff],
+  'image/png': [0x89, 0x50, 0x4e, 0x47],
+  'image/webp': [0x52, 0x49, 0x46, 0x46],
+};
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+
+/** A product picture sent as a data URL ("data:image/jpeg;base64,..."). */
+function parseProductImage(value) {
+  const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(String(value || ''));
+  if (!match) throw httpError(422, 'The picture must be a JPG, PNG or WebP image.');
+  const data = Buffer.from(match[2], 'base64');
+  if (data.length === 0) throw httpError(422, 'The picture is empty.');
+  if (data.length > MAX_IMAGE_BYTES) throw httpError(413, 'The picture is too large. Use one under 2 MB.');
+  if (!IMAGE_TYPES[match[1]].every((byte, i) => data[i] === byte)) {
+    throw httpError(422, 'The picture file is not a valid image.');
+  }
+  return { mime: match[1], data };
+}
+
+async function liveProductId(req) {
+  const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
+  if (!productId) throw httpError(404, 'Product not found');
+  const found = await pool.query(
+    'SELECT 1 FROM live_products WHERE id = $1 AND tenant_id = $2 AND NOT is_deleted',
+    [productId, req.tenantId]
+  );
+  if (found.rowCount === 0) throw httpError(404, 'Product not found');
+  return productId;
+}
+
+/** PUT /api/live/products/:id/image { image: "data:image/jpeg;base64,..." } */
+router.put(
+  '/products/:id/image',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const productId = await liveProductId(req);
+    const { mime, data } = parseProductImage(req.body?.image);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO live_product_images (product_id, tenant_id, mime, image, updated_at)
+         VALUES ($1, $2, $3, $4, NOW())
+         ON CONFLICT (product_id) DO UPDATE SET mime = EXCLUDED.mime, image = EXCLUDED.image, updated_at = NOW()`,
+        [productId, req.tenantId, mime, data]
+      );
+      await client.query(
+        `UPDATE live_products SET image_updated_at = NOW(), updated_by = $3, updated_at = NOW(),
+                seq = nextval('live_change_seq')
+         WHERE id = $1 AND tenant_id = $2`,
+        [productId, req.tenantId, req.user.id]
+      );
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+    res.json({ product: await ownerProduct(req.tenantId, productId) });
+  })
+);
+
+/** DELETE /api/live/products/:id/image — removes the picture. */
+router.delete(
+  '/products/:id/image',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const productId = await liveProductId(req);
+    await pool.query('DELETE FROM live_product_images WHERE product_id = $1 AND tenant_id = $2', [productId, req.tenantId]);
+    await pool.query(
+      `UPDATE live_products SET image_updated_at = NULL, updated_by = $3, updated_at = NOW(),
+              seq = nextval('live_change_seq')
+       WHERE id = $1 AND tenant_id = $2`,
+      [productId, req.tenantId, req.user.id]
+    );
+    res.json({ product: await ownerProduct(req.tenantId, productId) });
+  })
+);
+
+/** GET /api/live/products/:id/image — the picture's bytes, for anyone in the store. */
+router.get(
+  '/products/:id/image',
+  asyncHandler(async (req, res) => {
+    const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
+    if (!productId) throw httpError(404, 'Product not found');
+    const result = await pool.query(
+      'SELECT mime, image FROM live_product_images WHERE product_id = $1 AND tenant_id = $2',
+      [productId, req.tenantId]
+    );
+    if (result.rows.length === 0) throw httpError(404, 'This product has no picture.');
+    res.set('Content-Type', result.rows[0].mime);
+    res.set('Cache-Control', 'private, max-age=86400');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.send(result.rows[0].image);
+  })
+);
+
 async function ownerProduct(tenantId, productId) {
   const result = await pool.query(
     `SELECT p.id, p.name, p.category, p.barcode, p.description, p.is_deleted,
             p.cost_price::float, p.selling_price::float,
+            p.image_updated_at,
             COALESCE(SUM(bs.stock), 0)::int AS stock,
             COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock)
               ORDER BY b.is_main DESC, b.name) FILTER (WHERE bs.branch_id IS NOT NULL), '[]') AS branches

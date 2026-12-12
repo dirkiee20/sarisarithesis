@@ -6,6 +6,7 @@ import '../../core/branch_scope.dart';
 import '../../core/live_service.dart';
 import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/product_photo.dart';
 import 'product_form_screen.dart';
 
 /// One product: prices, stock at each branch, and why the stock moved.
@@ -57,6 +58,30 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   String get _name => _product?.name ?? (widget.product['name'] ?? '').toString();
   String get _category => _product?.category ?? (widget.product['category'] ?? '').toString();
   int get _totalStock => _product?.stock ?? (widget.product['stock'] as int? ?? 0);
+  String get _imageVersion => _product?.imageUpdatedAt ?? (widget.product['imageUpdatedAt'] ?? '').toString();
+
+  void _showPhoto() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(24),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        child: GestureDetector(
+          onTap: () => Navigator.pop(ctx),
+          child: LayoutBuilder(
+            builder: (_, c) => ProductPhoto(
+              productId: _liveId,
+              version: _imageVersion,
+              size: c.maxWidth,
+              radius: 0,
+              iconSize: 40,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Stock at every active branch (0 where the product was never stocked),
   /// limited to the selected branch when the owner picked one.
@@ -199,14 +224,15 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               // Header
               _Card(
                 child: Row(children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: OwnerTheme.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
+                  GestureDetector(
+                    onTap: _imageVersion.isEmpty ? null : _showPhoto,
+                    child: ProductPhoto(
+                      productId: _liveId,
+                      version: _imageVersion,
+                      size: 56,
+                      radius: 12,
+                      iconSize: 24,
                     ),
-                    child: const Icon(Icons.inventory_2_outlined, color: OwnerTheme.primary, size: 22),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

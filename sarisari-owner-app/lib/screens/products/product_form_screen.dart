@@ -6,8 +6,10 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/branch_scope.dart';
 import '../../core/live_service.dart';
 import '../../core/owner_data_service.dart';
+import '../../core/photo_resize.dart';
 import '../../core/product_scan_service.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/product_photo.dart';
 
 const _defaultCategories = [
   'Snacks',
@@ -65,7 +67,19 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   List<String> _scanNotes = const [];
   String? _scanWarning;
 
+  // Product picture
+  ProductPicture? _photo;
+  bool _removePhoto = false;
+  bool _pickingPhoto = false;
+  String? _photoError;
+
+  /// Set when a new product was saved but its photo did not upload, so a
+  /// retry updates it instead of adding it twice.
+  String? _savedId;
+
   bool get _editing => widget.product != null;
+  bool get _hasSavedPhoto => (widget.product?.hasImage ?? false) && !_removePhoto;
+  bool get _hasPhoto => _photo != null || _hasSavedPhoto;
 
   @override
   void initState() {
@@ -113,17 +127,179 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         .toList();
   }
 
+  Future<XFile?> _pick(ImageSource source) => widget.pickImage != null
+      ? widget.pickImage!(source)
+      : ImagePicker().pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+
+  String _openFailed(ImageSource source) =>
+      'Could not open the ${source == ImageSource.camera ? 'camera' : 'gallery'}. Check the app\'s permissions.';
+
+  // ── Product picture ──────────────────────────────────────────────────────
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    XFile? file;
+    try {
+      file = await _pick(source);
+    } catch (_) {
+      setState(() => _photoError = _openFailed(source));
+      return;
+    }
+    if (file == null || !mounted) return;
+    setState(() {
+      _pickingPhoto = true;
+      _photoError = null;
+    });
+    await _usePhoto(await file.readAsBytes());
+  }
+
+  /// Shrinks [bytes] and makes it the product picture.
+  Future<void> _usePhoto(Uint8List bytes) async {
+    ProductPicture? picture;
+    try {
+      picture = await shrinkProductPicture(bytes);
+    } catch (_) {
+      picture = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _pickingPhoto = false;
+      if (picture == null) {
+        _photoError = 'That file is not a photo the app can read. Try a JPG or PNG.';
+      } else {
+        _photo = picture;
+        _photoError = null;
+      }
+    });
+  }
+
+  void _clearPhoto() => setState(() {
+        _photo = null;
+        _removePhoto = true;
+        _photoError = null;
+      });
+
+  Widget _photoCard() {
+    final p = widget.product;
+    return _Section(children: [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 76,
+              height: 76,
+              child: _pickingPhoto
+                  ? Container(
+                      decoration: BoxDecoration(
+                        color: OwnerTheme.surfaceVariant,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      alignment: Alignment.center,
+                      child: const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: OwnerTheme.primary)),
+                    )
+                  : ProductPhoto(
+                      key: const Key('product-photo-preview'),
+                      productId: _hasSavedPhoto ? p?.id : null,
+                      version: _hasSavedPhoto ? p!.imageUpdatedAt : '',
+                      bytes: _photo?.bytes,
+                      size: 76,
+                      radius: 12,
+                      iconSize: 28,
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(children: [
+                      const TextSpan(text: 'Photo'),
+                      TextSpan(
+                          text: '  optional',
+                          style: GoogleFonts.inter(
+                              fontSize: 11, fontWeight: FontWeight.w500, color: OwnerTheme.textMuted)),
+                    ]),
+                    style: GoogleFonts.inter(
+                        fontSize: 12.5, fontWeight: FontWeight.w600, color: OwnerTheme.textSecondary),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _hasPhoto ? 'Shown in your product list.' : 'Add a picture so the product is easy to spot.',
+                    style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textMuted),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 6, children: [
+                    _smallButton(
+                      key: const Key('photo-camera'),
+                      icon: Icons.photo_camera_outlined,
+                      label: 'Camera',
+                      onTap: _pickingPhoto ? null : () => _pickPhoto(ImageSource.camera),
+                    ),
+                    _smallButton(
+                      key: const Key('photo-gallery'),
+                      icon: Icons.photo_library_outlined,
+                      label: 'Gallery',
+                      onTap: _pickingPhoto ? null : () => _pickPhoto(ImageSource.gallery),
+                    ),
+                    if (_hasPhoto)
+                      _smallButton(
+                        key: const Key('photo-remove'),
+                        icon: Icons.close_rounded,
+                        label: 'Remove',
+                        danger: true,
+                        onTap: _pickingPhoto ? null : _clearPhoto,
+                      ),
+                  ]),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (_photoError != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(_photoError!, style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.error)),
+        ),
+    ]);
+  }
+
+  Widget _smallButton({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+    bool danger = false,
+  }) {
+    final color = danger ? OwnerTheme.error : OwnerTheme.primary;
+    return OutlinedButton.icon(
+      key: key,
+      onPressed: onTap,
+      icon: Icon(icon, size: 16, color: color),
+      label: Text(label, style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: color)),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        side: BorderSide(color: color.withValues(alpha: 0.4)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+
   // ── Scan product ─────────────────────────────────────────────────────────
 
   Future<void> _scan(ImageSource source) async {
     XFile? file;
     try {
-      file = widget.pickImage != null
-          ? await widget.pickImage!(source)
-          : await ImagePicker().pickImage(source: source, maxWidth: 1600, maxHeight: 1600, imageQuality: 80);
+      file = await _pick(source);
     } catch (e) {
-      setState(() => _scanWarning =
-          'Could not open the ${source == ImageSource.camera ? 'camera' : 'gallery'}. Check the app\'s permissions.');
+      setState(() => _scanWarning = _openFailed(source));
       return;
     }
     if (file == null || !mounted) return;
@@ -159,6 +335,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         return;
       }
       _applyScan(result);
+      // The scan photo doubles as the product picture unless one was chosen.
+      if (!_hasPhoto) {
+        setState(() => _pickingPhoto = true);
+        await _usePhoto(bytes);
+      }
     } on ProductScanException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -217,6 +398,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         'This looks like "${scan.existingName}", which is already in your products. To add stock to it, open it from Products instead.',
       if (scan.confidence == 'low') 'Some details were hard to read. Check them before saving.',
       if (scan.photoIssue != null) scan.photoIssue!,
+      if (scan.onDevice) 'Read by your trained product model on this phone; no photo scan was used.',
+      if (scan.category == null) 'Pick a category.',
       'Enter the cost and selling price.',
       if (scan.scanLimit != null) '${scan.scansUsed} of ${scan.scanLimit} photo scans used this month.',
     ];
@@ -333,17 +516,36 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _saving = true;
       _error = null;
     });
+    final existingId = widget.product?.id ?? _savedId;
+    LiveProduct saved;
     try {
-      final saved = _editing
-          ? await _live.updateProduct(widget.product!.id, draft)
+      saved = existingId != null
+          ? await _live.updateProduct(existingId, draft)
           : await _live.createProduct(draft);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = OwnerDataService.errorMessage(e, fallback: 'Could not save the product.');
+      });
+      return;
+    }
+    try {
+      if (_photo != null) {
+        saved = await _live.setImage(saved.id, _photo!.bytes, _photo!.mediaType);
+      } else if (_removePhoto && saved.hasImage) {
+        saved = await _live.removeImage(saved.id);
+      }
+      ProductPhoto.evict(saved.id);
       if (!mounted) return;
       Navigator.pop(context, saved);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = OwnerDataService.errorMessage(e, fallback: 'Could not save the product.');
+        _savedId = saved.id;
+        final why = OwnerDataService.errorMessage(e, fallback: 'Check your connection.');
+        _error = 'The product was saved, but the photo did not upload. $why Tap save to try again.';
       });
     }
   }
@@ -375,6 +577,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               _scanCard(),
               const SizedBox(height: 12),
             ],
+            _photoCard(),
+            const SizedBox(height: 12),
             _Section(children: [
               _Field(
                 label: 'Name',
@@ -548,7 +752,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               child: _saving
                   ? const SizedBox(
                       width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : Text(_editing ? 'Save changes' : 'Add product'),
+                  : Text(_editing || _savedId != null ? 'Save changes' : 'Add product'),
             ),
           ),
         ),

@@ -20,6 +20,7 @@ npm test
 | `offline-sync.test.js` | Two phones selling the last item offline both keep their sale (stock −1, visible to the owner). A repeated upload is not counted twice. The same new product added on two phones becomes one product. |
 | `billing.test.js` | Signing up for a paid plan starts on Free until paid (no free upgrade through the sign-up form), Free lasts one month then pauses the store until it pays, payment screenshots (images only, admin-only viewing), admin plan changes with paid-until and free-until dates, paying by GCash reference, admin confirm and reject, VAT, reused references, grace period, suspension, downgrade to Free, paying while suspended, staff cannot pay. |
 | `photo-scan.test.js` | Scan product (Add product) and restock by photo, with the AI service replaced by a local stand-in: Free stores are refused, the answer is kept inside the store's own categories and products, a product the store already sells is flagged, a photo with no product says why, and both kinds of scan share the monthly limit. |
+| `product-images.test.js` | Product pictures from the owner app: an owner sets, reads and removes a picture; only real JPG, PNG or WebP files under 2 MB are accepted; another store can neither see nor change it; cashiers can see it but not change it. |
 | `support-and-reset.test.js` | Contact form and forgot-password requests reach the admin inbox. Reset links work once. Only admins can read the inbox. |
 
 ## Website (`sarisari-download-web/tests`)
@@ -47,6 +48,19 @@ flutter test test/cart_flow_test.dart
 | File | What it proves |
 | --- | --- |
 | `cart_flow_test.dart` | Selling from Products: swipe right or tap adds one to the cart, swipe left takes one out, the cart never goes above the stock, out-of-stock items are refused, the cart bar shows the count and total. Checkout with Cash and "Exact amount" records one sale and lowers the stock. Utang (Credit) needs no payment amount. Items removed at checkout leave the cart. A product sent straight to checkout opens a one-product sale. |
+
+## Owner app (`sarisari-owner-app/test`)
+
+Widget tests; no server needed. Not run by CI.
+
+```bash
+cd sarisari-owner-app
+flutter test test/product_photo_and_scan_test.dart
+```
+
+| File | What it proves |
+| --- | --- |
+| `product_photo_and_scan_test.dart` | Add product has a photo picker: a picked photo shows and can be removed, and pictures are shrunk to a small JPG. Scan product uses the store's trained model on the phone when one is bundled (no server call), puts a product the store doesn't sell yet first, names one it already sells as saved, and fills the form. The scan photo becomes the product picture. When the model finds nothing it asks the server; without a model the server is used. |
 
 ## Results to report
 

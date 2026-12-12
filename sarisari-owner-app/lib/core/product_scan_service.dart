@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import 'api_client.dart';
+import 'on_device/product_detector.dart';
+import 'on_device/scan_from_detections.dart';
 import 'owner_data_service.dart';
 
 /// Product details read from a photo of the packaging ("Scan product").
@@ -19,7 +21,11 @@ class ProductScan {
     this.photoIssue,
     this.scansUsed = 0,
     this.scanLimit,
+    this.onDevice = false,
   });
+
+  /// Read by the store's trained model on this phone (no photo scan used).
+  final bool onDevice;
 
   /// Empty when no product could be read.
   final String name;
@@ -70,14 +76,52 @@ class ProductScanException implements Exception {
   String toString() => message;
 }
 
-/// Sends a product photo to the server, which reads the packaging. Counts as
-/// one of the store's monthly photo scans (Pro and Enterprise).
+/// Reads a product photo. Uses the store's trained model on the phone when
+/// one is bundled (free, offline); otherwise, or when the model knows none of
+/// the products in the photo, sends it to the server, which reads the
+/// packaging and counts as one of the monthly photo scans (Pro and Enterprise).
 class ProductScanService {
-  const ProductScanService();
+  const ProductScanService({this.detector = bundledProductDetector});
+
+  /// Finds the on-phone model; returns null when there is none.
+  final Future<ProductDetector?> Function() detector;
 
   static const _timeout = Duration(seconds: 90);
 
   Future<ProductScan> scan({
+    required Uint8List imageBytes,
+    required String mediaType,
+    required List<String> categories,
+    List<({String id, String name})> catalog = const [],
+  }) async {
+    ProductDetector? model;
+    try {
+      model = await detector();
+    } catch (_) {
+      model = null;
+    }
+    if (model == null) {
+      return cloudScan(imageBytes: imageBytes, mediaType: mediaType, categories: categories, catalog: catalog);
+    }
+
+    ProductScan local;
+    try {
+      local = scanFromDetections(await model.detect(imageBytes), model.labels, catalog);
+    } catch (e) {
+      throw ProductScanException('The product model on this phone could not read the photo: $e');
+    }
+    if (local.found) return local;
+
+    // Not one of the trained products: let the server read the label, if it can.
+    try {
+      return await cloudScan(imageBytes: imageBytes, mediaType: mediaType, categories: categories, catalog: catalog);
+    } on ProductScanException {
+      return local;
+    }
+  }
+
+  /// Server-side reading of the packaging.
+  Future<ProductScan> cloudScan({
     required Uint8List imageBytes,
     required String mediaType,
     required List<String> categories,

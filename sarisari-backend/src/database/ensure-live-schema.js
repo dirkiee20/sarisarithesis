@@ -39,6 +39,20 @@ async function ensureLiveSchema() {
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_live_products_seq ON live_products(tenant_id, seq)');
 
+  // A product's picture, set from the owner app. Kept apart from the row so
+  // pulling the catalog stays small; image_updated_at tells apps when to
+  // fetch it again.
+  await pool.query('ALTER TABLE live_products ADD COLUMN IF NOT EXISTS image_updated_at TIMESTAMPTZ');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS live_product_images (
+      product_id UUID PRIMARY KEY REFERENCES live_products(id) ON DELETE CASCADE,
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      mime TEXT NOT NULL,
+      image BYTEA NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
   // Two phones may create the same product before they hear of each other.
   // The later id is kept as an alias of the first.
   await pool.query(`

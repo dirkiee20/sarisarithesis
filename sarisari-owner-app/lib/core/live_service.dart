@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 
 import 'api_client.dart';
@@ -276,6 +280,7 @@ class LiveProduct {
         costPrice = _num(j['cost_price']),
         sellingPrice = _num(j['selling_price']),
         stock = _int(j['stock']),
+        imageUpdatedAt = _str(j['image_updated_at']),
         branches = _list(j['branches']).map(BranchStockLine.new).toList();
 
   final String id;
@@ -287,6 +292,10 @@ class LiveProduct {
   final double sellingPrice;
   final int stock;
   final List<BranchStockLine> branches;
+
+  /// When the picture last changed; empty when the product has none.
+  final String imageUpdatedAt;
+  bool get hasImage => imageUpdatedAt.isNotEmpty;
 
   double get margin => sellingPrice <= 0 ? 0 : (sellingPrice - costPrice) / sellingPrice * 100;
 }
@@ -358,6 +367,34 @@ class LiveService {
 
   Future<void> deleteProduct(String id) async {
     await apiClient.delete('/live/products/$id');
+  }
+
+  /// Sets the product's picture (JPG, PNG or WebP, under 2 MB).
+  Future<LiveProduct> setImage(String id, Uint8List bytes, String mediaType) async {
+    final r = await apiClient.put('/live/products/$id/image', data: {
+      'image': 'data:$mediaType;base64,${base64Encode(bytes)}',
+    });
+    return LiveProduct(_map(_map(r.data)['product']));
+  }
+
+  Future<LiveProduct> removeImage(String id) async {
+    final r = await apiClient.delete('/live/products/$id/image');
+    return LiveProduct(_map(_map(r.data)['product']));
+  }
+
+  /// The picture's bytes, or null when the product has none.
+  Future<Uint8List?> imageBytes(String id) async {
+    try {
+      final r = await apiClient.get<List<int>>(
+        '/live/products/$id/image',
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final data = r.data;
+      return data == null ? null : Uint8List.fromList(data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
   }
 
   /// Add or remove units ([delta]) or set the counted stock ([count]).

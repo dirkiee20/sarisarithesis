@@ -126,6 +126,16 @@ flutter build apk --release
 
 `product_labels.txt` must stay paired with the model it was exported with. If they don't match, the app shows an error instead of wrong counts.
 
+### The owner app too
+
+The owner app's **Products → Add product → Scan product** uses the same model.
+
+1. Copy the same two files into `sarisari-owner-app/assets/` (again not into `assets/images/`).
+2. Rebuild the owner app (`flutter build apk --release`).
+3. Scan a trained product. The form says "Read by your trained product model on this phone; no photo scan was used."
+
+If the model finds none of its trained products in the photo, the owner app asks the server to read the label instead, when the server has photo scanning set up. The web version of the owner app can't run the model, so it always uses the server.
+
 ## Adding products later
 
 Photograph and label the new product (step 2 and step 3), add those photos to your dataset, and run the notebook again. Retrain on the **whole** dataset, not only the new photos, so the model doesn't forget the old products.

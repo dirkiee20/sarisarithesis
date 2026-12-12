@@ -240,6 +240,7 @@ class OwnerDataService {
         'stock': stock,
         'status': _stockStatus(stock, 0),
         'stockUpdatedAt': item['stock_updated_at'],
+        'imageUpdatedAt': item['image_updated_at'],
         'branchStock': _mapList(item['branches'])
             .map((b) => {
                   'branchId': _string(b['branchId']),
