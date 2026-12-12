@@ -180,8 +180,14 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
           "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
-          dn="$(sed -n 's/^Signer #1 certificate DN: //p' "$RUNNER_TEMP/certs.txt")"
-          sha="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt")"
+          # apksigner prints "Signer #1 certificate DN: ..." or, for APKs
+          # with only a v2/v3 signature, "V2 Signer: certificate DN: ...".
+          dn="$(grep -m1 'certificate DN: ' "$RUNNER_TEMP/certs.txt" | sed 's/.*certificate DN: //')"
+          sha="$(grep -m1 'certificate SHA-256 digest: ' "$RUNNER_TEMP/certs.txt" | sed 's/.*certificate SHA-256 digest: //')"
+          if [ -z "$dn" ] || [ -z "$sha" ]; then
+            echo "::error::Could not read the signing certificate from apksigner's output."
+            exit 1
+          fi
           expected="$(echo "$EXPECTED_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')"
           echo "### ${{ matrix.title }} APK" >> "$GITHUB_STEP_SUMMARY"
           echo "Signed by: $dn" >> "$GITHUB_STEP_SUMMARY"
