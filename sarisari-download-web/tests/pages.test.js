@@ -177,3 +177,22 @@ test('Windows downloads use the GitHub release links by default', async () => {
   assert.equal(catalog.apps.cashierWindows.available, true);
   assert.equal(catalog.apps.ownerWindows.available, true);
 });
+
+test('the Download Center links to both web apps', async () => {
+  const html = await (await get('/downloads')).text();
+  assert.match(html, /id="web"/);
+  assert.match(html, /href="https:\/\/sarisari-cashier-web-production\.up\.railway\.app"[^>]*target="_blank" rel="noopener"[^>]*>Open Cashier app in browser</);
+  assert.match(html, /href="https:\/\/sarisari-owner-web-production\.up\.railway\.app"[^>]*target="_blank" rel="noopener"[^>]*>Open Owner app in browser</);
+});
+
+test('the home page points to the web apps', async () => {
+  const html = await (await get('/')).text();
+  assert.match(html, /href="\/downloads#web"/);
+});
+
+test('web app links fall back to the live addresses on a bad setting', () => {
+  const { cleanUrl } = require('../lib/pages/web-apps');
+  assert.equal(cleanUrl('https://example.test/', 'x'), 'https://example.test');
+  assert.equal(cleanUrl('javascript:alert(1)', 'https://fallback.test'), 'https://fallback.test');
+  assert.equal(cleanUrl('', 'https://fallback.test'), 'https://fallback.test');
+});
