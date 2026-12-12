@@ -29,6 +29,9 @@ dependencies:
   flutter_slidable: ^4.0.3
   path_provider: ^2.1.2
   share_plus: ^7.2.2
+  # Sale receipts: build the PDF, print it, share it
+  pdf: ^3.13.1
+  printing: ^5.15.1
   mobile_scanner: ^3.5.6
   
   # Database dependencies

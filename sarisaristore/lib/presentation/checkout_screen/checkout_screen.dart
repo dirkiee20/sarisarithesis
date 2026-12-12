@@ -412,6 +412,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  /// After a sale: its receipt, which the cashier can print or share.
+  void _showReceipt(int saleId, {Object? result}) {
+    Navigator.pushReplacementNamed(
+      context,
+      AppRoutes.receipt,
+      arguments: {'transactionId': saleId, 'justSold': true},
+      result: result,
+    );
+  }
+
   Future<void> _completePurchase() async {
     if (_cartItems.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -462,7 +472,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }).toList();
 
       // Create transaction with payment data (this will decrease stock automatically)
-      await _transactionService.createTransaction(
+      final saleId = await _transactionService.createTransaction(
         transactionItems,
         paymentMethod: _selectedPaymentMethod!,
         paymentAmount: _paymentAmount ?? 0,
@@ -474,43 +484,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       HapticFeedback.mediumImpact();
 
-      final change = _changeFor(_cartTotal);
-
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                CustomIconWidget(
-                  iconName: 'check_circle',
-                  color: Colors.white,
-                  size: 18,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _selectedPaymentMethod == 'credit'
-                        ? 'Sold on utang to ${_utangCustomer?.name ?? 'customer'}. Total: ₱${_cartTotal.toStringAsFixed(2)}'
-                        : 'Purchase completed! Total: ₱${_cartTotal.toStringAsFixed(2)}, Change: ₱${change.toStringAsFixed(2)}',
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: AppTheme.successLight,
-            duration: const Duration(seconds: 3),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-
-        // Clear cart and return success
         setState(() {
           _cartItems.clear();
           _paymentAmount = null;
         });
-
-        // Return true to indicate successful purchase
-        Navigator.pop(context, true);
+        // The receipt takes this page's place; the Products tab gets `true`
+        // right away, so it empties its cart and reloads the stock.
+        _showReceipt(saleId, result: true);
       }
     } catch (e) {
       if (mounted) {
@@ -620,7 +601,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         }
       ];
 
-      await _transactionService.createTransaction(
+      final saleId = await _transactionService.createTransaction(
         transactionItems,
         paymentMethod: _selectedPaymentMethod!,
         paymentAmount: _paymentAmount ?? 0,
@@ -632,36 +613,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       HapticFeedback.mediumImpact();
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                CustomIconWidget(
-                  iconName: 'check_circle',
-                  color: Colors.white,
-                  size: 18,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _selectedPaymentMethod == 'credit'
-                        ? 'Sold on utang to ${_utangCustomer?.name ?? 'customer'}. Total: ₱${_singleProductTotal.toStringAsFixed(2)}'
-                        : 'Purchase completed! Total: ₱${_singleProductTotal.toStringAsFixed(2)}, Change: ₱${_changeFor(_singleProductTotal).toStringAsFixed(2)}',
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: AppTheme.successLight,
-            duration: const Duration(seconds: 3),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-
-        // Navigate back
-        Navigator.pop(context);
-      }
+      if (mounted) _showReceipt(saleId);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
