@@ -18,6 +18,8 @@ class ProductScan {
     this.quantity = 0,
     this.confidence = 'medium',
     this.existingName,
+    this.existingId,
+    this.srp,
     this.photoIssue,
     this.scansUsed = 0,
     this.scanLimit,
@@ -37,6 +39,13 @@ class ProductScan {
 
   /// Name of a product the store already sells that looks like the same one.
   final String? existingName;
+
+  /// Id of that product, to look up its saved prices.
+  final String? existingId;
+
+  /// Suggested retail price printed on the pack, in pesos; null when none is
+  /// printed. Never an estimate.
+  final double? srp;
   final String? photoIssue;
   final int scansUsed;
   final int? scanLimit;
@@ -60,10 +69,17 @@ class ProductScan {
       quantity: (product['quantity'] as num?)?.toInt() ?? 0,
       confidence: text(product['confidence']) ?? 'medium',
       existingName: text(existing['name']),
+      existingId: text(existing['ref']),
+      srp: _positive(product['srp']),
       photoIssue: text(data['photoIssue']),
       scansUsed: (usage['used'] as num?)?.toInt() ?? 0,
       scanLimit: (usage['limit'] as num?)?.toInt(),
     );
+  }
+
+  static double? _positive(Object? value) {
+    final n = value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '');
+    return n != null && n.isFinite && n > 0 ? n : null;
   }
 }
 

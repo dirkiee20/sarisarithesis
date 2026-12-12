@@ -10,6 +10,7 @@ import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:sarisari_owner/core/on_device/product_detector.dart';
 import 'package:sarisari_owner/core/on_device/scan_from_detections.dart';
+import 'package:sarisari_owner/core/live_service.dart';
 import 'package:sarisari_owner/core/on_device/yolo_decoder.dart';
 import 'package:sarisari_owner/core/photo_resize.dart';
 import 'package:sarisari_owner/core/product_scan_service.dart';
@@ -102,6 +103,7 @@ void main() {
       final scan = scanFromDetections([box(1, 0.4)], labels, const [(id: 'p1', name: 'Plastic Cup 12oz')]);
       expect(scan.name, 'Plastic Cup 12oz');
       expect(scan.existingName, 'Plastic Cup 12oz');
+      expect(scan.existingId, 'p1');
       expect(scan.confidence, 'low');
     });
 
@@ -150,6 +152,17 @@ void main() {
       expect(service.cloudCalls, 1);
     });
 
+    test('reads the SRP and the matching product from the server answer', () {
+      final scan = ProductScan.fromJson({
+        'product': {'name': 'Bear Brand 33g', 'srp': 14.5, 'quantity': 1},
+        'existing': {'ref': 'p9', 'name': 'Bear Brand Fortified 33g'},
+      });
+      expect(scan.srp, 14.5);
+      expect(scan.existingId, 'p9');
+      expect(ProductScan.fromJson({'product': {'name': 'x', 'srp': null}}).srp, isNull);
+      expect(ProductScan.fromJson({'product': {'name': 'x', 'srp': 0}}).srp, isNull);
+    });
+
     test('no model is bundled in the test build', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       expect(await isProductModelBundled(), isFalse);
@@ -173,13 +186,15 @@ void main() {
       rootBundle.clear();
     });
 
-    Future<void> open(WidgetTester tester, {ProductScanService? scanService, List<ImageSource>? sources}) async {
+    Future<void> open(WidgetTester tester,
+        {ProductScanService? scanService, List<ImageSource>? sources, List<LiveStockItem>? products}) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(
         home: ProductFormScreen(
           scanService: scanService ?? TestScanService(),
+          loadProducts: products == null ? null : () async => products,
           pickImage: (source) async {
             sources?.add(source);
             return XFile.fromData(photo(w: 1200, h: 1200), name: 'product.jpg', mimeType: 'image/jpeg');
@@ -239,6 +254,58 @@ void main() {
       expect(find.textContaining('trained product model on this phone'), findsOneWidget);
       expect(find.textContaining('Pick a category'), findsOneWidget);
       expect(showsPicture(tester), isTrue);
+      await finish(tester);
+    });
+
+    Future<void> showPrices(WidgetTester tester) async {
+      await tester.scrollUntilVisible(find.text('Selling price'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pump();
+    }
+
+    String? helperUnder(WidgetTester tester, String text) {
+      final field = find.ancestor(of: find.text(text), matching: find.byType(TextField)).first;
+      return tester.widget<TextField>(field).decoration?.helperText;
+    }
+
+    testWidgets('an SRP printed on the pack becomes the selling price, marked as such', (tester) async {
+      await open(tester,
+          scanService: TestScanService(cloud: () => ProductScan(name: 'Bear Brand Fortified 33g', srp: 14.5)));
+      await tester.tap(find.text('Take photo'));
+      await settle(tester);
+
+      expect(find.textContaining('Selling price: ₱14.50, the SRP printed on the pack'), findsOneWidget);
+      expect(find.textContaining('Enter the cost, and change the selling price'), findsOneWidget);
+      await showPrices(tester);
+      expect(find.text('14.50'), findsOneWidget);
+      expect(helperUnder(tester, '14.50'), 'SRP printed on the pack');
+
+      await tester.enterText(find.ancestor(of: find.text('14.50'), matching: find.byType(TextField)).first, '15');
+      await tester.pump();
+      expect(helperUnder(tester, '15'), isNull);
+      await finish(tester);
+    });
+
+    testWidgets('a product already in the list fills its saved cost and price', (tester) async {
+      await open(
+        tester,
+        scanService: TestScanService(
+          cloud: () => ProductScan(name: 'Ligo Sardines 155g', existingName: 'Ligo Sardines 155g', existingId: 'p1', srp: 27),
+        ),
+        products: [
+          LiveStockItem({'id': 'p1', 'name': 'Ligo Sardines 155g', 'cost_price': 20, 'selling_price': 25, 'stock': 3}),
+        ],
+      );
+      await tester.tap(find.text('Take photo'));
+      await settle(tester);
+
+      expect(find.textContaining('Check the prices before saving'), findsOneWidget);
+      // The store's own price wins over the SRP, which is pointed out.
+      expect(find.textContaining('The pack shows an SRP of ₱27.00'), findsOneWidget);
+      await showPrices(tester);
+      expect(find.text('20.00'), findsOneWidget);
+      expect(find.text('25.00'), findsOneWidget);
+      expect(helperUnder(tester, '20.00'), 'Saved cost of Ligo Sardines 155g');
+      expect(helperUnder(tester, '25.00'), 'Saved price of Ligo Sardines 155g');
       await finish(tester);
     });
   });

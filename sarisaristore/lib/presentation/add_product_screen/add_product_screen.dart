@@ -65,6 +65,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
   bool _isScanning = false;
   List<String> _scanNotes = const [];
   String? _scanWarning;
+
+  // Prices filled in by Scan product, and where they came from. The note
+  // shows under the field until the cashier changes the amount.
+  String? _costFilled;
+  String? _costNote;
+  String? _priceFilled;
+  String? _priceNote;
   late final ProductService _productService =
       widget.productService ?? ProductService();
 
@@ -288,6 +295,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
       notes.add('Photo used as the product picture');
     }
 
+    final prices = _fillPricesFromScan(product, result.existing, notes);
+
     final checks = <String>[];
     if (product.confidence == 'low') {
       checks.add('Some details were hard to read. Check them before saving.');
@@ -298,9 +307,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
           : 'Pick a category below.');
     }
     if (result.photoIssue != null) checks.add(result.photoIssue!);
-    checks.add(result.onDevice
-        ? 'Enter the cost and selling price. Read on this phone by your trained model: no internet needed, no scan used.'
-        : 'Enter the cost and selling price.');
+    checks.addAll(prices);
+    if (result.onDevice) {
+      checks.add('Read on this phone by your trained model: no internet needed, no scan used.');
+    }
     if (result.scanLimit != null) {
       checks.add('${result.scansUsed} of ${result.scanLimit} photo scans used this month.');
     }
@@ -311,6 +321,62 @@ class _AddProductScreenState extends State<AddProductScreen> {
       _hasUnsavedChanges = true;
     });
     HapticFeedback.lightImpact();
+  }
+
+  /// Fills the prices the store already knows: the saved cost and selling
+  /// price of a matching product in the list, else the SRP printed on the
+  /// pack as the selling price. Never makes a price up. Returns what is left
+  /// for the cashier to check or enter.
+  List<String> _fillPricesFromScan(
+    ScannedProduct product,
+    ProductModel? existing,
+    List<String> notes,
+  ) {
+    // Prices filled by an earlier scan, and not changed since, belong to that
+    // product; clear them so they are not saved with this one.
+    if (_costFilled != null && _costController.text == _costFilled) _costController.clear();
+    if (_priceFilled != null && _priceController.text == _priceFilled) _priceController.clear();
+    _costFilled = _costNote = _priceFilled = _priceNote = null;
+
+    final checks = <String>[];
+    var hasCost = false;
+    var hasPrice = false;
+
+    if (existing != null && existing.costPrice > 0) {
+      _costFilled = existing.costPrice.toStringAsFixed(2);
+      _costController.text = _costFilled!;
+      _costNote = 'Saved cost of ${existing.name}';
+      notes.add('Cost: ₱$_costFilled, saved for ${existing.name}');
+      hasCost = true;
+    }
+    if (existing != null && existing.sellingPrice > 0) {
+      _priceFilled = existing.sellingPrice.toStringAsFixed(2);
+      _priceController.text = _priceFilled!;
+      _priceNote = 'Saved price of ${existing.name}';
+      notes.add('Selling price: ₱$_priceFilled, saved for ${existing.name}');
+      hasPrice = true;
+      final srp = product.srp;
+      if (srp != null && (srp - existing.sellingPrice).abs() >= 0.005) {
+        checks.add('The pack shows an SRP of ₱${srp.toStringAsFixed(2)}.');
+      }
+    } else if (product.srp != null) {
+      _priceFilled = product.srp!.toStringAsFixed(2);
+      _priceController.text = _priceFilled!;
+      _priceNote = 'SRP printed on the pack';
+      notes.add('Selling price: ₱$_priceFilled, the SRP printed on the pack');
+      hasPrice = true;
+    }
+
+    if (hasCost && hasPrice) {
+      checks.add('Check the prices before saving.');
+    } else if (hasPrice) {
+      checks.add('Enter the cost price, and change the selling price if you sell it for a different amount.');
+    } else if (hasCost) {
+      checks.add('Enter the selling price.');
+    } else {
+      checks.add('Enter the cost and selling price.');
+    }
+    return checks;
   }
 
   /// The scanned product looks like one the store already has. Offers to add
@@ -675,6 +741,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 priceController: _priceController,
                 costValidator: _validateCostPrice,
                 priceValidator: _validateSellingPrice,
+                costNote: _costFilled != null && _costController.text == _costFilled
+                    ? _costNote
+                    : null,
+                priceNote: _priceFilled != null && _priceController.text == _priceFilled
+                    ? _priceNote
+                    : null,
               ),
 
               const SizedBox(height: 12),
