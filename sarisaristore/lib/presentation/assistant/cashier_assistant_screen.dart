@@ -3,13 +3,18 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
 import '../../core/cashier_assistant.dart';
+import '../../core/utang_lookup.dart';
 import '../../data/models/expense_model.dart';
 import '../../data/models/product_model.dart';
 import '../../services/analytics_service.dart';
 import '../../services/expense_service.dart';
 import '../../services/file_service.dart';
+import '../../services/local_utang_answer.dart';
 import '../../services/product_service.dart';
+import '../../services/smart_assistant_service.dart';
 import '../../services/transaction_service.dart';
+import 'assistant_actions.dart';
+import 'assistant_cards.dart';
 
 class CashierAssistantScreen extends StatefulWidget {
   const CashierAssistantScreen({super.key});
@@ -24,6 +29,7 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
   final _transactionService = TransactionService();
   final _expenseService = ExpenseService();
   final _analyticsService = AnalyticsService();
+  final _smart = const SmartAssistantService();
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
 
@@ -32,8 +38,11 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
   bool _isLoading = true;
   double _todayRevenue = 0;
   int _todayTransactions = 0;
+  bool _thinking = false;
+  final _notedReasons = <SmartUnavailableReason>{};
 
   static const _quickPrompts = [
+    'who owes utang?',
     'sell 2 coke cash 100',
     'draft only sell 2 coke',
     'add stock 10 coke',
@@ -84,7 +93,8 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
               'Hi. I can complete sales directly when you include product, '
               'quantity, payment method, and amount received. You can also ask '
               'for draft only, add stock, add expense, generate reports, or '
-              'check price and stock.',
+              'check price and stock. Ask about a customer\'s utang too, like '
+              '"how much does Nena owe and for what?"',
             ),
           ];
         }
@@ -121,7 +131,9 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
       _inputController.clear();
     });
 
-    if (reply.canCompleteSale) {
+    if (_goesToSmartAssistant(text, reply)) {
+      await _askSmart(text, reply);
+    } else if (reply.canCompleteSale) {
       await _completeAssistantSale(reply);
     } else if (reply.stockAction?.canExecute == true) {
       await _completeStockAction(reply.stockAction!);
@@ -141,15 +153,66 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
   void _addAssistantMessage(
     String message, {
     List<Map<String, dynamic>>? cartItems,
+    List<Map<String, dynamic>> cards = const [],
+    List<Map<String, dynamic>> actions = const [],
   }) {
     if (!mounted) return;
     setState(() {
       _messages = [
         ..._messages,
-        _ChatMessage.assistant(message, cartItems: cartItems),
+        _ChatMessage.assistant(message, cartItems: cartItems, cards: cards, actions: actions),
       ];
     });
   }
+
+  /// Utang questions, and anything the phone's own parser doesn't know,
+  /// go to the store assistant on the server. Sales, stock and expenses
+  /// stay on the phone.
+  bool _goesToSmartAssistant(String text, CashierAssistantReply reply) {
+    const local = {
+      CashierAssistantIntent.createSale,
+      CashierAssistantIntent.addStock,
+      CashierAssistantIntent.addExpense,
+      CashierAssistantIntent.generateReport,
+      CashierAssistantIntent.greeting,
+      CashierAssistantIntent.help,
+    };
+    if (local.contains(reply.intent)) return false;
+    return isUtangQuestion(text) || reply.intent == CashierAssistantIntent.unknown;
+  }
+
+  Future<void> _askSmart(String text, CashierAssistantReply local) async {
+    final history = <SmartTurn>[
+      for (final m in _messages.reversed.skip(1).take(6).toList().reversed)
+        SmartTurn(m.text, fromUser: !m.isAssistant),
+    ];
+    setState(() => _thinking = true);
+    _scrollToBottom();
+    try {
+      final r = await _smart.ask(text, history);
+      if (!mounted) return;
+      setState(() => _thinking = false);
+      _addAssistantMessage(r.answer, cards: r.cards, actions: r.actions);
+    } on SmartAssistantUnavailable catch (e) {
+      final answer = isUtangQuestion(text)
+          ? await LocalUtangAnswer().answer(text).catchError((_) => local.message)
+          : local.message;
+      if (!mounted) return;
+      setState(() => _thinking = false);
+      final note = _notedReasons.add(e.reason) ? _unavailableNote(e) : null;
+      _addAssistantMessage(note == null ? answer : '$answer\n\n$note');
+    }
+  }
+
+  String? _unavailableNote(SmartAssistantUnavailable e) => switch (e.reason) {
+        SmartUnavailableReason.plan =>
+          'Answered from this phone. Questions about reports and other branches need the Pro plan.',
+        SmartUnavailableReason.offline => 'Answered from this phone because the store server can\'t be reached.',
+        SmartUnavailableReason.limit =>
+          e.message.isNotEmpty ? e.message : 'The store reached today\'s limit for assistant questions.',
+        SmartUnavailableReason.notSetUp => 'Answered from this phone. The smart assistant isn\'t set up on the server yet.',
+        SmartUnavailableReason.error => 'Answered from this phone because the store server had a problem.',
+      };
 
   Future<void> _completeAssistantSale(CashierAssistantReply reply) async {
     try {
@@ -358,11 +421,16 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
                   child: ListView.builder(
                     controller: _scrollController,
                     padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 1.h),
-                    itemCount: _messages.length,
+                    itemCount: _messages.length + (_thinking ? 1 : 0),
                     itemBuilder: (context, index) {
+                      if (index == _messages.length) return const _ThinkingBubble();
                       final message = _messages[index];
                       return _MessageBubble(
                         message: message,
+                        onActionDone: (line) {
+                          _addAssistantMessage(line);
+                          _scrollToBottom();
+                        },
                         onOpenCheckout: message.cartItems == null
                             ? null
                             : () => _openCheckout(message.cartItems!),
@@ -467,10 +535,12 @@ class _StatusDivider extends StatelessWidget {
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
+    required this.onActionDone,
     this.onOpenCheckout,
   });
 
   final _ChatMessage message;
+  final ValueChanged<String> onActionDone;
   final VoidCallback? onOpenCheckout;
 
   @override
@@ -495,7 +565,7 @@ class _MessageBubble extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            SelectableText(
               message.text,
               style: AppTheme.lightTheme.textTheme.bodyMedium?.copyWith(
                 height: 1.35,
@@ -503,6 +573,9 @@ class _MessageBubble extends StatelessWidget {
                 fontWeight: FontWeight.w500,
               ),
             ),
+            for (final card in message.cards) AssistantCard(card: card),
+            if (message.actions.isNotEmpty)
+              AssistantActions(actions: message.actions, onDone: onActionDone),
             if (onOpenCheckout != null) ...[
               const SizedBox(height: 10),
               SizedBox(
@@ -527,6 +600,30 @@ class _MessageBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ThinkingBubble extends StatelessWidget {
+  const _ThinkingBubble();
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppTheme.surfaceLight,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppTheme.dividerLight),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+            const SizedBox(width: 10),
+            Text('Checking the store data…',
+                style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(color: AppTheme.textSecondaryLight)),
+          ]),
+        ),
+      );
 }
 
 class _QuickPromptBar extends StatelessWidget {
@@ -628,16 +725,22 @@ class _ChatMessage {
     required this.text,
     required this.isAssistant,
     this.cartItems,
+    this.cards = const [],
+    this.actions = const [],
   });
 
   factory _ChatMessage.assistant(
     String text, {
     List<Map<String, dynamic>>? cartItems,
+    List<Map<String, dynamic>> cards = const [],
+    List<Map<String, dynamic>> actions = const [],
   }) {
     return _ChatMessage(
       text: text,
       isAssistant: true,
       cartItems: cartItems,
+      cards: cards,
+      actions: actions,
     );
   }
 
@@ -648,4 +751,6 @@ class _ChatMessage {
   final String text;
   final bool isAssistant;
   final List<Map<String, dynamic>>? cartItems;
+  final List<Map<String, dynamic>> cards;
+  final List<Map<String, dynamic>> actions;
 }
