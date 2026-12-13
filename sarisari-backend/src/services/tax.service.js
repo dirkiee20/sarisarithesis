@@ -104,7 +104,11 @@ async function saveTaxSettings(input) {
   for (const key of ['platformBusinessName', 'platformTin', 'platformAddress']) {
     if (input[key] !== undefined) next[key] = String(input[key] || '').trim().slice(0, 200);
   }
-  if (input.platformTin) assertValidTin(next.platformTin);
+  if (input.platformTin) {
+    assertValidTin(next.platformTin);
+    // Store the TIN the way it is printed on invoices (123-456-789-000).
+    next.platformTin = normalizeTin(next.platformTin);
+  }
   if (input.platformTaxType !== undefined) {
     if (!PLATFORM_TAX_TYPES.includes(input.platformTaxType)) {
       const error = new Error('platformTaxType must be vat or non_vat');
