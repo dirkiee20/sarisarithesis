@@ -31,7 +31,7 @@ TransactionItemModel item(int saleId, int productId, String name, int qty, doubl
 CustomerPurchase purchase(int id, List<TransactionItemModel> items, {int day = 1}) => CustomerPurchase(
       sale: TransactionModel(
         id: id,
-        totalAmount: items.fold(0, (s, i) => s + i.subtotal),
+        totalAmount: items.fold<double>(0, (s, i) => s + i.subtotal),
         totalProfit: 0,
         transactionDate: DateTime(2026, 12, day, 10),
       ),

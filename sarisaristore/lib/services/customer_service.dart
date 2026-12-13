@@ -62,7 +62,7 @@ class CustomerSummary {
   final List<CustomerSaleRef> sales;
 
   int get visits => sales.length;
-  double get totalSpent => sales.fold(0, (sum, s) => sum + s.total);
+  double get totalSpent => sales.fold<double>(0, (sum, s) => sum + s.total);
   DateTime? get lastVisit {
     DateTime? last = utang?.lastActivityAt;
     for (final s in sales) {
@@ -221,7 +221,12 @@ List<UsualItem> usualItems(List<CustomerPurchase> purchases, {int minTimes = 2})
       lastPrice: latest[id]!.unitPrice,
     ));
   }
-  result.sort((a, b) => b.times.compareTo(a.times)); // stable: recent first on a tie
+  // Most frequent first; on a tie, the one bought most recently first.
+  final rank = {for (var i = 0; i < order.length; i++) order[i]: i};
+  result.sort((a, b) {
+    final byTimes = b.times.compareTo(a.times);
+    return byTimes != 0 ? byTimes : rank[a.productId]!.compareTo(rank[b.productId]!);
+  });
   return result;
 }
 
@@ -258,8 +263,8 @@ class RebuyPlan {
   final List<Map<String, dynamic>> cartItems;
   final List<RebuyNote> notes;
 
-  int get itemCount => cartItems.fold(0, (n, item) => n + (item['quantity'] as int));
-  double get total => cartItems.fold(
+  int get itemCount => cartItems.fold<int>(0, (n, item) => n + (item['quantity'] as int));
+  double get total => cartItems.fold<double>(
       0, (sum, item) => sum + (item['productModel'] as ProductModel).sellingPrice * (item['quantity'] as int));
 }
 
