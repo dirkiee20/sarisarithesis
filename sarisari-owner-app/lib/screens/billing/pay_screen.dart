@@ -143,6 +143,10 @@ class _PayScreenState extends State<PayScreen> {
         child: ListView(
           padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 4.h),
           children: [
+            if (changing) ...[
+              _PlanChangeNote(from: widget.info.tier, to: _tier),
+              SizedBox(height: 2.h),
+            ],
             const _Step(number: '1', title: 'Send your payment'),
             SizedBox(height: 1.h),
             _Card(children: [
@@ -401,4 +405,48 @@ class _Label extends StatelessWidget {
           color: OwnerTheme.textSecondary,
           fontSize: 12,
           fontWeight: FontWeight.w700));
+}
+
+/// Says how a plan change is paid for: the full price of the new plan, which
+/// starts on the day the payment is confirmed.
+class _PlanChangeNote extends StatelessWidget {
+  const _PlanChangeNote({required this.from, required this.to});
+  final String from;
+  final String to;
+
+  static const _names = {'free': 'Free', 'pro': 'Pro', 'enterprise': 'Enterprise'};
+  static const _rank = {'free': 0, 'pro': 1, 'enterprise': 2};
+
+  @override
+  Widget build(BuildContext context) {
+    final toName = _names[to] ?? to;
+    final fromName = _names[from] ?? from;
+    final text = from == 'free'
+        ? '$toName starts on the day we confirm your payment.'
+        : (_rank[to] ?? 0) > (_rank[from] ?? 0)
+            ? 'You pay the full $toName price. $toName starts on the day we confirm your payment, for a full month. Days left on your $fromName plan are not refunded.'
+            : 'You pay the full $toName price. $toName starts on the day we confirm your payment. Days left on your $fromName plan are not refunded, and your store must fit the $toName limits.';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: OwnerTheme.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: OwnerTheme.primary.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.swap_vert_rounded, color: OwnerTheme.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text,
+                style: GoogleFonts.inter(
+                    fontSize: 12.5,
+                    color: OwnerTheme.textPrimary,
+                    height: 1.4)),
+          ),
+        ],
+      ),
+    );
+  }
 }

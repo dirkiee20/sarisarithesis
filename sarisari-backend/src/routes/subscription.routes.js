@@ -16,6 +16,7 @@ const {
   getBillingSettings,
   submitPayment,
 } = require('../services/billing.service');
+const { assertCanMoveTo, describeChange } = require('../services/plan-change.service');
 
 const router = express.Router();
 // A store suspended for non-payment can still reach these, so it can pay.
@@ -133,6 +134,22 @@ router.post(
   })
 );
 
+// ── GET /api/subscription/change-check?tier=pro ────────────────────────────
+// Before the owner pays for another plan: is it an upgrade or a downgrade,
+// what it costs, and for a downgrade, what to reduce first.
+router.get(
+  '/change-check',
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const tier = String(req.query.tier || '');
+    if (!['free', 'pro', 'enterprise'].includes(tier)) {
+      return res.status(400).json({ error: 'Choose the Free, Pro or Enterprise plan.' });
+    }
+    const current = await pool.query('SELECT subscription_tier FROM tenants WHERE id = $1', [req.tenantId]);
+    res.json(await describeChange(req.tenantId, current.rows[0]?.subscription_tier || 'free', tier));
+  })
+);
+
 // ── GET /api/subscription/plans ────────────────────────────────────────────
 router.get('/plans', (_req, res) => {
   res.json(planMatrix());
@@ -195,6 +212,7 @@ router.post(
     }
 
     if (immediate) {
+      await assertCanMoveTo(req.tenantId, current.subscription_tier, 'free');
       await pool.query(
         `UPDATE tenants
          SET subscription_tier = 'free',
@@ -259,6 +277,7 @@ router.post(
     if (current.subscription_status === 'suspended' || current.subscription_status === 'cancelled') {
       return res.status(403).json({ error: 'Account cannot activate Free plan while suspended or closed.' });
     }
+    await assertCanMoveTo(req.tenantId, current.subscription_tier, 'free');
 
     await pool.query(
       `UPDATE tenants

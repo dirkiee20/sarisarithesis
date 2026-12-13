@@ -33,6 +33,8 @@ const errorHandler = (err, req, res, next) => {
   const status = err.status || err.statusCode || 500;
   res.status(status).json({
     error: err.message || 'Internal server error',
+    // e.g. a refused downgrade lists what to reduce.
+    ...(Array.isArray(err.problems) ? { code: err.code, problems: err.problems } : {}),
   });
 };
 

@@ -81,7 +81,64 @@ class _BillingScreenState extends State<BillingScreen> {
     final tier = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => PlansScreen(currentTier: info.tier)),
     );
-    if (tier != null) await _pay(tier: tier);
+    if (tier == null || !mounted) return;
+    // A downgrade waits until the store fits the smaller plan.
+    PlanChange? change;
+    try {
+      change = await const BillingService().changeCheck(tier);
+    } catch (_) {
+      // The server checks again when the payment is sent.
+    }
+    if (!mounted) return;
+    if (change != null && !change.allowed) {
+      await _showDowngradeBlocked(tier, change);
+      return;
+    }
+    await _pay(tier: tier);
+  }
+
+  Future<void> _showDowngradeBlocked(String tier, PlanChange change) {
+    final name = tier == 'pro' ? 'Pro' : tier == 'free' ? 'Free' : 'Enterprise';
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text("You can't switch to $name yet"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+                'Your store uses more than the $name plan allows. Reduce these first, then try again:',
+                style: GoogleFonts.inter(fontSize: 13.5)),
+            const SizedBox(height: 10),
+            ...change.problems.map((p) => Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 2),
+                        child: Icon(Icons.remove_circle_outline_rounded,
+                            size: 16, color: OwnerTheme.warning),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: Text(p,
+                              style: GoogleFonts.inter(
+                                  fontSize: 13,
+                                  color: OwnerTheme.textSecondary))),
+                    ],
+                  ),
+                )),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('OK')),
+        ],
+      ),
+    );
   }
 
   @override

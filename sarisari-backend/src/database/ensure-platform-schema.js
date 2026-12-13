@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const { backfillPurposes } = require('../services/plan-change.service');
 
 /**
  * Billing, rules enforcement, tax and usage tables. Idempotent: safe to run
@@ -145,6 +146,13 @@ async function ensurePlatformSchema() {
     CREATE INDEX IF NOT EXISTS idx_payment_submissions_status
     ON payment_submissions(status, created_at)
   `);
+  // What each payment is for, so the admin isn't left guessing:
+  // new | renewal | upgrade | downgrade, and the plan the store was on.
+  await pool.query(`
+    ALTER TABLE payment_submissions
+      ADD COLUMN IF NOT EXISTS purpose TEXT,
+      ADD COLUMN IF NOT EXISTS from_tier TEXT
+  `);
 
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_subscription_payments_tenant
@@ -282,6 +290,9 @@ async function ensurePlatformSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+
+  // Payments sent before purposes were recorded get a best guess.
+  await backfillPurposes(pool);
 }
 
 module.exports = ensurePlatformSchema;

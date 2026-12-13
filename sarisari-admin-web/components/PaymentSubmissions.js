@@ -5,6 +5,31 @@ import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 
+const PLAN_NAMES = { free: 'Free', pro: 'Pro', enterprise: 'Enterprise' };
+const planName = (tier) => PLAN_NAMES[tier] || tier || '';
+
+/**
+ * What a payment is for, from the purpose the server recorded when the owner
+ * sent it: a new subscription, a renewal, an upgrade or a downgrade.
+ */
+export function paymentPurpose(s) {
+  const to = planName(s.tier);
+  const from = planName(s.from_tier);
+  const months = `${s.months} month${Number(s.months) === 1 ? '' : 's'}`;
+  switch (s.purpose) {
+    case 'new':
+      return { label: 'New subscription', badge: 'badge-blue', detail: `${to} · ${months}`, sentence: `a new ${to} subscription` };
+    case 'renewal':
+      return { label: 'Renewal', badge: 'badge-green', detail: `${to} · ${months}`, sentence: `renewing ${to}` };
+    case 'upgrade':
+      return { label: 'Upgrade', badge: 'badge-purple', detail: `${from ? `${from} → ` : ''}${to} · ${months}`, sentence: `upgrading ${from ? `from ${from} ` : ''}to ${to}` };
+    case 'downgrade':
+      return { label: 'Downgrade', badge: 'badge-amber', detail: `${from ? `${from} → ` : ''}${to} · ${months}`, sentence: `downgrading ${from ? `from ${from} ` : ''}to ${to}` };
+    default:
+      return { label: 'Payment', badge: 'badge-gray', detail: `${to} · ${months}`, sentence: `the ${to} plan` };
+  }
+}
+
 /**
  * Payments owners sent from the app, waiting for an admin to check the
  * reference against GCash or the bank. Confirming records the payment
@@ -18,7 +43,7 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
   const [error, setError] = useState('');
 
   const confirm = async (s) => {
-    if (!window.confirm(`Confirm ${formatCurrency(s.amount)} from ${s.business_name || 'this store'} (ref ${s.reference})?`)) return;
+    if (!window.confirm(`Confirm ${formatCurrency(s.amount)} from ${s.business_name || 'this store'} for ${paymentPurpose(s).sentence} (ref ${s.reference})?`)) return;
     setBusy(s.id);
     setError('');
     try {
@@ -46,7 +71,7 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
             <tr>
               <th>Sent</th>
               {showStore && <th>Store</th>}
-              <th>Plan</th>
+              <th>Purpose</th>
               <th>Method</th>
               <th>Reference</th>
               <th>Screenshot</th>
@@ -74,7 +99,10 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
                       </div>
                     </td>
                   )}
-                  <td style={{ textTransform: 'capitalize' }}>{s.tier} · {s.months} mo</td>
+                  <td>
+                    <span className={`badge plain ${paymentPurpose(s).badge}`}>{paymentPurpose(s).label}</span>
+                    <div className="cell-sub">{paymentPurpose(s).detail}</div>
+                  </td>
                   <td style={{ textTransform: 'capitalize' }}>{s.method}</td>
                   <td><code>{s.reference}</code></td>
                   <td>
@@ -149,6 +177,7 @@ function ReceiptModal({ submission, busy, onClose, onConfirm, onReject }) {
         </div>
         <div className="muted" style={{ marginBottom: 12 }}>
           {submission.business_name ? `${submission.business_name} · ` : ''}
+          {paymentPurpose(submission).label}: {paymentPurpose(submission).detail} ·{' '}
           {formatCurrency(submission.amount)} · <span style={{ textTransform: 'capitalize' }}>{submission.method}</span> · ref <code>{submission.reference}</code>
           {submission.paid_on ? ` · paid ${formatDate(submission.paid_on)}` : ''}
         </div>
@@ -207,7 +236,7 @@ function RejectModal({ submission, onClose, onDone }) {
         </div>
         {error && <div className="error-banner" style={{ marginBottom: 12 }}>{error}</div>}
         <div className="muted" style={{ marginBottom: 14 }}>
-          {formatCurrency(submission.amount)} · {submission.method} · ref {submission.reference}
+          {paymentPurpose(submission).label} ({paymentPurpose(submission).detail}) · {formatCurrency(submission.amount)} · {submission.method} · ref {submission.reference}
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
           {REASONS.map((r) => (

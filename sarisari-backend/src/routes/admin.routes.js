@@ -259,8 +259,11 @@ router.get(
 
     const [paymentsResult, violationsResult, eventsResult, submissionsResult] = await Promise.all([
       pool.query(
-        `SELECT * FROM subscription_payments WHERE tenant_id = $1
-         ORDER BY paid_at DESC LIMIT 24`,
+        `SELECT p.*, s.purpose, s.from_tier
+         FROM subscription_payments p
+         LEFT JOIN payment_submissions s ON s.payment_id = p.id
+         WHERE p.tenant_id = $1
+         ORDER BY p.paid_at DESC LIMIT 24`,
         [req.params.id]
       ),
       pool.query(
