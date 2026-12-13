@@ -115,6 +115,14 @@ async function ensureLiveSchema() {
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$
   `);
+  // Only pre-upgrade shifts may finish uploading their old offline queue.
+  await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS legacy_sales BOOLEAN NOT NULL DEFAULT TRUE');
+  await pool.query('ALTER TABLE shifts ALTER COLUMN legacy_sales SET DEFAULT FALSE');
+  await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS selling_device UUID');
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_branch_seller
+    ON shifts(branch_id) WHERE status = 'open' AND selling_device IS NOT NULL
+  `);
   // Running totals the phone on shift reports, so a manager or the owner can
   // see an open shift's sales before it ends.
   await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS totals_updated_at TIMESTAMPTZ');

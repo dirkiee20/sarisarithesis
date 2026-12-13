@@ -24,6 +24,15 @@ class TransactionRepository {
     final db = await _dbHelper.database;
 
     return await db.transaction((txn) async {
+      // The same transaction locks the register through the inventory write
+      // and outbox inserts. A handover either precedes or follows all of it.
+      String? deviceId;
+      if (live != null) {
+        final register = await txn.query('checkout_device',
+            columns: ['device'], where: 'id = 1 AND selling_shift = ?', whereArgs: [shiftId]);
+        if (register.isEmpty) throw Exception('Checkout has moved. Take checkout before selling.');
+        deviceId = register.single['device'] as String;
+      }
       double totalAmount = 0;
       double totalProfit = 0;
       final resolvedItems = <TransactionItemModel>[];
@@ -138,6 +147,7 @@ class TransactionRepository {
               'productId': await Outbox.serverIdFor(txn, item.productId),
               'delta': -item.quantity,
               'reason': 'sale',
+              'deviceId': deviceId,
               'reference': transaction.transactionNumber,
               if (shiftId != null) 'shiftId': shiftId,
               'occurredAt': now,
@@ -165,6 +175,8 @@ class TransactionRepository {
             owed,
             reference: transaction.transactionNumber,
             items: lines,
+            sellingDevice: deviceId,
+            sellingShift: shiftId,
             executor: txn,
             context: live,
           );

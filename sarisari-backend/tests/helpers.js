@@ -196,3 +196,13 @@ async function login(api, email, password) {
 }
 
 module.exports = { startServer, client, sql, unique, registerStore, adminToken, setPlan, login, ADMIN };
+
+// Use the same shift and device binding as a phone taking checkout.
+module.exports.startSelling = async (api, token, branchId) => {
+  const deviceId = crypto.randomUUID();
+  const opened = await api('POST', '/api/live/shifts/start', { token, body: { branchId, deviceId, openingCash: 0 } });
+  const shiftId = opened.data.shift.id;
+  const claim = await api('POST', '/api/live/shifts/' + shiftId + '/selling', { token, body: { branchId, deviceId } });
+  if (claim.status !== 200) throw Error(JSON.stringify(claim.data));
+  return { shiftId, deviceId };
+};

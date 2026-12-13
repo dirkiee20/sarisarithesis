@@ -330,6 +330,40 @@ class _OnShiftState extends State<_OnShift> {
           ]),
         ),
         const SizedBox(height: 16),
+        ListenableBuilder(
+          listenable: ShiftService.instance,
+          builder: (context, _) {
+            final service = ShiftService.instance;
+            return Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(service.canSell ? 'Checkout active' : 'Checkout on hold',
+                      style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(service.checkoutStatus),
+                  if (service.canSell)
+                    const Text('End this shift online to hand over checkout after all sales sync.')
+                  else
+                    TextButton.icon(
+                      icon: const Icon(Icons.point_of_sale),
+                      label: const Text('Take checkout'),
+                      onPressed: () async {
+                        try {
+                          await service.takeCheckout();
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_error(e))));
+                          }
+                        }
+                      },
+                    ),
+                ]),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
         if (t != null) _TotalsCard(totals: t),
         const SizedBox(height: 12),
         Row(children: [

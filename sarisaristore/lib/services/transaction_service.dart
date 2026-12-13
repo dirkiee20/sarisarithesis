@@ -51,12 +51,19 @@ class TransactionService {
     );
 
     // The repository resolves prices and updates stock inside one local DB transaction.
+    final shifts = ShiftService.instance;
+    await shifts.takeCheckout();
     final live = await LiveContext.load();
+    final shift = shifts.current;
+    if (live == null || shift == null || !shifts.canSell || shift.userId != live.userId ||
+        (live.branchId != null && live.branchId != shift.branchId)) {
+      throw Exception('Take checkout on your own shift in this branch first.');
+    }
     final transactionId = await _transactionRepository.createTransaction(
       transaction,
       transactionItems,
       live: live,
-      shiftId: ShiftService.instance.current?.id,
+      shiftId: shift.id,
       customerId: customerId,
     );
 

@@ -186,17 +186,24 @@ void main() {
     expect(await stockOf('Ligo Sardines'), 16);
     expect((await UtangService().customer(rosa.id))!.balance, 70);
 
-    // A sale made on this phone before it reaches the server is not lost
-    // when the next pull arrives.
-    await backup.db.update('products', {'stock': 15}, where: 'name = ?', whereArgs: ['Ligo Sardines']);
-    await Outbox.add(backup.db, 'movement', {
-      'id': newLiveId(),
-      'productId': (await backup.db.query('products', where: "name = 'Ligo Sardines'")).first['server_id'],
-      'delta': -1, 'reason': 'sale',
-    }, branchKey: '');
+    // Same login and shift, different device: no second offline grant.
+    expect(ShiftService.instance.canSell, isFalse);
+    await expectLater(ShiftService.instance.takeCheckout(), throwsException);
+    expect(await stockOf('Ligo Sardines'), 16);
+
+    // The assigned phone keeps checkout through restart and network loss.
+    await use(counter);
+    expect(ShiftService.instance.canSell, isTrue);
     LiveSyncService.instance.api = _PullOnly(const DioLiveApi());
-    await LiveSyncService.instance.syncNow();
-    expect(await stockOf('Ligo Sardines'), 15, reason: 'server 16 plus this phone\'s unsent -1');
+    await TransactionService().createTransaction(
+      [{'productId': await productId('Ligo Sardines'), 'quantity': 1}],
+      paymentMethod: 'cash', paymentAmount: 25,
+    );
+    await LiveSyncService.instance.idle();
+    expect(await stockOf('Ligo Sardines'), 15);
+    expect(LiveSyncService.instance.pending, greaterThan(0));
+    await expectLater(ShiftService.instance.end(countedCash: 650), throwsException);
+    expect(ShiftService.instance.canSell, isTrue);
     LiveSyncService.instance.api = const DioLiveApi();
     await LiveSyncService.instance.syncNow();
     expect(LiveSyncService.instance.pending, 0);
