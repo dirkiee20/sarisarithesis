@@ -94,6 +94,8 @@ router.get(
 // ── POST /api/expenses ─────────────────────────────────────────────────────
 router.post(
   '/',
+  // A cashier has no authority to record expenses.
+  requireRole('owner', 'manager'),
   [
     body('title').trim().notEmpty().withMessage('Title is required'),
     body('amount').isFloat({ min: 0.01 }).withMessage('Amount must be > 0'),

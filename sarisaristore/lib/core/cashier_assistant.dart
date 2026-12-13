@@ -350,17 +350,23 @@ class CashierAssistantParser {
     final text = _normalize(input);
     final intent = _detectIntent(text, products);
 
-    // Stock changes and reports are for managers and the owner.
+    // Stock changes, expenses and reports are for managers and the owner.
     if (!canManage &&
         (intent == CashierAssistantIntent.addStock ||
+            intent == CashierAssistantIntent.addExpense ||
             intent == CashierAssistantIntent.generateReport)) {
       return CashierAssistantReply(
         intent: intent,
-        message: intent == CashierAssistantIntent.addStock
-            ? 'Adding stock is for your manager or the store owner. '
-                'I can still sell, check prices and check stock.'
-            : 'Reports are for your manager or the store owner. Your shift '
-                'summary is on the My shift screen.',
+        message: switch (intent) {
+          CashierAssistantIntent.addStock =>
+            'Adding stock is for your manager or the store owner. '
+                'I can still sell, check prices and check stock.',
+          CashierAssistantIntent.addExpense =>
+            "A cashier doesn't have the authority to record an expense. "
+                'Ask your manager or the store owner to record it.',
+          _ => 'Today\'s sales report is in Analytics, under Reports. Other '
+              'reports are for your manager or the store owner.',
+        },
       );
     }
 

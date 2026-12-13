@@ -9,10 +9,16 @@ class ProfitTrendChartWidget extends StatefulWidget {
   final List<Map<String, dynamic>> chartData;
   final String period;
 
+  /// "Profit trend" for managers; a cashier sees "Sales trend".
+  final String title;
+  final String emptyText;
+
   const ProfitTrendChartWidget({
     super.key,
     required this.chartData,
     required this.period,
+    this.title = 'Profit trend',
+    this.emptyText = 'No profit data available',
   });
 
   @override
@@ -46,7 +52,7 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
             children: [
               Flexible(
                 child: Text(
-                  'Profit trend',
+                  widget.title,
                   style: GoogleFonts.inter(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -87,7 +93,7 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
           ),
           const SizedBox(height: 8),
           Text(
-            'No profit data available',
+            widget.emptyText,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: const Color(0xFF95A5A6),
             ),
@@ -106,7 +112,7 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
 
   Widget _buildChart(ThemeData theme, bool isLight) {
     return Semantics(
-      label: "Profit trend line chart showing ${widget.period} performance",
+      label: "${widget.title} line chart showing ${widget.period} performance",
       child: LineChart(
         LineChartData(
           gridData: FlGridData(

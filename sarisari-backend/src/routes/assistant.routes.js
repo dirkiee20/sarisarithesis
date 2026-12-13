@@ -69,8 +69,9 @@ router.get(
   asyncHandler(async (req, res) => {
     const ctx = req.assistantCtx;
     const staff = ['owner', 'manager'].includes(ctx.user.role);
+    // A cashier sees only their own sales today, never the branch's other days.
     const [yesterday, owing, restock, shifts] = await Promise.all([
-      tools.getSalesSummary(ctx, { period: 'yesterday' }),
+      tools.getSalesSummary(ctx, { period: staff ? 'yesterday' : 'today' }),
       tools.listCustomersOwing(ctx, { sort: 'longest_unpaid', limit: 50 }),
       tools.restockForecast(ctx, { limit: 5 }),
       staff ? tools.getShiftCash(ctx, {}) : Promise.resolve({ data: { shifts: [] } }),
@@ -113,8 +114,12 @@ router.get(
     }
 
     const y = yesterday.data;
-    const change = y.compared_with.revenue_change_percent;
-    const summary = y.transactions
+    const change = y.compared_with?.revenue_change_percent ?? null;
+    const summary = !staff
+      ? (y.transactions
+        ? `Your sales today are ₱${y.revenue.toFixed(2)} from ${y.transactions} sale${y.transactions === 1 ? '' : 's'}.`
+        : 'No sales from you reported today yet.')
+      : y.transactions
       ? `Yesterday's sales were ₱${y.revenue.toFixed(2)} from ${y.transactions} sale${y.transactions === 1 ? '' : 's'}`
         + (change === null ? '.' : `, ${change >= 0 ? 'up' : 'down'} ${Math.abs(change)}% from the same day last week.`)
       : 'No sales were reported yesterday.';

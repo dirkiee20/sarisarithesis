@@ -250,9 +250,9 @@ class _Taken extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               shift.isManagerShift
-                  ? 'One manager at a time, alongside one cashier. Ask ${shift.cashierName} to end their shift '
+                  ? 'One manager at a time, alongside one cashier, and only one of you takes sales at a time. Ask ${shift.cashierName} to end their shift '
                       'so you can take over, or ask the owner to close it.'
-                  : 'One cashier at a time, alongside one manager. Ask ${shift.cashierName} to end their shift '
+                  : 'One cashier at a time, alongside one manager, and only one of you takes sales at a time. Ask ${shift.cashierName} to end their shift '
                       'so you can take over, or ask a manager or the owner to close it.',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(height: 1.45),
@@ -367,15 +367,18 @@ class _OnShiftState extends State<_OnShift> {
         if (t != null) _TotalsCard(totals: t),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const Key('shift-pay-out'),
-              onPressed: _payOut,
-              icon: const Icon(Icons.payments_outlined),
-              label: const Text('Paid from drawer'),
+          // Recording expenses is for a manager or the owner.
+          if (StaffRole.canManage) ...[
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('shift-pay-out'),
+                onPressed: _payOut,
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Paid from drawer'),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: OutlinedButton.icon(
               key: const Key('shift-share-summary'),

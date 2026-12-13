@@ -6,6 +6,7 @@ import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import Pagination from '@/components/Pagination';
+import RoleComparison from '@/components/RoleComparison';
 
 const ROLE_COLORS = {
   owner: 'badge-purple',
@@ -202,6 +203,8 @@ export default function UsersPage() {
 
         <Pagination page={page} pageSize={15} total={pagination.total || 0} totalPages={pagination.totalPages} onPage={setPage} />
       </div>
+
+      <RoleComparison />
     </AppShell>
   );
 }

@@ -83,9 +83,9 @@ class CustomBottomBar extends StatelessWidget {
     ),
   ];
 
-  /// Analytics and Stock are for managers and the owner; a cashier's bar
-  /// shows Products and Account.
-  static const Set<String> managerRoutes = {'/analytics-tab', '/stock-management-tab'};
+  /// Tabs only managers and the owner see. A cashier now sees every tab:
+  /// Stock is view only and Analytics shows today's sales only.
+  static const Set<String> managerRoutes = <String>{};
 
   /// The tabs this person may open.
   static List<BottomNavItem> itemsFor(bool canManage) => canManage

@@ -5,6 +5,7 @@ import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/role_comparison.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
 
@@ -141,6 +142,12 @@ class _StaffScreenState extends State<StaffScreen> {
           child: Container(height: 1, color: OwnerTheme.border),
         ),
         actions: [
+          IconButton(
+            key: const Key('staff-compare-roles'),
+            tooltip: 'Cashier and manager',
+            onPressed: () => showRoleComparison(context),
+            icon: const Icon(Icons.info_outline_rounded, color: OwnerTheme.textSecondary),
+          ),
           TextButton.icon(
             onPressed: _openAddStaff,
             icon: const Icon(Icons.add_rounded,

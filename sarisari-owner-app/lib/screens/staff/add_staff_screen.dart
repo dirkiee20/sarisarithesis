@@ -6,6 +6,7 @@ import 'package:sizer/sizer.dart';
 import '../../core/api_client.dart';
 import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/role_comparison.dart';
 
 class AddStaffScreen extends StatefulWidget {
   const AddStaffScreen({super.key});
@@ -33,15 +34,16 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
       value: 'cashier',
       title: 'Cashier',
       description: 'Cashier app: sells, takes utang and runs their own shift. '
-          'Sees only their own shift\'s sales. No cost prices, profit, stock changes or reports.',
+          'Can look at stock and at today\'s sales (revenue, payments, top products). '
+          'No cost prices, profit, expenses, stock changes or other days.',
       icon: Icons.point_of_sale_rounded,
     ),
     _StaffRoleOption(
       value: 'manager',
       title: 'Manager',
-      description: 'Cashier app: everything a cashier does, plus products, prices, stock, '
-          'expenses, analytics and reports for their branch, and every shift in it. '
-          'Can be on shift alongside a cashier.',
+      description: 'Cashier app: everything a cashier does, plus products, prices, stock changes, '
+          'expenses, profit, analytics for any dates and all reports for their branch, and every shift in it. '
+          'Can be on shift alongside a cashier, but only one person in the branch sells at a time.',
       icon: Icons.manage_accounts_outlined,
     ),
   ];
@@ -284,7 +286,15 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                 fontWeight: FontWeight.w800,
               ),
             ),
-            SizedBox(height: 1.h),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('compare-roles'),
+                onPressed: () => showRoleComparison(context),
+                icon: const Icon(Icons.compare_arrows_rounded, size: 18),
+                label: const Text('Compare cashier and manager'),
+              ),
+            ),
             ..._roles.map(
               (role) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
