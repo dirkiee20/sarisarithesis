@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
+import '../../core/cart_handoff.dart';
 import '../../data/models/product_model.dart';
 import '../../services/transaction_service.dart';
 import '../../services/utang_service.dart';
@@ -17,11 +18,15 @@ class CheckoutScreen extends StatefulWidget {
   final bool cartOnly;
   final List<Map<String, dynamic>>? cartItems;
 
+  /// Who is buying, filled in already (a customer's "Buy again").
+  final CheckoutCustomer? customer;
+
   const CheckoutScreen({
     super.key,
     this.product,
     this.cartOnly = false,
     this.cartItems,
+    this.customer,
   });
 
   @override
@@ -57,6 +62,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     // The same list as the Products tab, so items removed here leave its cart too.
     if (widget.cartItems != null) {
       _cartItems = widget.cartItems!;
+    }
+    final customer = widget.customer;
+    if (customer != null) {
+      _customerName = customer.name;
+      _customerContact = customer.contact;
+      _showCustomerDetails = true;
+      // Picked already if the cashier switches to Credit.
+      _utangCustomer = customer.utang;
     }
   }
 
@@ -476,8 +489,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         transactionItems,
         paymentMethod: _selectedPaymentMethod!,
         paymentAmount: _paymentAmount ?? 0,
-        customerName: _utangCustomer?.name ?? _customerName,
-        customerContact: _utangCustomer?.contact ?? _customerContact,
+        customerName: _selectedPaymentMethod == 'credit'
+            ? (_utangCustomer?.name ?? _customerName)
+            : _customerName,
+        customerContact: _selectedPaymentMethod == 'credit'
+            ? (_utangCustomer?.contact ?? _customerContact)
+            : _customerContact,
         customerId:
             _selectedPaymentMethod == 'credit' ? _utangCustomer?.id : null,
       );
@@ -605,8 +622,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         transactionItems,
         paymentMethod: _selectedPaymentMethod!,
         paymentAmount: _paymentAmount ?? 0,
-        customerName: _utangCustomer?.name ?? _customerName,
-        customerContact: _utangCustomer?.contact ?? _customerContact,
+        customerName: _selectedPaymentMethod == 'credit'
+            ? (_utangCustomer?.name ?? _customerName)
+            : _customerName,
+        customerContact: _selectedPaymentMethod == 'credit'
+            ? (_utangCustomer?.contact ?? _customerContact)
+            : _customerContact,
         customerId:
             _selectedPaymentMethod == 'credit' ? _utangCustomer?.id : null,
       );
@@ -836,6 +857,8 @@ Widget _paymentChip(String label, String value) {
                     );
                   }),
                 ),
+              // Credit asks for the customer under Payment Details instead.
+              if (_selectedPaymentMethod != 'credit') ...[
               const SizedBox(height: 10),
               Container(
                 decoration: BoxDecoration(
@@ -898,6 +921,7 @@ Widget _paymentChip(String label, String value) {
                             ),
                             const SizedBox(height: 6),
                             TextFormField(
+                              initialValue: _customerName,
                               style: bodyStyle,
                               decoration: compactInputDecoration(
                                 hintText: 'Enter customer name',
@@ -918,6 +942,7 @@ Widget _paymentChip(String label, String value) {
                             ),
                             const SizedBox(height: 6),
                             TextFormField(
+                              initialValue: _customerContact,
                               style: bodyStyle,
                               keyboardType: TextInputType.phone,
                               decoration: compactInputDecoration(
@@ -939,6 +964,7 @@ Widget _paymentChip(String label, String value) {
                   ],
                 ),
               ),
+              ],
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -1541,7 +1567,9 @@ Widget _paymentChip(String label, String value) {
 
             const SizedBox(height: 16),
 
-            // Customer Details Section (Optional)
+            // Customer Details Section (Optional). Credit asks for the
+            // customer under Payment Details instead.
+            if (_selectedPaymentMethod != 'credit') ...[
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -1608,6 +1636,7 @@ Widget _paymentChip(String label, String value) {
                     ),
                     const SizedBox(height: 6),
                     TextFormField(
+                      initialValue: _customerName,
                       decoration: InputDecoration(
                         hintText: 'Enter customer name',
                         prefixIcon: CustomIconWidget(
@@ -1638,6 +1667,7 @@ Widget _paymentChip(String label, String value) {
                     ),
                     const SizedBox(height: 6),
                     TextFormField(
+                      initialValue: _customerContact,
                       keyboardType: TextInputType.phone,
                       decoration: InputDecoration(
                         hintText: 'Enter contact number',
@@ -1663,6 +1693,7 @@ Widget _paymentChip(String label, String value) {
             ),
 
             const SizedBox(height: 16),
+            ],
 
             // Payment Details Card
             Container(

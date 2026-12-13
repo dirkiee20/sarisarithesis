@@ -17,6 +17,8 @@ import '../presentation/shift/shift_screen.dart';
 import '../presentation/utang/utang_screen.dart';
 import '../presentation/receipt/receipt_screen.dart';
 import '../presentation/sales_history/sales_history_screen.dart';
+import '../presentation/customers/customers_screen.dart';
+import '../core/cart_handoff.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -37,6 +39,7 @@ class AppRoutes {
   static const String utang = '/utang';
   static const String sales = '/sales';
   static const String receipt = '/receipt';
+  static const String customers = '/customers';
 
   static Map<String, WidgetBuilder> routes = _framed({
     initial: (context) => const SplashScreen(),
@@ -54,6 +57,10 @@ class AppRoutes {
     shift: (context) => const ShiftScreen(),
     utang: (context) => const UtangScreen(),
     sales: (context) => const SalesHistoryScreen(),
+    customers: (context) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      return CustomersScreen(initialQuery: args is String ? args : '');
+    },
     receipt: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;
       final id = args is Map ? args['transactionId'] : args;
@@ -77,10 +84,12 @@ class AppRoutes {
             (args.containsKey('id') && args.containsKey('name') ? args : null);
         final cartOnly = args['cartOnly'] as bool? ?? false;
         final cartItems = args['cartItems'] as List<Map<String, dynamic>>?;
+        final customer = args['customer'];
         return CheckoutScreen(
           product: product,
           cartOnly: cartOnly,
           cartItems: cartItems,
+          customer: customer is CheckoutCustomer ? customer : null,
         );
       }
       return const CheckoutScreen(cartOnly: true);
@@ -104,6 +113,7 @@ class AppRoutes {
     expenses: 1040,
     shift: 860,
     sales: 860,
+    customers: 860,
     receipt: 640,
     cashierAssistant: 860,
   };
@@ -173,6 +183,12 @@ class AppRoutes {
         icon: Icons.menu_book_outlined,
         activeIcon: Icons.menu_book_rounded,
         route: utang,
+        replace: false),
+    ShellDestination(
+        label: 'Customers',
+        icon: Icons.people_alt_outlined,
+        activeIcon: Icons.people_alt_rounded,
+        route: customers,
         replace: false),
     ShellDestination(
         label: 'Sales',
