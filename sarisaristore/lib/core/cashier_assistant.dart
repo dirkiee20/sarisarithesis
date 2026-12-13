@@ -112,8 +112,233 @@ class CashierAssistantReply {
   }
 }
 
+/// Example commands built from the store's own products, so the assistant
+/// never suggests a product the store doesn't carry.
+///
+/// Each example is checked by running it through the parser, and is null
+/// when no product fits (for example, nothing is in stock to sell).
+class CashierAssistantExamples {
+  const CashierAssistantExamples({
+    this.sale,
+    this.draftSale,
+    this.addStock,
+    this.price,
+    this.stock,
+  });
+
+  /// A sale that completes at once, with a cash amount that covers the
+  /// product's real price, like "sell 2 lucky me cash 50".
+  final String? sale;
+
+  /// The same sale kept as a checkout draft.
+  final String? draftSale;
+
+  /// Adding stock to the product with the least stock left.
+  final String? addStock;
+  final String? price;
+  final String? stock;
+}
+
 class CashierAssistantParser {
   const CashierAssistantParser();
+
+  /// Prompts for the quick-suggestion chips on the assistant screen.
+  ///
+  /// Product prompts use only the store's own products: a sale uses a product
+  /// that is in stock, at its real price. With no products, only prompts that
+  /// don't name a product are shown.
+  List<String> suggestionsFor(List<ProductModel> products) {
+    final examples = examplesFor(products);
+    return [
+      'who owes utang?',
+      if (examples.sale != null) examples.sale!,
+      if (examples.draftSale != null) examples.draftSale!,
+      if (examples.addStock != null) examples.addStock!,
+      'add expense utilities 250',
+      'generate sales report today',
+      if (examples.price != null) examples.price!,
+    ];
+  }
+
+  CashierAssistantExamples examplesFor(List<ProductModel> products) {
+    final usable = products
+        .where((p) => p.id != null && _normalize(p.name).isNotEmpty)
+        .toList();
+    if (usable.isEmpty) return const CashierAssistantExamples();
+
+    // Most stock first, so the sale example is a product the store has
+    // plenty of. Ties go by name so the chips don't jump around.
+    final byStock = [...usable]..sort((a, b) {
+        final c = b.stock.compareTo(a.stock);
+        return c != 0 ? c : a.name.compareTo(b.name);
+      });
+
+    String? sale;
+    String? draftSale;
+    ProductModel? saleProduct;
+    for (final p in byStock.where((p) => p.stock > 0)) {
+      final quantity = p.stock >= 2 ? 2 : 1;
+      final tender = _tenderFor(p.sellingPrice * quantity);
+      final name = _spokenName(p, products, (n) {
+        final reply = _tryAnswer('sell $quantity $n cash $tender', products);
+        return reply != null &&
+            reply.canCompleteSale &&
+            reply.saleLines.length == 1 &&
+            reply.saleLines.first.product.id == p.id &&
+            reply.saleLines.first.quantity == quantity;
+      });
+      if (name == null) continue;
+      sale = 'sell $quantity $name cash $tender';
+      final draft = 'draft only sell $quantity $name';
+      final draftReply = _tryAnswer(draft, products);
+      if (draftReply != null &&
+          draftReply.draftOnly &&
+          draftReply.saleLines.length == 1 &&
+          draftReply.saleLines.first.product.id == p.id) {
+        draftSale = draft;
+      }
+      saleProduct = p;
+      break;
+    }
+
+    // The product with the least stock is the one most likely to need it.
+    String? addStock;
+    for (final p in byStock.reversed) {
+      final name = _spokenName(p, products, (n) {
+        final action = _tryAnswer('add stock 10 $n', products)?.stockAction;
+        return action != null &&
+            action.product.id == p.id &&
+            action.quantityToAdd == 10;
+      });
+      if (name == null) continue;
+      addStock = 'add stock 10 $name';
+      break;
+    }
+
+    // Price and stock checks use a product other than the sale one when
+    // the store has more than one.
+    final others = [
+      ...byStock.where((p) => p.id != saleProduct?.id),
+      if (saleProduct != null) saleProduct,
+    ];
+    String? price;
+    String? stock;
+    ProductModel? priceProduct;
+    for (final p in others) {
+      final name = _spokenName(p, products, (n) {
+        final reply = _tryAnswer('price $n', products);
+        return reply != null &&
+            reply.intent == CashierAssistantIntent.priceCheck &&
+            reply.message.startsWith('${p.name} sells for');
+      });
+      if (name == null) continue;
+      price = 'price $name';
+      priceProduct = p;
+      break;
+    }
+    // The stock check names a third product where the store has one.
+    final stockCandidates = [
+      ...others.where((p) => p.id != priceProduct?.id),
+      if (priceProduct != null) priceProduct,
+    ];
+    for (final p in stockCandidates) {
+      final name = _spokenName(p, products, (n) {
+        final reply = _tryAnswer('stock $n', products);
+        return reply != null &&
+            reply.intent == CashierAssistantIntent.stockCheck &&
+            reply.message.startsWith('${p.name} has ');
+      });
+      if (name == null) continue;
+      stock = 'stock $name';
+      break;
+    }
+
+    return CashierAssistantExamples(
+      sale: sale,
+      draftSale: draftSale,
+      addStock: addStock,
+      price: price,
+      stock: stock,
+    );
+  }
+
+  /// Runs an example through the parser. A product name can hold a word
+  /// like "help", which would bring the parser back here, so those are
+  /// skipped.
+  CashierAssistantReply? _tryAnswer(String command, List<ProductModel> products) {
+    if (_detectIntent(_normalize(command), products) ==
+        CashierAssistantIntent.help) {
+      return null;
+    }
+    return answer(command, products);
+  }
+
+  /// The shortest way of naming [product] that [works] accepts: its first
+  /// word, its first two words, then its full name.
+  String? _spokenName(
+    ProductModel product,
+    List<ProductModel> products,
+    bool Function(String name) works,
+  ) {
+    final tokens = _significantTokens(product.name);
+    final candidates = <String>{
+      if (tokens.isNotEmpty) tokens.first,
+      if (tokens.length >= 2) '${tokens[0]} ${tokens[1]}',
+      _normalize(product.name),
+    };
+    for (final name in candidates) {
+      if (name.isEmpty) continue;
+      if (works(name)) return name;
+    }
+    return null;
+  }
+
+  /// The cashier's own sale command with a payment added, like
+  /// "sell 2 lucky me cash 50".
+  String _withPayment(
+    String text,
+    String? method,
+    double? amount,
+    double total,
+  ) {
+    final tender = _tenderFor(total);
+    if (amount != null) return 'cash $tender';
+    if (method != null) return '$text $tender';
+    return '$text cash $tender';
+  }
+
+  /// A round cash amount that covers [total].
+  int _tenderFor(double total) {
+    for (final note in const [20, 50, 100, 200, 500, 1000]) {
+      if (note >= total) return note;
+    }
+    return ((total / 500).ceil()) * 500;
+  }
+
+  String _helpMessage(CashierAssistantExamples examples) {
+    final tries = <String>[
+      if (examples.sale != null) '"${examples.sale}" to complete a sale',
+      if (examples.draftSale != null)
+        '"${examples.draftSale}" to open checkout later',
+      if (examples.addStock != null) '"${examples.addStock}"',
+      '"add expense utilities 250"',
+      '"generate sales report today"',
+      if (examples.price != null) '"${examples.price}"',
+      if (examples.stock != null) '"${examples.stock}"',
+      '"low stock"',
+      '"sales today"',
+    ];
+    final list = '${tries.sublist(0, tries.length - 1).join(', ')}, or '
+        '${tries.last}';
+    final rules = examples.sale == null
+        ? (examples.addStock == null
+            ? ' There are no products yet, so add products in Products '
+                'before selling.'
+            : ' Nothing is in stock to sell right now, so add stock first.')
+        : ' Direct sale rules: include product, quantity, payment method, '
+            'and amount received.';
+    return 'Try: $list.$rules';
+  }
 
   CashierAssistantReply answer(
     String input,
@@ -133,15 +358,9 @@ class CashierAssistantParser {
               'low-stock items.',
         );
       case CashierAssistantIntent.help:
-        return const CashierAssistantReply(
+        return CashierAssistantReply(
           intent: CashierAssistantIntent.help,
-          message: 'Try: "sell 2 coke cash 100" to complete a sale, '
-              '"draft only sell 2 coke" to open checkout later, '
-              '"add stock 10 coke", "add expense utilities 250", '
-              '"generate sales report today", "price lucky me", '
-              '"stock coffee", "low stock", or "sales today". '
-              'Direct sale rules: include product, quantity, payment method, '
-              'and amount received.',
+          message: _helpMessage(examplesFor(products)),
         );
       case CashierAssistantIntent.addStock:
         return _addStock(text, products);
@@ -192,10 +411,27 @@ class CashierAssistantParser {
     final lines = <CashierSaleLine>[];
     final warnings = <String>[];
 
+    // Products of one brand share words: in "sell 2 nissin cup noodles beef",
+    // the seafood flavour's alias "nissin cup" also matches. A match that
+    // sits inside another product's longer match is dropped.
+    final matches = <(ProductModel, String, int, int)>[];
     for (final product in products) {
       if (product.id == null) continue;
       final alias = _matchedAlias(text, product);
       if (alias == null) continue;
+      final span = _aliasSpan(text, alias);
+      matches.add((product, alias, span.$1, span.$2));
+    }
+    bool coveredByLonger((ProductModel, String, int, int) m) => matches.any(
+        (o) =>
+            !identical(o, m) &&
+            o.$3 <= m.$3 &&
+            o.$4 >= m.$4 &&
+            (o.$4 - o.$3) > (m.$4 - m.$3));
+
+    for (final m in matches.where((m) => !coveredByLonger(m))) {
+      final product = m.$1;
+      final alias = m.$2;
 
       final requestedQuantity = _quantityNearAlias(text, alias);
       if (product.stock <= 0) {
@@ -263,7 +499,8 @@ class CashierAssistantParser {
     final ruleHint = draftOnly
         ? 'Tap Open Checkout when you are ready.'
         : 'To complete directly, include payment method and amount received, '
-            'for example "sell 2 coke cash 100". You can also say '
+            'for example "${_withPayment(text, paymentMethod, paymentAmount, total)}". '
+            'You can also say '
             '"draft only" to keep this as checkout draft.';
 
     return CashierAssistantReply(
@@ -278,10 +515,13 @@ class CashierAssistantParser {
   CashierAssistantReply _addStock(String text, List<ProductModel> products) {
     final product = _bestProductMatch(text, products);
     if (product == null) {
-      return const CashierAssistantReply(
+      final example = examplesFor(products).addStock;
+      return CashierAssistantReply(
         intent: CashierAssistantIntent.addStock,
-        message: 'Which product should I add stock to? Example: '
-            '"add stock 10 coke".',
+        message: example == null
+            ? 'There are no products yet. Add the product in Products first, '
+                'then I can add stock to it.'
+            : 'Which product should I add stock to? Example: "$example".',
       );
     }
     if (product.id == null) {
@@ -755,6 +995,15 @@ class CashierAssistantParser {
         .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
+  }
+
+  /// Where [alias] stands in [text], as start and end offsets.
+  (int, int) _aliasSpan(String text, String alias) {
+    final match =
+        RegExp('(^| )(${_aliasPattern(alias)})( |\$)').firstMatch(text);
+    if (match == null) return (0, 0);
+    final start = match.start + (match.group(1)?.length ?? 0);
+    return (start, start + (match.group(2)?.length ?? 0));
   }
 
   String _aliasPattern(String alias) {
