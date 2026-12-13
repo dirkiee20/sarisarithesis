@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
-import PaymentSubmissions from '@/components/PaymentSubmissions';
+import PaymentSubmissions, { paymentPurpose } from '@/components/PaymentSubmissions';
 import {
   BILLING_BADGES,
   SEVERITY_BADGES,
@@ -111,7 +111,7 @@ export default function TenantBilling({ data, policies, onChanged }) {
           <table>
             <thead>
               <tr>
-                <th>Date paid</th><th>Plan</th><th>Period covered</th><th>Method</th>
+                <th>Date paid</th><th>Purpose</th><th>Period covered</th><th>Method</th>
                 <th>Reference</th><th className="num">VAT</th><th className="num">Amount</th>
               </tr>
             </thead>
@@ -122,7 +122,16 @@ export default function TenantBilling({ data, policies, onChanged }) {
                 payments.map((p) => (
                   <tr key={p.id}>
                     <td>{formatDateTime(p.paid_at)}</td>
-                    <td style={{ textTransform: 'capitalize' }}>{p.tier} · {p.months} mo</td>
+                    <td>
+                      {p.purpose ? (
+                        <>
+                          <span className={`badge plain ${paymentPurpose(p).badge}`}>{paymentPurpose(p).label}</span>
+                          <div className="cell-sub">{paymentPurpose(p).detail}</div>
+                        </>
+                      ) : (
+                        <span style={{ textTransform: 'capitalize' }}>{p.tier} · {p.months} mo</span>
+                      )}
+                    </td>
                     <td className="muted">{formatDate(p.period_start)} – {formatDate(p.period_end)}</td>
                     <td style={{ textTransform: 'capitalize' }}>{p.method}</td>
                     <td className="muted">{p.reference || '—'}</td>

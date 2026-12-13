@@ -1,6 +1,7 @@
 const pool = require('../config/database');
 const { getPlan } = require('../config/plans');
 const { recordPayment } = require('./enforcement.service');
+const { assertCanMoveTo, paymentPurpose } = require('./plan-change.service');
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -64,6 +65,21 @@ function parseReceiptImage(value) {
   return { mime: match[1], data };
 }
 
+const TIER_NAMES = { free: 'Free', pro: 'Pro', enterprise: 'Enterprise' };
+
+/** "Upgrade from Pro to Enterprise", "Renewal of Pro", ... */
+function describePurpose(sub) {
+  const to = TIER_NAMES[sub.tier] || sub.tier;
+  const from = TIER_NAMES[sub.from_tier] || sub.from_tier;
+  switch (sub.purpose) {
+    case 'renewal': return `Renewal of ${to}`;
+    case 'upgrade': return from ? `Upgrade from ${from} to ${to}` : `Upgrade to ${to}`;
+    case 'downgrade': return from ? `Downgrade from ${from} to ${to}` : `Downgrade to ${to}`;
+    case 'new': return `New ${to} subscription`;
+    default: return `${to} payment`;
+  }
+}
+
 /** An owner reports a payment they made; the admin confirms it later. */
 async function submitPayment(tenantId, userId, input) {
   const tier = String(input.tier || '');
@@ -90,6 +106,12 @@ async function submitPayment(tenantId, userId, input) {
   const paidOn = /^\d{4}-\d{2}-\d{2}$/.test(String(input.paidOn || '')) ? input.paidOn : null;
   const receipt = parseReceiptImage(input.receiptImage);
 
+  const tenant = await pool.query('SELECT subscription_tier FROM tenants WHERE id = $1', [tenantId]);
+  const fromTier = tenant.rows[0]?.subscription_tier || 'free';
+  const purpose = paymentPurpose(fromTier, tier);
+  // A downgrade is refused while the store uses more than the lower plan allows.
+  await assertCanMoveTo(tenantId, fromTier, tier);
+
   const pending = await pool.query(
     "SELECT 1 FROM payment_submissions WHERE tenant_id = $1 AND status = 'pending'",
     [tenantId]
@@ -107,11 +129,13 @@ async function submitPayment(tenantId, userId, input) {
 
   const result = await pool.query(
     `INSERT INTO payment_submissions
-       (tenant_id, tier, months, amount, method, reference, paid_on, note, submitted_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       (tenant_id, tier, months, amount, method, reference, paid_on, note, submitted_by,
+        purpose, from_tier)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
      RETURNING *`,
     [tenantId, tier, months, amount, method, reference, paidOn,
-     input.note ? String(input.note).slice(0, 300) : null, userId]
+     input.note ? String(input.note).slice(0, 300) : null, userId,
+     purpose, fromTier === 'free' ? null : fromTier]
   );
   const submission = result.rows[0];
   if (receipt) {
@@ -137,13 +161,17 @@ async function confirmSubmission(submissionId, adminId) {
   }
   const sub = claimed.rows[0];
   try {
+    // The store may have added products, staff or branches since it asked
+    // to move to a smaller plan.
+    const current = await pool.query('SELECT subscription_tier FROM tenants WHERE id = $1', [sub.tenant_id]);
+    await assertCanMoveTo(sub.tenant_id, current.rows[0]?.subscription_tier || 'free', sub.tier);
     const result = await recordPayment(sub.tenant_id, {
       tier: sub.tier,
       months: sub.months,
       amount: Number(sub.amount),
       method: sub.method,
       reference: sub.reference,
-      notes: 'Submitted by the store owner',
+      notes: `${describePurpose(sub)}. Submitted by the store owner`,
       paidAt: sub.paid_on || undefined,
     }, adminId);
     await pool.query('UPDATE payment_submissions SET payment_id = $2 WHERE id = $1', [sub.id, result.payment.id]);
@@ -187,6 +215,7 @@ async function rejectSubmission(submissionId, adminId, reason) {
 
 module.exports = {
   PAYMENT_METHODS,
+  describePurpose,
   confirmSubmission,
   getBillingSettings,
   rejectSubmission,

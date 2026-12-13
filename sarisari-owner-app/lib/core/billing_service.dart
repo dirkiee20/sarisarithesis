@@ -161,6 +161,27 @@ class BillingInfo {
   }
 }
 
+/// What moving to another plan means: an upgrade or a downgrade, and for a
+/// downgrade, what the store has to reduce first.
+class PlanChange {
+  PlanChange(Map<String, dynamic> json)
+      : purpose = _str(json['purpose']),
+        allowed = json['allowed'] != false,
+        monthlyPrice = _num(json['monthlyPrice']),
+        problems = (json['problems'] as List? ?? const [])
+            .map((p) => _str(_map(p)['message']))
+            .where((m) => m.isNotEmpty)
+            .toList();
+
+  /// new, renewal, upgrade or downgrade.
+  final String purpose;
+  final bool allowed;
+  final double monthlyPrice;
+
+  /// One line per limit the store is over, e.g. "Deactivate 1 staff account."
+  final List<String> problems;
+}
+
 class PlanOption {
   const PlanOption(
       {required this.tier,
@@ -227,6 +248,13 @@ class BillingService {
             .toList(),
       );
     }).toList();
+  }
+
+  /// Checks a move to [tier] before the owner pays for it.
+  Future<PlanChange> changeCheck(String tier) async {
+    final response = await apiClient
+        .get('/subscription/change-check', queryParameters: {'tier': tier});
+    return PlanChange(_map(response.data));
   }
 
   Future<void> submitPayment({
