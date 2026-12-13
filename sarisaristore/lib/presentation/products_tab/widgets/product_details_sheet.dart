@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/app_export.dart';
+import '../../../core/staff_role.dart';
 
 /// What the cashier chose in the product details.
 class ProductDetailsResult {
@@ -192,14 +193,17 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
                   value: outOfStock ? 'Out' : '$_stock',
                   color: isLow ? AppTheme.errorLight : null,
                 ),
-                const SizedBox(width: 8),
-                _fact(
-                  label: 'Margin',
-                  value: '${margin.toStringAsFixed(0)}%',
-                  color: margin >= 20
-                      ? AppTheme.successLight
-                      : AppTheme.warningLight,
-                ),
+                // Cashiers don't see cost prices or margins.
+                if (StaffRole.canManage) ...[
+                  const SizedBox(width: 8),
+                  _fact(
+                    label: 'Margin',
+                    value: '${margin.toStringAsFixed(0)}%',
+                    color: margin >= 20
+                        ? AppTheme.successLight
+                        : AppTheme.warningLight,
+                  ),
+                ],
                 const SizedBox(width: 8),
                 _fact(
                   label: 'In cart',
@@ -264,6 +268,7 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
               width: double.infinity,
               child: _mainButton(outOfStock),
             ),
+            if (StaffRole.canManage) ...[
             const SizedBox(height: 6),
             Row(
               children: [
@@ -282,6 +287,7 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
                 ),
               ],
             ),
+            ],
           ],
         ),
       ),

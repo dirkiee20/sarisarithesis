@@ -17,6 +17,9 @@ class TransactionModel {
   /// insert, so it is read from the database but not written by [toMap].
   final String? cashierName;
 
+  /// The signed-in user who made the sale (read from the database).
+  final String? cashierId;
+
   TransactionModel({
     this.id,
     String? transactionNumber,
@@ -31,6 +34,7 @@ class TransactionModel {
     this.customerContact,
     DateTime? createdAt,
     this.cashierName,
+    this.cashierId,
   })  : transactionNumber = transactionNumber ?? _generateTransactionNumber(),
         transactionDate = transactionDate ?? DateTime.now(),
         createdAt = createdAt ?? DateTime.now();
@@ -85,6 +89,7 @@ class TransactionModel {
           ? DateTime.parse(createdAtValue as String)
           : DateTime.now(),
       cashierName: map['cashier_name'] as String?,
+      cashierId: map['cashier_id']?.toString(),
     );
   }
 

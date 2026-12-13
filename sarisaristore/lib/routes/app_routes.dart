@@ -17,6 +17,9 @@ import '../presentation/shift/shift_screen.dart';
 import '../presentation/utang/utang_screen.dart';
 import '../presentation/receipt/receipt_screen.dart';
 import '../presentation/sales_history/sales_history_screen.dart';
+import '../presentation/shift/branch_shifts_screen.dart';
+import '../core/staff_role.dart';
+import '../widgets/manager_only.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -37,8 +40,19 @@ class AppRoutes {
   static const String utang = '/utang';
   static const String sales = '/sales';
   static const String receipt = '/receipt';
+  static const String branchShifts = '/branch-shifts';
 
-  static Map<String, WidgetBuilder> routes = _framed({
+  /// Pages for managers and the owner only, with what each is called.
+  static const Map<String, String> managerOnly = {
+    addProduct: 'Adding products',
+    editProduct: 'Editing products',
+    stockManagementTab: 'Stock',
+    analyticsTab: 'Analytics and reports',
+    expenses: 'Expenses',
+    branchShifts: 'Branch shifts',
+  };
+
+  static Map<String, WidgetBuilder> routes = _framed(_guarded({
     initial: (context) => const SplashScreen(),
     splash: (context) => const SplashScreen(),
     login: (context) => const LoginScreen(),
@@ -54,6 +68,7 @@ class AppRoutes {
     shift: (context) => const ShiftScreen(),
     utang: (context) => const UtangScreen(),
     sales: (context) => const SalesHistoryScreen(),
+    branchShifts: (context) => const BranchShiftsScreen(),
     receipt: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;
       final id = args is Map ? args['transactionId'] : args;
@@ -85,7 +100,16 @@ class AppRoutes {
       }
       return const CheckoutScreen(cartOnly: true);
     },
-  });
+  }));
+
+  /// A cashier who opens a manager page sees a notice instead.
+  static Map<String, WidgetBuilder> _guarded(Map<String, WidgetBuilder> builders) {
+    return builders.map((name, builder) {
+      final what = managerOnly[name];
+      if (what == null) return MapEntry(name, builder);
+      return MapEntry(name, (context) => ManagerOnly(what: what, child: builder(context)));
+    });
+  }
 
   // ── Wide screens (web) ───────────────────────────────
 
@@ -104,6 +128,7 @@ class AppRoutes {
     expenses: 1040,
     shift: 860,
     sales: 860,
+    branchShifts: 960,
     receipt: 640,
     cashierAssistant: 860,
   };
@@ -160,6 +185,16 @@ class AppRoutes {
         route: account),
   ];
 
+  /// The side menu for this person: a cashier has no Analytics, Stock,
+  /// Expenses or branch shifts.
+  static List<ShellDestination> sideNavFor(bool canManage) => canManage
+      ? sideNav
+      : sideNav.where((d) => !managerOnly.containsKey(d.route)).toList();
+
+  static List<ShellDestination> sideNavMoreFor(bool canManage) => canManage
+      ? sideNavMore
+      : sideNavMore.where((d) => !managerOnly.containsKey(d.route)).toList();
+
   /// ... and the pages Account and Analytics open.
   static const List<ShellDestination> sideNavMore = [
     ShellDestination(
@@ -167,6 +202,12 @@ class AppRoutes {
         icon: Icons.schedule_outlined,
         activeIcon: Icons.schedule_rounded,
         route: shift,
+        replace: false),
+    ShellDestination(
+        label: 'Branch shifts',
+        icon: Icons.groups_outlined,
+        activeIcon: Icons.groups_rounded,
+        route: branchShifts,
         replace: false),
     ShellDestination(
         label: 'Utang',

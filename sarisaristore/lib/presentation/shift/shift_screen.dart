@@ -2,8 +2,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'package:share_plus/share_plus.dart';
+
 import '../../core/money_format.dart';
+import '../../core/staff_role.dart';
+import '../../routes/app_routes.dart';
 import '../../services/live/live_sync_service.dart';
+import '../expenses_screen/widgets/add_expense_dialog.dart';
 import '../../services/shift_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -13,6 +18,29 @@ String _since(DateTime t) {
   final now = DateTime.now();
   final sameDay = now.year == t.year && now.month == t.month && now.day == t.day;
   return sameDay ? 'since ${_time(t)}' : 'since ${formatDayTime(t)}';
+}
+
+/// The shift summary report: what this person sold on their shift and what
+/// their drawer should hold. The one report a cashier can share.
+String shiftSummaryText(ShiftInfo shift, ShiftTotals t, {DateTime? now}) {
+  final at = now ?? DateTime.now();
+  return [
+    'SHIFT SUMMARY',
+    '${shift.cashierName} (${shift.isManagerShift ? 'manager' : 'cashier'})',
+    'Started: ${formatDayTime(shift.startedAt)}',
+    'As of: ${formatDayTime(at)}',
+    '',
+    'Sales: ${t.transactionCount} · ${peso(t.salesTotal)}',
+    'Cash sales: ${peso(t.cashSales)}',
+    'GCash sales: ${peso(t.gcashSales)}',
+    'Sold on utang: ${peso(t.creditSales)}',
+    'Utang paid in cash: ${peso(t.creditCollectedCash)}',
+    if (t.creditCollectedGcash > 0) 'Utang paid by GCash: ${peso(t.creditCollectedGcash)}',
+    '',
+    'Starting cash: ${peso(t.openingCash)}',
+    'Paid out from drawer: ${peso(t.cashExpenses)}',
+    'Cash that should be in the drawer: ${peso(t.expectedCash)}',
+  ].join('\n');
 }
 
 String _error(Object e) {
@@ -221,13 +249,25 @@ class _Taken extends StatelessWidget {
             Text(_since(shift.startedAt), style: GoogleFonts.inter(color: AppTheme.textSecondaryLight)),
             const SizedBox(height: 16),
             Text(
-              'One cashier at a time. Ask ${shift.cashierName} to end their shift so you can take over, '
-              'or ask the owner to close it from the owner app.',
+              shift.isManagerShift
+                  ? 'One manager at a time, alongside one cashier. Ask ${shift.cashierName} to end their shift '
+                      'so you can take over, or ask the owner to close it.'
+                  : 'One cashier at a time, alongside one manager. Ask ${shift.cashierName} to end their shift '
+                      'so you can take over, or ask a manager or the owner to close it.',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(height: 1.45),
             ),
             const SizedBox(height: 24),
             OutlinedButton.icon(onPressed: onRefresh, icon: const Icon(Icons.refresh_rounded), label: const Text('Check again')),
+            if (StaffRole.canManage) ...[
+              const SizedBox(height: 8),
+              TextButton.icon(
+                key: const Key('taken-branch-shifts'),
+                onPressed: () => Navigator.pushNamed(context, AppRoutes.branchShifts),
+                icon: const Icon(Icons.groups_outlined),
+                label: const Text('See branch shifts'),
+              ),
+            ],
           ],
         ),
       );
@@ -247,9 +287,25 @@ class _OnShiftState extends State<_OnShift> {
   @override
   void initState() {
     super.initState();
+    _refresh();
+  }
+
+  void _refresh() {
     ShiftService.instance.totals().then((t) {
       if (mounted) setState(() => _totals = t);
     });
+  }
+
+  /// Money taken from this drawer to pay for something (ice, delivery).
+  Future<void> _payOut() async {
+    final saved = await showDialog(context: context, builder: (_) => const AddExpenseDialog());
+    if (saved != null) _refresh();
+  }
+
+  Future<void> _share() async {
+    final t = _totals;
+    if (t == null) return;
+    await Share.share(shiftSummaryText(widget.shift, t), subject: 'Shift summary');
   }
 
   @override
@@ -275,6 +331,26 @@ class _OnShiftState extends State<_OnShift> {
         ),
         const SizedBox(height: 16),
         if (t != null) _TotalsCard(totals: t),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('shift-pay-out'),
+              onPressed: _payOut,
+              icon: const Icon(Icons.payments_outlined),
+              label: const Text('Paid from drawer'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: OutlinedButton.icon(
+              key: const Key('shift-share-summary'),
+              onPressed: t == null ? null : _share,
+              icon: const Icon(Icons.ios_share_rounded),
+              label: const Text('Shift summary'),
+            ),
+          ),
+        ]),
         const SizedBox(height: 20),
         SizedBox(
           height: 44,

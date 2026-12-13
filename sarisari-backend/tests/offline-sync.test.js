@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { startServer, client, unique, registerStore, adminToken, setPlan, login } = require('./helpers');
 
-let server, api, owner, phoneA, phoneB, productId;
+let server, api, owner, phoneA, phoneB, managerPhone, productId;
 
 test.before(async () => {
   server = await startServer();
@@ -28,6 +28,15 @@ test.before(async () => {
     cashiers.push((await login(api, email, 'secret123')).data.accessToken);
   }
   [phoneA, phoneB] = cashiers;
+
+  // Adding products is for a manager or the owner.
+  const managerEmail = `manager-${unique()}@test.local`;
+  const invited = await api('POST', '/api/users/invite', {
+    token: owner.token,
+    body: { email: managerEmail, fullName: 'Manager', password: 'secret123', role: 'manager' },
+  });
+  assert.equal(invited.status, 201);
+  managerPhone = (await login(api, managerEmail, 'secret123')).data.accessToken;
 
   productId = crypto.randomUUID();
   const created = await api('POST', '/api/live/push', {
@@ -91,8 +100,8 @@ test('the same product added on two phones offline becomes one product', async (
   const idA = crypto.randomUUID();
   const idB = crypto.randomUUID();
   const item = (id) => ({ kind: 'product', id, name, category: 'Drinks', costPrice: 50, sellingPrice: 65, initialStock: 0 });
-  const first = await api('POST', '/api/live/push', { token: phoneA, body: { items: [item(idA)] } });
-  const second = await api('POST', '/api/live/push', { token: phoneB, body: { items: [item(idB)] } });
+  const first = await api('POST', '/api/live/push', { token: managerPhone, body: { items: [item(idA)] } });
+  const second = await api('POST', '/api/live/push', { token: owner.token, body: { items: [item(idB)] } });
   assert.equal(first.data.results[0].productId, idA);
   assert.equal(second.data.results[0].productId, idA, 'second phone should map to the first product');
   const all = await api('GET', '/api/live/changes?since=0', { token: owner.token });

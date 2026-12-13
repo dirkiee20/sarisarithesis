@@ -5,6 +5,7 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
 import '../../core/responsive.dart';
+import '../../core/staff_role.dart';
 import '../../data/models/product_model.dart';
 import '../../services/product_service.dart';
 import '../../services/barcode_scanner_service.dart';
@@ -443,9 +444,11 @@ class _ProductsTabState extends State<ProductsTab>
                               buttonText: 'Clear filters',
                               onButtonPressed: _clearFilters,
                             )
-                          : const EmptyStateWidget(
+                          : EmptyStateWidget(
                               title: 'No products yet',
-                              subtitle: 'Tap + to add your first product.',
+                              subtitle: StaffRole.canManage
+                                  ? 'Tap + to add your first product.'
+                                  : 'Your manager or the store owner adds the products.',
                             )
                       : RefreshIndicator(
                           onRefresh: _refreshProducts,
@@ -459,9 +462,11 @@ class _ProductsTabState extends State<ProductsTab>
                               return ProductCardWidget(
                                 product: product,
                                 onTap: () => _openDetails(product),
-                                onEdit: () => _editProduct(product),
-                                onDelete: () => _deleteProduct(product),
-                                onStockUpdate: () => _updateStock(product),
+                                // Changing products and stock is for managers and the owner.
+                                onEdit: StaffRole.canManage ? () => _editProduct(product) : null,
+                                onDelete: StaffRole.canManage ? () => _deleteProduct(product) : null,
+                                onStockUpdate: StaffRole.canManage ? () => _updateStock(product) : null,
+                                showMargin: StaffRole.canManage,
                                 onAddToCart: () => _addToCart(product),
                                 onRemoveFromCart: () => _removeOneFromCart(product),
                                 isInCart: _isInCart(productId),
@@ -508,6 +513,9 @@ class _ProductsTabState extends State<ProductsTab>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
+            if (!StaffRole.canManage)
+              const SizedBox.shrink()
+            else
             FloatingActionButton(
               heroTag: 'products-add-product',
               onPressed: _navigateToAddProduct,
@@ -619,7 +627,7 @@ class _ProductsTabState extends State<ProductsTab>
               SnackBar(
                 content: Text('Product not found for barcode: $scannedBarcode'),
                 backgroundColor: AppTheme.warningLight,
-                action: SnackBarAction(
+                action: !StaffRole.canManage ? null : SnackBarAction(
                   label: 'Add Product',
                   textColor: Colors.white,
                   onPressed: () {
@@ -699,6 +707,7 @@ class _ProductsTabState extends State<ProductsTab>
                   size: 24,
                 ),
               ),
+              if (StaffRole.canManage)
               CheckboxListTile(
                 value: _showHighProfit,
                 onChanged: (value) {

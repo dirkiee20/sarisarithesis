@@ -15,6 +15,9 @@ class ProductCardWidget extends StatelessWidget {
   final bool isInCart;
   final int cartQuantity;
 
+  /// Shows the profit margin; off for cashiers, who don't see cost prices.
+  final bool showMargin;
+
   const ProductCardWidget({
     super.key,
     required this.product,
@@ -26,7 +29,11 @@ class ProductCardWidget extends StatelessWidget {
     this.onRemoveFromCart,
     this.isInCart = false,
     this.cartQuantity = 0,
+    this.showMargin = true,
   });
+
+  /// Edit, stock and delete are for managers and the owner.
+  bool get _hasMenu => onEdit != null || onStockUpdate != null || onDelete != null;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +83,7 @@ class ProductCardWidget extends StatelessWidget {
       },
       child: GestureDetector(
         onTap: onTap,
-        onLongPress: () => _showContextMenu(context),
+        onLongPress: _hasMenu ? () => _showContextMenu(context) : null,
         child: Container(
           margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
           decoration: BoxDecoration(
@@ -181,16 +188,18 @@ class ProductCardWidget extends StatelessWidget {
                                     )
                                   : null,
                             ),
-                            const TextSpan(text: '  ·  '),
-                            TextSpan(
-                              text: '${profitMargin.toStringAsFixed(0)}% margin',
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                color: hasGoodMargin
-                                    ? AppTheme.successLight
-                                    : AppTheme.warningLight,
+                            if (showMargin) ...[
+                              const TextSpan(text: '  ·  '),
+                              TextSpan(
+                                text: '${profitMargin.toStringAsFixed(0)}% margin',
+                                style: GoogleFonts.inter(
+                                  fontSize: 12,
+                                  color: hasGoodMargin
+                                      ? AppTheme.successLight
+                                      : AppTheme.warningLight,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                         maxLines: 1,
@@ -369,6 +378,7 @@ class ProductCardWidget extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
+            if (onEdit != null)
             ListTile(
               leading: CustomIconWidget(
                 iconName: 'edit',
@@ -381,6 +391,7 @@ class ProductCardWidget extends StatelessWidget {
                 onEdit?.call();
               },
             ),
+            if (onStockUpdate != null)
             ListTile(
               leading: CustomIconWidget(
                 iconName: 'add_box',
@@ -393,6 +404,7 @@ class ProductCardWidget extends StatelessWidget {
                 onStockUpdate?.call();
               },
             ),
+            if (onDelete != null) ...[
             const Divider(),
             ListTile(
               leading: CustomIconWidget(
@@ -409,6 +421,7 @@ class ProductCardWidget extends StatelessWidget {
                 }
               },
             ),
+            ],
             const SizedBox(height: 10),
           ],
         ),

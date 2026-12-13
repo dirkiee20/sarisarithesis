@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/responsive.dart';
+import '../core/staff_role.dart';
 import '../services/live/live_sync_service.dart';
 
 /// Navigation item data structure for bottom navigation
@@ -82,6 +83,22 @@ class CustomBottomBar extends StatelessWidget {
     ),
   ];
 
+  /// Analytics and Stock are for managers and the owner; a cashier's bar
+  /// shows Products and Account.
+  static const Set<String> managerRoutes = {'/analytics-tab', '/stock-management-tab'};
+
+  /// The tabs this person may open.
+  static List<BottomNavItem> itemsFor(bool canManage) => canManage
+      ? _navigationItems
+      : _navigationItems.where((item) => !managerRoutes.contains(item.route)).toList();
+
+  /// [currentIndex] counts the full bar (Products, Analytics, Stock, Account);
+  /// find that tab among the ones shown.
+  static int shownIndex(List<BottomNavItem> items, int currentIndex) {
+    final route = _navigationItems[currentIndex.clamp(0, _navigationItems.length - 1)].route;
+    final index = items.indexWhere((item) => item.route == route);
+    return index < 0 ? 0 : index;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,15 +106,17 @@ class CustomBottomBar extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final brightness = theme.brightness;
     final isLight = brightness == Brightness.light;
+    final items = itemsFor(StaffRole.canManage);
 
     final bar = BottomNavigationBar(
-      currentIndex: currentIndex.clamp(0, _navigationItems.length - 1),
+      currentIndex: shownIndex(items, currentIndex),
       onTap: (index) {
+        final fullIndex = _navigationItems.indexWhere((item) => item.route == items[index].route);
         if (onTap != null) {
-          onTap!(index);
+          onTap!(fullIndex);
         } else {
           // Default navigation behavior
-          _navigateToRoute(context, _navigationItems[index].route);
+          _navigateToRoute(context, items[index].route);
         }
       },
       type: type,
@@ -119,7 +138,7 @@ class CustomBottomBar extends StatelessWidget {
         fontWeight: FontWeight.w400,
         letterSpacing: 0.4,
       ),
-      items: _navigationItems
+      items: items
           .map((item) => BottomNavigationBarItem(
                 icon: Padding(
                   padding: const EdgeInsets.only(bottom: 2),
@@ -293,9 +312,8 @@ class CustomCompactBottomBar extends StatelessWidget {
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: CustomBottomBar._navigationItems.asMap().entries.map((entry) {
-          final index = entry.key;
-          final item = entry.value;
+        children: CustomBottomBar.itemsFor(StaffRole.canManage).map((item) {
+          final index = CustomBottomBar._navigationItems.indexOf(item);
           final isSelected = currentIndex == index;
 
           return Expanded(

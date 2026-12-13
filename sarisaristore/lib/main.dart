@@ -10,6 +10,7 @@ import '../core/app_export.dart';
 import '../widgets/custom_error_widget.dart';
 import '../data/database/database_initializer.dart';
 import '../services/demo_mode_service.dart';
+import '../core/staff_role.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +18,9 @@ void main() async {
   // The browser keeps no database between visits (it works online only),
   // so start the server sync from the beginning on every page load.
   if (kIsWeb) await _forgetSyncProgress();
+
+  // Which screens this person may open (cashier, manager or owner).
+  await StaffRole.load();
 
   // Initialize database
   try {
@@ -96,20 +100,23 @@ class _MyAppState extends State<MyApp> {
                   textScaler: TextScaler.linear(1.0),
                 ),
                 child: OnlineOnlyGate(
-                  child: AppShell(
-                    navigatorKey: MyApp.navigatorKey,
-                    observer: MyApp.routeObserver,
-                    title: 'SariSari Pro',
-                    subtitle: 'Cashier',
-                    accent: const Color(0xFF2C3E50),
-                    logo: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.asset('assets/images/app_logo.png', fit: BoxFit.cover),
+                  child: ValueListenableBuilder<String>(
+                    valueListenable: StaffRole.current,
+                    builder: (context, _, __) => AppShell(
+                      navigatorKey: MyApp.navigatorKey,
+                      observer: MyApp.routeObserver,
+                      title: 'SariSari Pro',
+                      subtitle: StaffRole.label,
+                      accent: const Color(0xFF2C3E50),
+                      logo: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset('assets/images/app_logo.png', fit: BoxFit.cover),
+                      ),
+                      noNavRoutes: AppRoutes.withoutSideNav,
+                      destinations: AppRoutes.sideNavFor(StaffRole.canManage),
+                      moreDestinations: AppRoutes.sideNavMoreFor(StaffRole.canManage),
+                      child: child!,
                     ),
-                    noNavRoutes: AppRoutes.withoutSideNav,
-                    destinations: AppRoutes.sideNav,
-                    moreDestinations: AppRoutes.sideNavMore,
-                    child: child!,
                   ),
                 ),
               );

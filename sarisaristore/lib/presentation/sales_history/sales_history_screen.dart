@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/money_format.dart';
+import '../../core/staff_role.dart';
+import '../../services/live/live_sync_service.dart';
 import '../../data/models/transaction_model.dart';
 import '../../routes/app_routes.dart';
 import '../../services/receipt_service.dart';
@@ -9,6 +11,7 @@ import '../../services/transaction_service.dart';
 import '../../theme/app_theme.dart';
 
 /// The sales made on this device, one day at a time. Tap a sale for its receipt.
+/// A cashier sees only their own sales; a manager or the owner sees everyone's.
 class SalesHistoryScreen extends StatefulWidget {
   const SalesHistoryScreen({super.key, this.initialDay});
 
@@ -36,7 +39,11 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    final sales = await _service.getTransactionsByDateRange(_day, _day.add(const Duration(days: 1)));
+    var sales = await _service.getTransactionsByDateRange(_day, _day.add(const Duration(days: 1)));
+    if (StaffRole.isCashier) {
+      final me = (await LiveContext.load())?.userId;
+      sales = sales.where((s) => s.cashierId != null && s.cashierId == me).toList();
+    }
     if (!mounted) return;
     setState(() {
       _sales = sales;
@@ -68,7 +75,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     final total = _sales.fold<double>(0, (sum, s) => sum + s.totalAmount);
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
-      appBar: AppBar(title: const Text('Sales')),
+      appBar: AppBar(title: Text(StaffRole.isCashier ? 'My sales' : 'Sales')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -111,7 +118,9 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
               Padding(
                 padding: const EdgeInsets.all(32),
                 child: Text(
-                  'No sales on this device for this day.',
+                  StaffRole.isCashier
+                      ? 'You have no sales on this device for this day.'
+                      : 'No sales on this device for this day.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.inter(color: AppTheme.textSecondaryLight),
                 ),

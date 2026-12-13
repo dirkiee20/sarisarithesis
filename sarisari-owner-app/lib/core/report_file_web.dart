@@ -29,5 +29,8 @@ Future<SavedReport> saveReportFile(String content, String fileName) async {
   return SavedReport(where: 'Downloaded $fileName to your browser\'s downloads.');
 }
 
+/// The browser downloads the file; there is no share sheet.
+bool get shareSupported => false;
+
 /// The browser already has the file in Downloads; nothing to share.
 Future<bool> shareReportText(String content, String title) async => false;

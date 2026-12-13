@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../core/staff_role.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
@@ -123,6 +125,7 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
       _products,
       todayRevenue: _todayRevenue,
       todayTransactions: _todayTransactions,
+      canManage: StaffRole.canManage,
     );
 
     setState(() {

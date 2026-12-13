@@ -3,6 +3,7 @@ import 'package:sizer/sizer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_export.dart';
+import '../../core/staff_role.dart';
 import '../../services/device_branch_service.dart';
 import '../../services/live/live_sync_service.dart';
 import '../../services/plan_service.dart';
@@ -409,7 +410,7 @@ class _AccountScreenState extends State<AccountScreen> {
                               ),
                               _ActionTile(
                                 icon: Icons.point_of_sale_outlined,
-                                label: 'Sales and receipts',
+                                label: StaffRole.isCashier ? 'My sales and receipts' : 'Sales and receipts',
                                 onTap: () => Navigator.pushNamed(context, AppRoutes.sales),
                               ),
                               _InfoTile(
@@ -432,6 +433,46 @@ class _AccountScreenState extends State<AccountScreen> {
                       ),
                     ),
                   ),
+
+                  // ── Manager tools (managers and the owner) ──────
+                  if (StaffRole.canManage)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
+                        child: _SectionCard(
+                          key: const Key('manager-section'),
+                          title: 'Manager',
+                          children: [
+                            _ActionTile(
+                              icon: Icons.groups_outlined,
+                              label: 'Branch shifts',
+                              iconColor: const Color(0xFF4F46E5),
+                              onTap: () => Navigator.pushNamed(context, AppRoutes.branchShifts),
+                            ),
+                            _ActionTile(
+                              icon: Icons.analytics_outlined,
+                              label: 'Analytics and reports',
+                              onTap: () => Navigator.pushReplacementNamed(context, AppRoutes.analyticsTab),
+                            ),
+                            _ActionTile(
+                              icon: Icons.warehouse_outlined,
+                              label: 'Stock and restocking',
+                              onTap: () => Navigator.pushReplacementNamed(context, AppRoutes.stockManagementTab),
+                            ),
+                            _ActionTile(
+                              icon: Icons.add_box_outlined,
+                              label: 'Add a product',
+                              onTap: () => Navigator.pushNamed(context, AppRoutes.addProduct),
+                            ),
+                            _ActionTile(
+                              icon: Icons.receipt_long_outlined,
+                              label: 'Expenses',
+                              onTap: () => Navigator.pushNamed(context, AppRoutes.expenses),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
 
                   // ── App settings ────────────────────────────────
                   SliverToBoxAdapter(
@@ -631,7 +672,7 @@ class _SectionCard extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
-  const _SectionCard({required this.title, required this.children});
+  const _SectionCard({super.key, required this.title, required this.children});
 
   @override
   Widget build(BuildContext context) {

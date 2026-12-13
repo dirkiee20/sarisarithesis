@@ -97,7 +97,15 @@ async function ensureStockRow(db, tenantId, branchId, productId, initialStock) {
 
 // ── Push items ──────────────────────────────────────────────────────────────
 
+/** Cashiers sell; managers and the owner change products, prices and stock. */
+const canManage = (user) => ['owner', 'manager'].includes(user.role);
+// The only stock change a cashier's phone makes: selling.
+const CASHIER_STOCK_REASONS = ['sale'];
+
 async function applyProduct(db, req, item) {
+  if (!canManage(req.user)) {
+    throw httpError(403, 'Only a manager or the owner can add or change products and prices.');
+  }
   const tenantId = req.tenantId;
   const branchId = req.liveBranch.id;
   if (!isUuid(item.id)) throw httpError(400, 'Product id must be a UUID');
@@ -171,6 +179,9 @@ async function applyMovement(db, req, item) {
   const delta = Math.round(Number(item.delta));
   if (!Number.isFinite(delta) || delta === 0) throw httpError(400, 'delta must be a non-zero whole number');
   const reason = STOCK_REASONS.includes(item.reason) ? item.reason : 'adjustment';
+  if (!canManage(req.user) && !CASHIER_STOCK_REASONS.includes(reason)) {
+    throw httpError(403, 'Only a manager or the owner can restock or adjust stock.');
+  }
 
   const inserted = await db.query(
     `INSERT INTO stock_movements
@@ -330,13 +341,32 @@ async function customerRows(where, params) {
   return result.rows;
 }
 
-async function openShift(branchId) {
+/** A cashier's shift, or a manager's (the owner selling counts as a manager). */
+const shiftKindFor = (user) => (['owner', 'manager'].includes(user.role) ? 'manager' : 'cashier');
+
+const OPEN_SHIFT_FIELDS = `id, branch_id, user_id, cashier_name, shift_kind, opening_cash::float, started_at, status`;
+
+/** Every open shift in the branch: at most one cashier's and one manager's. */
+async function openShifts(branchId) {
   const result = await pool.query(
-    `SELECT id, branch_id, user_id, cashier_name, opening_cash::float, started_at, status
-     FROM shifts WHERE branch_id = $1 AND status = 'open'`,
+    `SELECT ${OPEN_SHIFT_FIELDS} FROM shifts
+     WHERE branch_id = $1 AND status = 'open'
+     ORDER BY shift_kind, started_at`,
     [branchId]
   );
-  return result.rows[0] || null;
+  return result.rows;
+}
+
+/**
+ * The open shift that matters to this user: their own, else the one holding
+ * the drawer they would use (another cashier's for a cashier, another
+ * manager's for a manager or the owner). Null when they can start one.
+ */
+async function openShift(branchId, user) {
+  const open = await openShifts(branchId);
+  return open.find((s) => s.user_id === user.id)
+    || open.find((s) => s.shift_kind === shiftKindFor(user))
+    || null;
 }
 
 /**
@@ -352,7 +382,7 @@ router.get(
     const branchId = req.liveBranch.id;
     const t = req.tenantId;
 
-    const [products, aliases, customers, entries, shift, initialized] = await Promise.all([
+    const [products, aliases, customers, entries, open, initialized] = await Promise.all([
       pool.query(
         `SELECT p.id, p.name, p.category, p.barcode, p.description,
                 p.cost_price::float, p.selling_price::float, p.is_deleted,
@@ -381,7 +411,7 @@ router.get(
          ORDER BY seq`,
         [branchId, from]
       ),
-      openShift(branchId),
+      openShifts(branchId),
       pool.query('SELECT EXISTS (SELECT 1 FROM branch_stock WHERE branch_id = $1) AS yes', [branchId]),
     ]);
 
@@ -396,7 +426,11 @@ router.get(
       aliases: aliases.rows,
       customers,
       creditEntries: entries.rows,
-      shift,
+      // The user's own open shift, else the one holding their drawer.
+      shift: open.find((x) => x.user_id === req.user.id)
+        || open.find((x) => x.shift_kind === shiftKindFor(req.user))
+        || null,
+      openShifts: open,
       serverTime: new Date().toISOString(),
     });
   })
@@ -408,25 +442,30 @@ router.get(
   '/shifts/current',
   resolveLiveBranch,
   asyncHandler(async (req, res) => {
-    res.json({ shift: await openShift(req.liveBranch.id) });
+    res.json({
+      shift: await openShift(req.liveBranch.id, req.user),
+      openShifts: await openShifts(req.liveBranch.id),
+    });
   })
 );
 
 /**
  * POST /api/live/shifts/start { branchId?, openingCash, deviceId? }
- * One cashier per branch at a time. If someone else is on shift: 409 with
- * who and since when. Starting again on your own open shift resumes it.
+ * Per branch, one cashier and one manager can be on shift at the same time,
+ * each with their own drawer and phone. If another cashier (or, for a
+ * manager, another manager) is on shift: 409 with who and since when.
+ * Starting again on your own open shift resumes it.
  */
 router.post(
   '/shifts/start',
   resolveLiveBranch,
   asyncHandler(async (req, res) => {
-    const current = await openShift(req.liveBranch.id);
+    const current = await openShift(req.liveBranch.id, req.user);
     if (current) {
       if (current.user_id === req.user.id) return res.json({ shift: current, resumed: true });
       return res.status(409).json({
         code: 'SHIFT_TAKEN',
-        error: `${current.cashier_name} is still on shift. They need to end their shift first, or the owner can close it.`,
+        error: `${current.cashier_name} is still on shift. They need to end their shift first, or a manager or the owner can close it.`,
         shift: current,
       });
     }
@@ -434,16 +473,16 @@ router.post(
     if (openingCash < 0) throw httpError(400, 'Opening cash cannot be negative');
     try {
       const result = await pool.query(
-        `INSERT INTO shifts (tenant_id, branch_id, user_id, cashier_name, device_id, opening_cash)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id, branch_id, user_id, cashier_name, opening_cash::float, started_at, status`,
+        `INSERT INTO shifts (tenant_id, branch_id, user_id, cashier_name, device_id, opening_cash, shift_kind)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING ${OPEN_SHIFT_FIELDS}`,
         [req.tenantId, req.liveBranch.id, req.user.id, req.user.full_name || 'Cashier',
-          text(req.body?.deviceId, 120), openingCash]
+          text(req.body?.deviceId, 120), openingCash, shiftKindFor(req.user)]
       );
       res.status(201).json({ shift: result.rows[0], resumed: false });
     } catch (err) {
       if (err.code !== '23505') throw err;
-      const taken = await openShift(req.liveBranch.id);
+      const taken = await openShift(req.liveBranch.id, req.user);
       res.status(409).json({
         code: 'SHIFT_TAKEN',
         error: `${taken?.cashier_name || 'Someone'} just started a shift in this branch.`,
@@ -468,35 +507,97 @@ async function loadShift(req) {
   const result = await pool.query('SELECT * FROM shifts WHERE id = $1 AND tenant_id = $2', [req.params.id, req.tenantId]);
   const shift = result.rows[0];
   if (!shift) throw httpError(404, 'Shift not found');
-  if (req.user.role === 'manager' && req.user.branch_id && shift.branch_id !== req.user.branch_id) {
-    throw httpError(403, 'That shift is in another branch.');
+  if (req.user.role !== 'owner') {
+    const ownBranch = req.user.branch_id || (await getMainBranchId(req.tenantId));
+    if (shift.branch_id !== ownBranch) throw httpError(403, 'That shift is in another branch.');
   }
   return shift;
 }
+
+/** A shift's totals as sent by the phone on shift, cleaned up. */
+function shiftTotals(shift, totals = {}) {
+  const cashSales = money(totals.cashSales);
+  const collected = money(totals.creditCollectedCash);
+  const cashExpenses = money(totals.cashExpenses);
+  return {
+    transactionCount: Math.max(0, parseInt(totals.transactionCount, 10) || 0),
+    salesTotal: money(totals.salesTotal),
+    cashSales,
+    gcashSales: money(totals.gcashSales),
+    creditSales: money(totals.creditSales),
+    collected,
+    cashExpenses,
+    expected: money(Number(shift.opening_cash) + cashSales + collected - cashExpenses),
+  };
+}
+
+/** The last totals the phone on shift reported (see /progress). */
+function storedTotals(shift) {
+  return {
+    transactionCount: shift.transaction_count,
+    salesTotal: shift.sales_total,
+    cashSales: shift.cash_sales,
+    gcashSales: shift.gcash_sales,
+    creditSales: shift.credit_sales,
+    creditCollectedCash: shift.credit_collected_cash,
+    cashExpenses: shift.cash_expenses,
+  };
+}
+
+/**
+ * POST /api/live/shifts/:id/progress { totals }
+ * The phone on shift reports its running totals after sales, so a manager
+ * or the owner sees the open shift's sales, and can end it for the cashier
+ * if needed. Only the person on the shift can report.
+ */
+router.post(
+  '/shifts/:id/progress',
+  asyncHandler(async (req, res) => {
+    const shift = await loadShift(req);
+    if (shift.user_id !== req.user.id) throw httpError(403, 'Only the person on this shift can report its sales.');
+    if (shift.status !== 'open') throw httpError(409, 'This shift has already ended.');
+    const t = shiftTotals(shift, req.body?.totals);
+    await pool.query(
+      `UPDATE shifts SET
+         transaction_count = $2, sales_total = $3, cash_sales = $4, gcash_sales = $5,
+         credit_sales = $6, credit_collected_cash = $7, cash_expenses = $8, expected_cash = $9,
+         totals_updated_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND status = 'open'`,
+      [shift.id, t.transactionCount, t.salesTotal, t.cashSales, t.gcashSales, t.creditSales,
+        t.collected, t.cashExpenses, t.expected]
+    );
+    res.json({ ok: true, expectedCash: t.expected });
+  })
+);
 
 /**
  * POST /api/live/shifts/:id/end
  * { countedCash, totals: { transactionCount, salesTotal, cashSales, gcashSales,
  *   creditSales, creditCollectedCash, cashExpenses }, notes }
- * The phone sends its shift totals; expected cash = opening cash + cash sales
- * + utang collected in cash - expenses paid from the drawer.
+ * The phone on shift sends its totals; expected cash = opening cash + cash
+ * sales + utang collected in cash - expenses paid from the drawer. A manager
+ * or the owner ending someone else's shift counts the drawer, and the last
+ * totals that person's phone reported are used.
  */
 router.post(
   '/shifts/:id/end',
   asyncHandler(async (req, res) => {
     const shift = await loadShift(req);
     const isBoss = ['owner', 'manager'].includes(req.user.role);
-    if (shift.user_id !== req.user.id && !isBoss) throw httpError(403, 'Only the cashier on shift can end it.');
+    const ownShift = shift.user_id === req.user.id;
+    if (!ownShift && !isBoss) throw httpError(403, 'Only the person on shift can end it.');
+    if (!ownShift && req.user.role === 'manager' && shift.shift_kind === 'manager') {
+      throw httpError(403, 'Only the owner can end another manager\'s shift.');
+    }
     if (shift.status !== 'open') throw httpError(409, 'This shift has already ended.');
-    const totals = req.body?.totals || {};
+    const totals = ownShift ? (req.body?.totals || {}) : storedTotals(shift);
     const counted = req.body?.countedCash;
     if (counted === undefined || counted === null || counted === '' || Number(counted) < 0) {
       throw httpError(400, 'Count the cash in the drawer and enter the amount.');
     }
-    const cashSales = money(totals.cashSales);
-    const collected = money(totals.creditCollectedCash);
-    const cashExpenses = money(totals.cashExpenses);
-    const expected = money(Number(shift.opening_cash) + cashSales + collected - cashExpenses);
+    const t = shiftTotals(shift, totals);
+    const expected = t.expected;
+    const notes = text(req.body?.notes, 500);
     const result = await pool.query(
       `UPDATE shifts SET
          status = 'closed', ended_at = NOW(), closed_by = $2,
@@ -507,9 +608,10 @@ router.post(
        WHERE id = $1 AND status = 'open'
        RETURNING *`,
       [
-        shift.id, req.user.id, Math.max(0, parseInt(totals.transactionCount, 10) || 0), money(totals.salesTotal),
-        cashSales, money(totals.gcashSales), money(totals.creditSales), collected, cashExpenses,
-        expected, money(counted), money(Number(counted) - expected), text(req.body?.notes, 500),
+        shift.id, req.user.id, t.transactionCount, t.salesTotal,
+        t.cashSales, t.gcashSales, t.creditSales, t.collected, t.cashExpenses,
+        expected, money(counted), money(Number(counted) - expected),
+        ownShift ? notes : [`Ended by ${req.user.full_name || 'a manager'}`, notes].filter(Boolean).join('. '),
       ]
     );
     if (!result.rows[0]) throw httpError(409, 'This shift has already ended.');
@@ -524,7 +626,11 @@ router.post(
   asyncHandler(async (req, res) => {
     const shift = await loadShift(req);
     if (shift.status !== 'open') throw httpError(409, 'This shift has already ended.');
-    const reason = text(req.body?.reason, 300) || 'Closed by the owner';
+    if (req.user.role === 'manager' && shift.shift_kind === 'manager' && shift.user_id !== req.user.id) {
+      throw httpError(403, 'Only the owner can close another manager\'s shift.');
+    }
+    const reason = text(req.body?.reason, 300)
+      || (req.user.role === 'owner' ? 'Closed by the owner' : `Closed by ${req.user.full_name || 'the manager'}`);
     const result = await pool.query(
       `UPDATE shifts SET status = 'closed', ended_at = NOW(), closed_by = $2, close_reason = $3,
               updated_at = NOW(), seq = nextval('live_change_seq')
@@ -559,6 +665,7 @@ router.get(
               s.sales_total::float, s.cash_sales::float, s.gcash_sales::float, s.credit_sales::float,
               s.credit_collected_cash::float, s.cash_expenses::float, s.expected_cash::float,
               s.counted_cash::float, s.cash_difference::float, s.notes, s.close_reason,
+              s.shift_kind, s.totals_updated_at,
               closer.full_name AS closed_by_name
        FROM shifts s
        JOIN branches b ON b.id = s.branch_id

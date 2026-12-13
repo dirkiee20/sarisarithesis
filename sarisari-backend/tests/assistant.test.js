@@ -47,8 +47,11 @@ test.before(async () => {
   for (let d = 1; d <= 7; d++) {
     sales.push({ kind: 'movement', id: crypto.randomUUID(), productId: sardines, delta: -2, reason: 'sale', reference: `TXN-S-${d}`, occurredAt: ago(d) });
   }
-  await push(cashier, [
+  // Restocking is for the owner or a manager; the cashier sells.
+  await push(owner.token, [
     { kind: 'movement', id: crypto.randomUUID(), productId: sardines, delta: 14, reason: 'restock', occurredAt: ago(8) },
+  ]);
+  await push(cashier, [
     ...sales,
     { kind: 'customer', id: customerId, name: 'Aling Nena Cruz', creditLimit: 100 },
     { kind: 'movement', id: crypto.randomUUID(), productId: noodles, delta: -5, reason: 'sale', reference: 'TXN-N-1', occurredAt: ago(3) },
@@ -97,7 +100,7 @@ test('a spelling mistake still finds the customer', async () => {
   assert.equal(res.data.outputs[0].matches[0]?.customer_id, customerId);
 });
 
-test('cashiers do not get profit, cash counts or other branches', async () => {
+test('cashiers do not get branch sales, profit, cash counts or other branches', async () => {
   const res = await ask(cashier, [
     { tool: 'get_sales_summary', input: { period: 'today' } },
     { tool: 'get_shift_cash', input: {} },
@@ -105,6 +108,7 @@ test('cashiers do not get profit, cash counts or other branches', async () => {
   ]);
   assert.equal(res.status, 200);
   const [sales, shifts, branches] = res.data.outputs;
+  assert.match(sales.error, /not available/);
   assert.equal('gross_profit' in sales, false);
   assert.match(shifts.error, /not available/);
   assert.match(branches.error, /not available/);

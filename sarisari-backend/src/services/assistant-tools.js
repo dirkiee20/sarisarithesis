@@ -872,8 +872,9 @@ const TOOLS = [
   },
   {
     name: 'get_sales_summary',
-    description: 'Sales for a period: revenue, number of sales, items sold, average sale, and the same numbers for the period before for comparison. Owners and managers also get gross profit.',
-    roles: EVERYONE,
+    description: 'Sales for a period: revenue, number of sales, items sold, average sale, gross profit, and the same numbers for the period before for comparison.',
+    // Cashiers see only their own shift's sales, in the app's shift screen.
+    roles: STAFF,
     input_schema: { type: 'object', properties: periodProps },
     run: getSalesSummary,
   },
@@ -887,7 +888,7 @@ const TOOLS = [
   {
     name: 'top_products',
     description: 'Best or slowest selling products in a period, by revenue or units.',
-    roles: EVERYONE,
+    roles: STAFF,
     input_schema: {
       type: 'object',
       properties: {

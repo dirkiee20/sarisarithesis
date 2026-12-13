@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
+import '../core/staff_role.dart';
 import 'device_branch_service.dart';
 import 'live/live_sync_service.dart';
 import 'shift_service.dart';
@@ -58,6 +59,7 @@ class AuthService extends ChangeNotifier {
     _tenantId = prefs.getString(_keyTenantId);
     _tenantName = prefs.getString(_keyTenantName);
     _onboarded = prefs.getBool(_keyOnboarded) ?? false;
+    StaffRole.set(_userRole);
     _initialized = true;
     notifyListeners();
   }
@@ -90,6 +92,7 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_keyUserName, userName);
     await prefs.setString(_keyUserEmail, userEmail);
     await prefs.setString(_keyUserRole, userRole);
+    StaffRole.set(userRole);
     await prefs.setString(_keyTenantId, tenantId);
     await prefs.setString(_keyTenantName, tenantName);
     await prefs.setBool(_keyOnboarded, true);
@@ -118,6 +121,7 @@ class AuthService extends ChangeNotifier {
     await prefs.remove(_keyUserName);
     await prefs.remove(_keyUserEmail);
     await prefs.remove(_keyUserRole);
+    StaffRole.set(null);
     await prefs.remove(_keyTenantId);
     await prefs.remove(_keyTenantName);
     await prefs.setBool(_keyOnboarded, false);
@@ -153,6 +157,13 @@ class AuthService extends ChangeNotifier {
       final user = Map<String, dynamic>.from((response.data as Map)['user'] as Map);
       final prefs = await SharedPreferences.getInstance();
       await _saveBranch(prefs, user['branch_id']?.toString(), user['branch_name']?.toString());
+      // The owner may have changed this person's role since they signed in.
+      final role = user['role']?.toString();
+      if (role != null && role.isNotEmpty) {
+        await prefs.setString(_keyUserRole, role);
+        _userRole = role;
+        StaffRole.set(role);
+      }
     } catch (e) {
       debugPrint('Branch refresh failed: $e');
     }

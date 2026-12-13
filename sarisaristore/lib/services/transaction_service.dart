@@ -61,6 +61,8 @@ class TransactionService {
 
     // Other phones in the branch see the new stock within seconds.
     LiveSyncService.instance.kick();
+    // A manager or the owner sees this shift's running sales.
+    ShiftService.instance.reportProgress();
     unawaited(_summarySyncService.syncToday());
     return transactionId;
   }
