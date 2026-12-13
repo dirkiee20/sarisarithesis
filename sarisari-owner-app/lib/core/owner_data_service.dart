@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
 import 'branch_scope.dart';
 import 'owner_assistant.dart';
+import 'report_service.dart' show ReportRange;
 
 class OwnerDashboardData {
   const OwnerDashboardData({
@@ -43,7 +44,16 @@ class OwnerAnalyticsData {
     required this.trend,
     required this.topProducts,
     required this.expenseCategories,
+    this.startDate = '',
+    this.limitedByPlan = false,
   });
+
+  /// First day the server counted ("yyyy-MM-dd"); later than asked for when
+  /// [limitedByPlan] is set.
+  final String startDate;
+
+  /// The plan's report history cut off the start of the picked days.
+  final bool limitedByPlan;
 
   final double revenue;
   final double profit;
@@ -161,11 +171,25 @@ class OwnerDataService {
     );
   }
 
-  Future<OwnerAnalyticsData> loadAnalytics(String period) async {
+  /// The days a preset period covers, as a [ReportRange] ("Today", "Week",
+  /// "Month" or "Year"), for headings and exported reports.
+  static ReportRange presetRange(String period) {
+    final params = const OwnerDataService()._periodDateParams(period);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final start = DateTime.tryParse(params['startDate'] ?? '') ?? today;
+    const labels = {'today': 'Today', 'week': 'This week', 'month': 'This month', 'year': 'This year'};
+    return ReportRange(labels[period.toLowerCase()] ?? period, start, today);
+  }
+
+  /// Analytics for a preset [period], or for the [custom] days when given.
+  Future<OwnerAnalyticsData> loadAnalytics(String period, {ReportRange? custom}) async {
     await BranchScope.instance.ensureLoaded();
     final scope = BranchScope.instance.queryParams;
-    final periodKey = period.toLowerCase();
-    final periodParams = _periodDateParams(periodKey);
+    final periodKey = custom != null ? 'custom' : period.toLowerCase();
+    final periodParams = custom != null
+        ? {'startDate': _dateOnly(custom.start), 'endDate': _dateOnly(custom.end)}
+        : _periodDateParams(periodKey);
     final results = await Future.wait<Response<dynamic>>([
       apiClient.get('/analytics/overview',
           queryParameters: {...scope, 'period': periodKey, ...periodParams}),
@@ -182,6 +206,7 @@ class OwnerDataService {
     final topProductsPayload = _asMap(results[2].data);
     final expensesPayload = _asMap(results[3].data);
     final kpis = _asMap(overview['kpis']);
+    final range = _asMap(overview['range']);
 
     final topProducts = _list(topProductsPayload['topProducts'])
         .map((item) => {
@@ -205,6 +230,8 @@ class OwnerDataService {
       trend: _mapList(trendPayload['trend']),
       topProducts: topProducts,
       expenseCategories: expenseCategories,
+      startDate: _string(range['startDate']),
+      limitedByPlan: range['limitedByPlan'] == true,
     );
   }
 

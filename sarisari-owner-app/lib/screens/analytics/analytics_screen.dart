@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
+import '../../core/analytics_export.dart';
+import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
+import '../../core/report_file.dart';
+import '../../core/report_service.dart' show ReportRange;
 import '../../theme/owner_theme.dart';
 import '../../widgets/branch_switcher.dart';
 import '../../widgets/owner_assistant_bubble.dart';
@@ -17,10 +21,19 @@ class AnalyticsScreen extends StatefulWidget {
 class _AnalyticsScreenState extends State<AnalyticsScreen> {
   final _dataService = const OwnerDataService();
   String _period = 'Today';
-  final _periods = ['Today', 'Week', 'Month', 'Year'];
+  final _periods = ['Today', 'Week', 'Month', 'Year', 'Custom'];
+
+  /// The days picked for "Custom" (one day or a range).
+  ReportRange? _custom;
   OwnerAnalyticsData? _data;
   bool _loading = true;
   String? _error;
+  bool _exporting = false;
+
+  bool get _isCustom => _period == 'Custom' && _custom != null;
+
+  /// The days the figures cover.
+  ReportRange get _range => _isCustom ? _custom! : OwnerDataService.presetRange(_period);
 
   @override
   void initState() {
@@ -35,7 +48,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     });
 
     try {
-      final data = await _dataService.loadAnalytics(_period);
+      final data = await _dataService.loadAnalytics(_period, custom: _isCustom ? _custom : null);
       if (!mounted) return;
       setState(() {
         _data = data;
@@ -47,6 +60,187 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         _error = 'Unable to load analytics.';
         _loading = false;
       });
+    }
+  }
+
+  void _selectPeriod(String period) {
+    if (period == 'Custom') {
+      _pickCustom();
+      return;
+    }
+    setState(() => _period = period);
+    _loadAnalytics();
+  }
+
+  /// Asks for one day or a date range. Cancelling keeps the current period.
+  Future<void> _pickCustom() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final firstDate = DateTime(now.year - 3);
+    final current = _custom;
+
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Show analytics for',
+                  style: GoogleFonts.inter(
+                      fontSize: 16, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary)),
+            ),
+            ListTile(
+              key: const Key('custom-range-day'),
+              leading: const Icon(Icons.today_outlined),
+              title: const Text('One day'),
+              subtitle: const Text('Pick a single date'),
+              onTap: () => Navigator.pop(context, 'day'),
+            ),
+            ListTile(
+              key: const Key('custom-range-range'),
+              leading: const Icon(Icons.date_range_outlined),
+              title: const Text('Date range'),
+              subtitle: const Text('Pick a first and last date'),
+              onTap: () => Navigator.pop(context, 'range'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (mode == null || !mounted) return;
+
+    ReportRange? picked;
+    if (mode == 'day') {
+      final day = await showDatePicker(
+        context: context,
+        initialDate: current?.start ?? today,
+        firstDate: firstDate,
+        lastDate: today,
+        helpText: 'Pick a day',
+      );
+      if (day != null) {
+        final d = DateTime(day.year, day.month, day.day);
+        picked = ReportRange('Custom', d, d);
+      }
+    } else {
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: firstDate,
+        lastDate: today,
+        initialDateRange: current == null
+            ? DateTimeRange(start: today.subtract(const Duration(days: 6)), end: today)
+            : DateTimeRange(start: current.start, end: current.end),
+        helpText: 'Pick a date range',
+      );
+      if (range != null) {
+        picked = ReportRange(
+          'Custom',
+          DateTime(range.start.year, range.start.month, range.start.day),
+          DateTime(range.end.year, range.end.month, range.end.day),
+        );
+      }
+    }
+    if (picked == null || !mounted) return;
+    setState(() {
+      _custom = picked;
+      _period = 'Custom';
+    });
+    _loadAnalytics();
+  }
+
+  Future<void> _showExport() async {
+    final range = _range;
+    final type = await showModalBottomSheet<AnalyticsReportType>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Text('Export analytics',
+                  style: GoogleFonts.inter(
+                      fontSize: 16, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                '${range.description} · ${BranchScope.instance.selectedLabel} · CSV file',
+                style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary),
+              ),
+            ),
+            for (final t in AnalyticsReportType.values)
+              ListTile(
+                key: Key('export-${t.name}'),
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: OwnerTheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(_exportIcons[t], color: OwnerTheme.primary, size: 22),
+                ),
+                title: Text(t.title,
+                    style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600)),
+                subtitle: Text(
+                  t == AnalyticsReportType.inventory ? '${t.description} (as of now)' : t.description,
+                  style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
+                ),
+                trailing: const Icon(Icons.download_rounded, color: OwnerTheme.primary),
+                onTap: () => Navigator.pop(context, t),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (type == null || !mounted) return;
+    await _export(type, range);
+  }
+
+  static const _exportIcons = {
+    AnalyticsReportType.sales: Icons.bar_chart_rounded,
+    AnalyticsReportType.profitLoss: Icons.account_balance_outlined,
+    AnalyticsReportType.inventory: Icons.inventory_2_outlined,
+    AnalyticsReportType.customer: Icons.people_outline,
+  };
+
+  Future<void> _export(AnalyticsReportType type, ReportRange range) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _exporting = true);
+    try {
+      final data = await const AnalyticsExport().load(type, range);
+      final content = AnalyticsExport.build(type, data);
+      final branch = BranchScope.instance.selectedId == null ? null : BranchScope.instance.selectedLabel;
+      final saved = await saveReportFile(content, AnalyticsExport.fileName(type, range, branch: branch));
+      messenger.showSnackBar(SnackBar(
+        content: Text('${type.title} ready. ${saved.where}'),
+        backgroundColor: OwnerTheme.accent,
+        duration: const Duration(seconds: 6),
+        action: saved.canShare
+            ? SnackBarAction(
+                label: 'Share',
+                textColor: Colors.white,
+                onPressed: () => shareReportText(content, '${type.title}, ${range.description}'),
+              )
+            : null,
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(OwnerDataService.errorMessage(e, fallback: 'Could not export the report.')),
+        backgroundColor: OwnerTheme.error,
+      ));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -162,6 +356,15 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         actions: [
+          IconButton(
+            key: const Key('analytics-export'),
+            tooltip: 'Export',
+            onPressed: _exporting ? null : _showExport,
+            icon: _exporting
+                ? const SizedBox(
+                    width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.file_download_outlined),
+          ),
           BranchSwitcher(onChanged: _loadAnalytics),
           const SizedBox(width: 12),
         ],
@@ -184,10 +387,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 children: _periods.map((p) {
                   final sel = p == _period;
                   return GestureDetector(
-                    onTap: () {
-                      setState(() => _period = p);
-                      _loadAnalytics();
-                    },
+                    onTap: () => _selectPeriod(p),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       margin: const EdgeInsets.only(right: 8),
@@ -212,6 +412,36 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 }).toList(),
               ),
             ),
+
+            if (_isCustom) ...[
+              SizedBox(height: 1.h),
+              Row(
+                children: [
+                  const Icon(Icons.event_outlined, size: 18, color: OwnerTheme.textSecondary),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(_custom!.description,
+                        key: const Key('custom-range-label'),
+                        style: GoogleFonts.inter(
+                            fontSize: 13, fontWeight: FontWeight.w600, color: OwnerTheme.textPrimary)),
+                  ),
+                  TextButton(
+                    key: const Key('custom-range-change'),
+                    onPressed: _pickCustom,
+                    child: const Text('Change'),
+                  ),
+                ],
+              ),
+            ],
+
+            if (_data?.limitedByPlan == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Your plan keeps sales history from ${_data!.startDate}, so earlier days are not counted.',
+                  style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.error),
+                ),
+              ),
 
             SizedBox(height: 2.5.h),
 
@@ -243,7 +473,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             // Revenue vs Profit chart
             _ChartCard(
               title: 'Revenue vs Profit',
-              subtitle: 'This $_period',
+              subtitle: _isCustom ? _custom!.description : 'This $_period',
               child: SizedBox(
                 height: 20.h,
                 child: LineChart(LineChartData(
