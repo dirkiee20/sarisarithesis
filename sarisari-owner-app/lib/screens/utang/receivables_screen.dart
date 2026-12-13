@@ -7,6 +7,7 @@ import '../../core/branch_scope.dart';
 import '../../core/live_service.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/branch_switcher.dart';
+import '../../widgets/product_photo.dart';
 
 /// Who owes the store, across branches or for one branch. Cashiers record
 /// utang and payments at the counter; this list refreshes on its own.
@@ -431,7 +432,7 @@ class _UtangCustomerScreenState extends State<UtangCustomerScreen> {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: OwnerTheme.border),
       ),
-      child: Row(children: [
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
           width: 36,
           height: 36,
@@ -451,13 +452,15 @@ class _UtangCustomerScreenState extends State<UtangCustomerScreen> {
                   .join(' · '),
               style: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.textSecondary),
             ),
-            for (final item in e.items)
+            if (!e.isPayment && e.items.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final item in e.items) _UtangItemRow(item: item),
+            ],
+            if (!e.isPayment && e.items.isEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '${item.quantity} × ${item.name} · ${peso(item.subtotal)}${item.priceEstimated ? ' (price estimated)' : ''}',
-                  style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textPrimary),
-                ),
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('The products for this utang were not recorded.',
+                    style: GoogleFonts.inter(fontSize: 11.5, fontStyle: FontStyle.italic, color: OwnerTheme.textMuted)),
               ),
             if (!e.isPayment && e.unpaid > 0 && e.unpaid < e.amount)
               Padding(
@@ -474,6 +477,43 @@ class _UtangCustomerScreenState extends State<UtangCustomerScreen> {
       ]),
     );
   }
+}
+
+/// One product taken on utang: its picture (or a box icon), name,
+/// quantity × price and line total.
+class _UtangItemRow extends StatelessWidget {
+  const _UtangItemRow({required this.item});
+  final UtangItem item;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(children: [
+          ProductPhoto(
+            productId: item.productId.isEmpty ? null : item.productId,
+            version: item.imageVersion,
+            size: 36,
+            radius: 8,
+            iconSize: 18,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w600, color: OwnerTheme.textPrimary)),
+              Text(
+                '${item.quantity} × ${peso(item.unitPrice)}${item.priceEstimated ? ' (today\'s price)' : ''}',
+                style: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.textSecondary),
+              ),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Text(peso(item.subtotal),
+              style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w600, color: OwnerTheme.textPrimary)),
+        ]),
+      );
 }
 
 class _Message extends StatelessWidget {

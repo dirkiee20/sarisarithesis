@@ -56,7 +56,10 @@ async function saveCreditItems(db, tenantId, entryId, rawItems, canonicalProduct
 
 /**
  * Product lines for credit entries, keyed by entry id. Each line:
- * { product_id, product_name, quantity, unit_price, subtotal, price_estimated }.
+ * { product_id, product_name, quantity, unit_price, subtotal, price_estimated,
+ *   image_updated_at }. image_updated_at is the product's picture version
+ * (null when it has no picture), so apps can show it from
+ * GET /api/live/products/:id/image.
  */
 async function itemsForEntries(db, tenantId, entries) {
   const credits = entries.filter((e) => e.entry_type === 'credit');
@@ -64,10 +67,12 @@ async function itemsForEntries(db, tenantId, entries) {
   if (!credits.length) return byEntry;
 
   const saved = await db.query(
-    `SELECT entry_id, product_id, product_name, quantity, unit_price::float, subtotal::float
-     FROM credit_entry_items
-     WHERE tenant_id = $1 AND entry_id = ANY($2::uuid[])
-     ORDER BY id`,
+    `SELECT i.entry_id, i.product_id, i.product_name, i.quantity, i.unit_price::float, i.subtotal::float,
+            p.image_updated_at
+     FROM credit_entry_items i
+     LEFT JOIN live_products p ON p.id = i.product_id AND p.tenant_id = i.tenant_id
+     WHERE i.tenant_id = $1 AND i.entry_id = ANY($2::uuid[])
+     ORDER BY i.id`,
     [tenantId, credits.map((e) => e.id)]
   );
   for (const row of saved.rows) {
@@ -78,6 +83,7 @@ async function itemsForEntries(db, tenantId, entries) {
       unit_price: row.unit_price,
       subtotal: row.subtotal,
       price_estimated: false,
+      image_updated_at: row.image_updated_at || null,
     });
   }
 
@@ -86,12 +92,13 @@ async function itemsForEntries(db, tenantId, entries) {
   if (missing.length) {
     const rebuilt = await db.query(
       `SELECT m.reference, m.product_id, p.name AS product_name,
-              SUM(-m.delta)::int AS quantity, p.selling_price::float AS unit_price
+              SUM(-m.delta)::int AS quantity, p.selling_price::float AS unit_price,
+              p.image_updated_at
        FROM stock_movements m
        JOIN live_products p ON p.id = m.product_id
        WHERE m.tenant_id = $1 AND m.reason = 'sale' AND m.delta < 0
          AND m.reference = ANY($2::text[])
-       GROUP BY m.reference, m.product_id, p.name, p.selling_price
+       GROUP BY m.reference, m.product_id, p.name, p.selling_price, p.image_updated_at
        ORDER BY p.name`,
       [tenantId, [...new Set(missing.map((e) => e.reference))]]
     );
@@ -105,6 +112,7 @@ async function itemsForEntries(db, tenantId, entries) {
         unit_price: row.unit_price,
         subtotal: money(row.unit_price * row.quantity),
         price_estimated: true,
+        image_updated_at: row.image_updated_at || null,
       });
     }
     for (const entry of missing) {

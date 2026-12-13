@@ -120,13 +120,19 @@ class UtangEntry {
 /// One product of a credit sale.
 class UtangItem {
   UtangItem(Map<String, dynamic> j)
-      : name = _str(j['product_name'], 'Item'),
+      : productId = _str(j['product_id']),
+        name = _str(j['product_name'], 'Item'),
+        imageVersion = _str(j['image_updated_at']),
         quantity = _num(j['quantity']).round(),
         unitPrice = _num(j['unit_price']),
         subtotal = _num(j['subtotal']),
         priceEstimated = j['price_estimated'] == true;
 
+  /// The live product id; empty when the product was not linked.
+  final String productId;
   final String name;
+  /// The product's picture version; empty when it has no picture.
+  final String imageVersion;
   final int quantity;
   final double unitPrice;
   final double subtotal;
