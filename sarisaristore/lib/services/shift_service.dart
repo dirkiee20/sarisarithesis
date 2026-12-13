@@ -21,6 +21,7 @@ class ShiftInfo {
     required this.openingCash,
     required this.startedAt,
     this.shiftKind = 'cashier',
+    this.branchId,
   });
 
   final String id;
@@ -28,6 +29,7 @@ class ShiftInfo {
   /// 'cashier' or 'manager' (the owner selling counts as a manager). One of
   /// each can be on shift in a branch at the same time.
   final String shiftKind;
+  final String? branchId;
   bool get isManagerShift => shiftKind == 'manager';
   final String? userId;
   final String cashierName;
@@ -36,6 +38,7 @@ class ShiftInfo {
 
   factory ShiftInfo.fromJson(Map<String, dynamic> json) => ShiftInfo(
         id: '${json['id']}',
+        branchId: json['branch_id']?.toString(),
         userId: json['user_id']?.toString(),
         cashierName: '${json['cashier_name'] ?? 'Cashier'}',
         openingCash: _num(json['opening_cash']),
@@ -45,6 +48,7 @@ class ShiftInfo {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'branch_id': branchId,
         'user_id': userId,
         'cashier_name': cashierName,
         'opening_cash': openingCash,
@@ -122,6 +126,99 @@ class ShiftService extends ChangeNotifier {
 
   Future<sqflite.Database> get _db async => databaseOverride ?? await DatabaseHelper.instance.database;
 
+  // Store checkout ownership in the same SQLite database as sales. Clearing
+  // the grant serializes against in-flight sales before the final sync.
+  String? _device;
+  String? _sellingShift;
+  bool _changing = false;
+  bool get canSell => !_changing && _mine != null && _sellingShift == _mine!.id;
+  String get checkoutStatus {
+    if (_changing) return 'Synchronizing checkout…';
+    if (canSell) return 'This device has checkout. You can sell offline.';
+    final sync = LiveSyncService.instance;
+    if (_mine?.isManagerShift == true && sync.cashierOnDuty) {
+      return 'Checkout is reserved for the cashier. You can still manage this branch.';
+    }
+    if (sync.sellingName != null) return '${sync.sellingName} has checkout on another device. Wait for handover.';
+    return 'Connect to take checkout before selling on this device.';
+  }
+
+  Future<void> _loadRegister() async {
+    final db = await _db;
+    await db.execute('''CREATE TABLE IF NOT EXISTS checkout_device (
+      id INTEGER PRIMARY KEY CHECK(id = 1), device TEXT NOT NULL, selling_shift TEXT
+    )''');
+    await db.rawInsert('INSERT OR IGNORE INTO checkout_device(id,device) VALUES (1,?)', [newLiveId()]);
+    final row = (await db.query('checkout_device')).single;
+    _device = row['device'] as String;
+    _sellingShift = row['selling_shift'] as String?;
+  }
+
+  Future<void> _setSeller(String? id) async {
+    final db = await _db;
+    await db.update('checkout_device', {'selling_shift': id}, where: 'id = 1');
+    _sellingShift = id;
+    notifyListeners();
+  }
+
+  Future<void> _drain() async {
+    final sync = LiveSyncService.instance;
+    await sync.idle();
+    if (!await sync.syncNow() || sync.pending != 0) {
+      throw Exception('Connect and sync all pending sales before transferring checkout.');
+    }
+  }
+
+  Future<void> _changeCheckout(ShiftInfo shift, bool release) async {
+    if (_changing) throw Exception('Checkout is synchronizing. Try again shortly.');
+    _changing = true;
+    notifyListeners();
+    try {
+      if (release) await _setSeller(null);
+      await _drain();
+      if (_mine?.id != shift.id) throw Exception('Your shift has changed.');
+      final response = await apiClient.post('/live/shifts/${shift.id}/selling', data: {
+        'branchId': shift.branchId, 'deviceId': _device, 'release': release,
+      });
+      if (!release) {
+        if ((response.data as Map)['selling'] != true) throw Exception('Checkout unavailable.');
+        // The previous phone may have flushed sales between our pull and claim.
+        await _drain();
+        if (_mine?.id != shift.id) throw Exception('Your shift has changed.');
+        if (shift.isManagerShift && LiveSyncService.instance.cashierOnDuty) {
+          await apiClient.post('/live/shifts/${shift.id}/selling', data: {
+            'branchId': shift.branchId, 'deviceId': _device, 'release': true,
+          });
+          throw Exception('Checkout is reserved for the cashier.');
+        }
+        await _setSeller(shift.id);
+      }
+    } finally {
+      _changing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> takeCheckout() async {
+    if (canSell) return;
+    final shift = _mine;
+    if (shift == null) throw Exception('Start your shift before selling.');
+    try {
+      await _changeCheckout(shift, false);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(data is Map ? data['error'] : 'Connect to take checkout.');
+    }
+  }
+
+  Future<void> _yieldToCashier(ShiftInfo shift) async {
+    try {
+      await _changeCheckout(shift, true);
+    } catch (e) {
+      debugPrint('Checkout handover pending: $e');
+    }
+  }
+
   Future<void> loadLocal() async {
     if (_loaded) return;
     final prefs = await SharedPreferences.getInstance();
@@ -131,6 +228,7 @@ class ShiftService extends ChangeNotifier {
       final shift = ShiftInfo.fromJson(jsonDecode(raw) as Map<String, dynamic>);
       _mine = shift.userId == userId ? shift : null;
     }
+    await _loadRegister();
     _loaded = true;
     LiveSyncService.instance.onShift = onServerShift;
   }
@@ -151,7 +249,14 @@ class ShiftService extends ChangeNotifier {
   void onServerShift(Map<String, dynamic>? shift, LiveContext context) {
     final server = shift == null ? null : ShiftInfo.fromJson(shift);
     if (server != null && server.userId == context.userId) {
-      if (_mine?.id != server.id) _save(server);
+      if (_mine?.id != server.id || _mine?.branchId != server.branchId) _save(server);
+      notifyListeners();
+      // A manager already selling offline must first stop locally and
+      // flush their queue. Never transfer by timeout or by remote closure.
+      if (!_changing && server.isManagerShift && shift?['selling'] == true &&
+          LiveSyncService.instance.cashierOnDuty) {
+        unawaited(_yieldToCashier(server));
+      }
       // Keep the server's running totals fresh (at most once a minute here).
       final last = _lastReport;
       if (last == null || DateTime.now().difference(last) > const Duration(minutes: 1)) reportProgress();
@@ -174,16 +279,24 @@ class ShiftService extends ChangeNotifier {
 
   /// Starts (or resumes) this user's shift. Pulls the latest stock first.
   Future<ShiftInfo> start(double openingCash) async {
+    await loadLocal();
     final context = await LiveContext.load();
     if (context == null) throw Exception('Please sign in again.');
     await LiveSyncService.instance.syncNow();
     try {
       final response = await apiClient.post('/live/shifts/start', data: {
         if (context.branchId != null) 'branchId': context.branchId,
+        'deviceId': _device,
         'openingCash': openingCash,
       });
       final shift = ShiftInfo.fromJson(Map<String, dynamic>.from((response.data as Map)['shift'] as Map));
       await _save(shift);
+      try {
+        await takeCheckout();
+      } catch (e) {
+        // A concurrent non-selling shift is valid.
+        debugPrint('Shift open without checkout: $e');
+      }
       return shift;
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -262,16 +375,33 @@ class ShiftService extends ChangeNotifier {
   Future<Map<String, dynamic>> end({required double countedCash, String? notes}) async {
     final shift = _mine;
     if (shift == null) throw StateError('No shift');
-    await LiveSyncService.instance.syncNow();
-    final shiftTotals = await totals(shift);
-    final response = await apiClient.post('/live/shifts/${shift.id}/end', data: {
-      'countedCash': countedCash,
-      'totals': shiftTotals.toJson(),
-      if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-    });
-    await _save(null);
-    LiveSyncService.instance.kick();
-    return Map<String, dynamic>.from((response.data as Map)['shift'] as Map);
+    if (_changing) throw Exception('Wait for checkout to finish synchronizing.');
+    _changing = true;
+    notifyListeners();
+    try {
+      // A failed sync before we send /end leaves the offline grant usable.
+      final held = _sellingShift == shift.id;
+      await _setSeller(null);
+      try {
+        await _drain();
+      } catch (_) {
+        if (held && _mine?.id == shift.id) await _setSeller(shift.id);
+        rethrow;
+      }
+      final shiftTotals = await totals(shift);
+      final response = await apiClient.post('/live/shifts/${shift.id}/end', data: {
+        'deviceId': _device,
+        'countedCash': countedCash,
+        'totals': shiftTotals.toJson(),
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      });
+      await _save(null);
+      LiveSyncService.instance.kick();
+      return Map<String, dynamic>.from((response.data as Map)['shift'] as Map);
+    } finally {
+      _changing = false;
+      notifyListeners();
+    }
   }
 
   /// Call once signed in: restores this phone's shift and starts live sync.

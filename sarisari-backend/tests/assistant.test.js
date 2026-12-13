@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { startServer, client, unique, registerStore, adminToken, setPlan, login } = require('./helpers');
 
 const LIMIT = 12;
+let seller;
 let server, api, owner, cashier, freeOwner, customerId, sardines;
 
 const push = async (token, items) => {
@@ -37,6 +38,7 @@ test.before(async () => {
 
   sardines = crypto.randomUUID();
   const noodles = crypto.randomUUID();
+  seller = await require('./helpers').startSelling(api, cashier);
   customerId = crypto.randomUUID();
   await push(owner.token, [
     { kind: 'product', id: sardines, name: 'Ligo Sardines 155g', category: 'Canned', costPrice: 20, sellingPrice: 25, initialStock: 0 },
@@ -45,7 +47,7 @@ test.before(async () => {
   // Sardines sell 2 a day and are now sold out.
   const sales = [];
   for (let d = 1; d <= 7; d++) {
-    sales.push({ kind: 'movement', id: crypto.randomUUID(), productId: sardines, delta: -2, reason: 'sale', reference: `TXN-S-${d}`, occurredAt: ago(d) });
+    sales.push({ kind: 'movement', id: crypto.randomUUID(), productId: sardines, delta: -2, reason: 'sale', ...seller, reference: `TXN-S-${d}`, occurredAt: ago(d) });
   }
   // Restocking is for the owner or a manager; the cashier sells.
   await push(owner.token, [
@@ -54,13 +56,13 @@ test.before(async () => {
   await push(cashier, [
     ...sales,
     { kind: 'customer', id: customerId, name: 'Aling Nena Cruz', creditLimit: 100 },
-    { kind: 'movement', id: crypto.randomUUID(), productId: noodles, delta: -5, reason: 'sale', reference: 'TXN-N-1', occurredAt: ago(3) },
+    { kind: 'movement', id: crypto.randomUUID(), productId: noodles, delta: -5, reason: 'sale', ...seller, reference: 'TXN-N-1', occurredAt: ago(3) },
     {
-      kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', amount: 80, reference: 'TXN-N-1',
+      kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', ...seller, amount: 80, reference: 'TXN-N-1',
       items: [{ productId: noodles, name: 'Lucky Me Pancit Canton', quantity: 5, unitPrice: 16, subtotal: 80 }], occurredAt: ago(3),
     },
     {
-      kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', amount: 50, reference: 'TXN-S-1',
+      kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', ...seller, amount: 50, reference: 'TXN-S-1',
       items: [{ productId: sardines, name: 'Ligo Sardines 155g', quantity: 2, unitPrice: 25, subtotal: 50 }], occurredAt: ago(1),
     },
     { kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'payment', amount: 30, paymentMethod: 'cash', occurredAt: ago(0.5) },

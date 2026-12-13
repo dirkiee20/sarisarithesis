@@ -54,7 +54,9 @@ test('a cashier cannot add or change products, but their sales are kept', async 
   assert.equal(restock.data.results[0].ok, false);
   assert.match(restock.data.results[0].error, /manager or the owner/);
 
-  const sale = await push(cashier, [movement(-1, 'sale')]);
+  const seller = await require('./helpers').startSelling(api, cashier);
+  const sale = await push(cashier, [{ ...movement(-1, 'sale'), ...seller }]);
+  await api('POST', '/api/live/shifts/' + seller.shiftId + '/end', { token: cashier, body: { ...seller, countedCash: 0 } });
   assert.equal(sale.data.results[0].ok, true, JSON.stringify(sale.data));
 
   const restockByManager = await push(manager, [movement(5, 'restock')]);
@@ -70,22 +72,22 @@ test('a cashier cannot list expenses or their totals', async () => {
 let cashierShift, managerShift;
 
 test('a cashier and a manager can be on shift together, but not two cashiers', async () => {
-  const a = await api('POST', '/api/live/shifts/start', { token: cashier, body: { openingCash: 500 } });
+  const a = await api('POST', '/api/live/shifts/start', { token: cashier, body: { deviceId: crypto.randomUUID(), openingCash: 500 } });
   assert.equal(a.status, 201, JSON.stringify(a.data));
   cashierShift = a.data.shift;
   assert.equal(cashierShift.shift_kind, 'cashier');
 
-  const m = await api('POST', '/api/live/shifts/start', { token: manager, body: { openingCash: 200 } });
+  const m = await api('POST', '/api/live/shifts/start', { token: manager, body: { deviceId: crypto.randomUUID(), openingCash: 200 } });
   assert.equal(m.status, 201, JSON.stringify(m.data));
   managerShift = m.data.shift;
   assert.equal(managerShift.shift_kind, 'manager');
 
-  const b = await api('POST', '/api/live/shifts/start', { token: cashier2, body: { openingCash: 100 } });
+  const b = await api('POST', '/api/live/shifts/start', { token: cashier2, body: { deviceId: crypto.randomUUID(), openingCash: 100 } });
   assert.equal(b.status, 409);
   assert.equal(b.data.shift.id, cashierShift.id);
 
   // The owner selling counts as a manager.
-  const o = await api('POST', '/api/live/shifts/start', { token: owner.token, body: { openingCash: 0 } });
+  const o = await api('POST', '/api/live/shifts/start', { token: owner.token, body: { deviceId: crypto.randomUUID(), openingCash: 0 } });
   assert.equal(o.status, 409);
   assert.equal(o.data.shift.id, managerShift.id);
 
@@ -130,6 +132,6 @@ test('a manager ends a cashier\'s shift with the totals the cashier\'s phone rep
   assert.deepEqual(kinds, ['cashier', 'manager']);
 
   // The drawer is free again for another cashier.
-  const next = await api('POST', '/api/live/shifts/start', { token: cashier2, body: { openingCash: 100 } });
+  const next = await api('POST', '/api/live/shifts/start', { token: cashier2, body: { deviceId: crypto.randomUUID(), openingCash: 100 } });
   assert.equal(next.status, 201);
 });

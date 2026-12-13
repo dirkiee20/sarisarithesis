@@ -172,6 +172,24 @@ async function applyProduct(db, req, item) {
   return { id: item.id, productId: item.id };
 }
 
+// Hold the shift row through the sale commit. Never discard a queued sale
+// when the phone needs to reconnect under the correct shift.
+async function requireSeller(db, req, item) {
+  const match = await db.query(
+    `SELECT id FROM shifts
+     WHERE id = $1 AND branch_id = $2 AND user_id = $3 AND status = 'open'
+       AND (selling_device = $4 OR (legacy_sales AND $4 IS NULL))
+     FOR SHARE`,
+    [isUuid(item.shiftId) ? item.shiftId : null, req.liveBranch.id, req.user.id,
+      isUuid(item.deviceId) ? item.deviceId : null]
+  );
+  if (!match.rowCount) {
+    const error = httpError(409, 'Sync from the selling device on its original shift.');
+    error.retry = true;
+    throw error;
+  }
+}
+
 async function applyMovement(db, req, item) {
   if (!isUuid(item.id)) throw httpError(400, 'Movement id must be a UUID');
   const productId = await canonicalProductId(db, req.tenantId, item.productId);
@@ -197,6 +215,7 @@ async function applyMovement(db, req, item) {
   );
   if (inserted.rowCount === 0) return { id: item.id, duplicate: true };
 
+  if (reason === 'sale') await requireSeller(db, req, item);
   await ensureStockRow(db, req.tenantId, req.liveBranch.id, productId, 0);
   const stock = await db.query(
     `UPDATE branch_stock
@@ -259,6 +278,8 @@ async function applyCreditEntry(db, req, item) {
     ]
   );
   if (inserted.rowCount && type === 'credit') {
+    if (customer.rows[0].branch_id !== req.liveBranch.id) throw httpError(403, 'Customer belongs to another branch.');
+    await requireSeller(db, req, item);
     // What the customer took on credit, so the store can list it later.
     await saveCreditItems(db, req.tenantId, item.id, item.items, canonicalProductId);
   }
@@ -311,7 +332,7 @@ router.post(
           results.push({
             id: item?.id,
             ok: false,
-            retry: status >= 500,
+            retry: status >= 500 || err.retry === true,
             error: err.code === '23505' ? 'Another product already uses that name or barcode.' : err.message,
           });
         }
@@ -344,7 +365,7 @@ async function customerRows(where, params) {
 /** A cashier's shift, or a manager's (the owner selling counts as a manager). */
 const shiftKindFor = (user) => (['owner', 'manager'].includes(user.role) ? 'manager' : 'cashier');
 
-const OPEN_SHIFT_FIELDS = `id, branch_id, user_id, cashier_name, shift_kind, opening_cash::float, started_at, status`;
+const OPEN_SHIFT_FIELDS = `id, branch_id, user_id, cashier_name, shift_kind, opening_cash::float, started_at, status, selling_device IS NOT NULL AS selling`;
 
 /** Every open shift in the branch: at most one cashier's and one manager's. */
 async function openShifts(branchId) {
@@ -460,6 +481,9 @@ router.post(
   '/shifts/start',
   resolveLiveBranch,
   asyncHandler(async (req, res) => {
+    if (!isUuid(req.body?.deviceId)) {
+      throw httpError(409, 'Update the cashier app before starting a new shift.');
+    }
     const current = await openShift(req.liveBranch.id, req.user);
     if (current) {
       if (current.user_id === req.user.id) return res.json({ shift: current, resumed: true });
@@ -498,6 +522,7 @@ const SHIFT_MONEY = ['opening_cash', 'sales_total', 'cash_sales', 'gcash_sales',
 function shiftOut(row) {
   if (!row) return row;
   const out = { ...row };
+  delete out.selling_device;
   for (const key of SHIFT_MONEY) if (out[key] !== null && out[key] !== undefined) out[key] = Number(out[key]);
   return out;
 }
@@ -513,6 +538,53 @@ async function loadShift(req) {
   }
   return shift;
 }
+
+// One selling phone per branch. No timeout: the holder may be offline.
+// A returning phone can safely repeat a claim after losing the response.
+router.post('/shifts/:id/selling', resolveLiveBranch, asyncHandler(async (req, res) => {
+  const shift = await loadShift(req);
+  const { deviceId, release } = req.body || {};
+  if (!isUuid(deviceId)) throw httpError(400, 'A selling device is required.');
+  if (shift.user_id !== req.user.id || shift.branch_id !== req.liveBranch.id) {
+    throw httpError(403, 'Use your own shift in this branch.');
+  }
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query('SELECT id FROM branches WHERE id = $1 FOR UPDATE', [shift.branch_id]);
+    const { rows } = await db.query(
+      `SELECT id, shift_kind, selling_device, cashier_name, legacy_sales
+       FROM shifts WHERE branch_id = $1 AND status = 'open' ORDER BY id FOR UPDATE`, [shift.branch_id]);
+    const mine = rows.find(s => s.id === shift.id);
+    if (!mine) throw httpError(409, 'This shift has ended.');
+    const holder = rows.find(s => s.selling_device);
+    if (release === true) {
+      if (mine.selling_device && mine.selling_device !== deviceId) {
+        throw httpError(409, 'Only the selling device can hand over checkout.');
+      }
+      await db.query('UPDATE shifts SET selling_device = NULL WHERE id = $1', [mine.id]);
+    } else {
+      if (holder && (holder.id !== mine.id || holder.selling_device !== deviceId)) {
+        throw httpError(409, holder.cashier_name + ' has checkout on another device. Wait for handover.');
+      }
+      if (rows.some(s => s.legacy_sales && s.id !== mine.id)) {
+        throw httpError(409, 'Sync and end the other pre-update shift first.');
+      }
+      if (mine.shift_kind === 'manager' && rows.some(s => s.shift_kind === 'cashier')) {
+        throw httpError(409, 'The cashier is on duty. Checkout is reserved for the cashier until their shift ends.');
+      }
+      await db.query('UPDATE shifts SET selling_device = $2, legacy_sales = FALSE WHERE id = $1',
+        [mine.id, deviceId]);
+    }
+    await db.query('COMMIT');
+    res.json({ selling: release !== true });
+  } catch (error) {
+    await db.query('ROLLBACK');
+    throw error;
+  } finally {
+    db.release();
+  }
+}));
 
 /** A shift's totals as sent by the phone on shift, cleaned up. */
 function shiftTotals(shift, totals = {}) {
@@ -590,6 +662,10 @@ router.post(
       throw httpError(403, 'Only the owner can end another manager\'s shift.');
     }
     if (shift.status !== 'open') throw httpError(409, 'This shift has already ended.');
+    const sellingDevice = ownShift && isUuid(req.body?.deviceId) ? req.body.deviceId : null;
+    if (shift.selling_device && shift.selling_device !== sellingDevice) {
+      throw httpError(409, 'Sync and end this shift on its selling device first.');
+    }
     const totals = ownShift ? (req.body?.totals || {}) : storedTotals(shift);
     const counted = req.body?.countedCash;
     if (counted === undefined || counted === null || counted === '' || Number(counted) < 0) {
@@ -605,13 +681,13 @@ router.post(
          credit_sales = $7, credit_collected_cash = $8, cash_expenses = $9,
          expected_cash = $10, counted_cash = $11, cash_difference = $12, notes = $13,
          updated_at = NOW(), seq = nextval('live_change_seq')
-       WHERE id = $1 AND status = 'open'
+       WHERE id = $1 AND status = 'open' AND (selling_device IS NULL OR selling_device = $14)
        RETURNING *`,
       [
         shift.id, req.user.id, t.transactionCount, t.salesTotal,
         t.cashSales, t.gcashSales, t.creditSales, t.collected, t.cashExpenses,
         expected, money(counted), money(Number(counted) - expected),
-        ownShift ? notes : [`Ended by ${req.user.full_name || 'a manager'}`, notes].filter(Boolean).join('. '),
+        ownShift ? notes : [`Ended by ${req.user.full_name || 'a manager'}`, notes].filter(Boolean).join('. '), sellingDevice,
       ]
     );
     if (!result.rows[0]) throw httpError(409, 'This shift has already ended.');
@@ -634,9 +710,10 @@ router.post(
     const result = await pool.query(
       `UPDATE shifts SET status = 'closed', ended_at = NOW(), closed_by = $2, close_reason = $3,
               updated_at = NOW(), seq = nextval('live_change_seq')
-       WHERE id = $1 AND status = 'open' RETURNING *`,
+       WHERE id = $1 AND status = 'open' AND selling_device IS NULL RETURNING *`,
       [shift.id, req.user.id, reason]
     );
+    if (!result.rowCount) throw httpError(409, 'Sync and end this shift on its selling device first.');
     res.json({ shift: shiftOut(result.rows[0]) });
   })
 );

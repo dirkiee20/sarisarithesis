@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { startServer, client, unique, registerStore, adminToken, setPlan, login } = require('./helpers');
 
+let seller;
 let server, api, owner, cashier, customerId, canton, coke;
 
 const push = async (token, items) => {
@@ -34,6 +35,7 @@ test.before(async () => {
 
   canton = crypto.randomUUID();
   coke = crypto.randomUUID();
+  seller = await require('./helpers').startSelling(api, cashier);
   customerId = crypto.randomUUID();
   await push(owner.token, [
     { kind: 'product', id: canton, name: `Pancit Canton ${unique()}`, category: 'Noodles', costPrice: 12, sellingPrice: 16, initialStock: 50 },
@@ -46,8 +48,8 @@ test.after(() => server.stop());
 test('an old credit sale without saved products is rebuilt from its stock movements', async () => {
   // Sent by an app from before this change: movements plus a bare credit entry.
   await push(cashier, [
-    { kind: 'movement', id: crypto.randomUUID(), productId: coke, delta: -1, reason: 'sale', reference: 'TXN-OLD-1', occurredAt: ago(10) },
-    { kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', amount: 75, reference: 'TXN-OLD-1', occurredAt: ago(10) },
+    { kind: 'movement', id: crypto.randomUUID(), productId: coke, delta: -1, reason: 'sale', ...seller, reference: 'TXN-OLD-1', occurredAt: ago(10) },
+    { kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', ...seller, amount: 75, reference: 'TXN-OLD-1', occurredAt: ago(10) },
   ]);
 });
 
@@ -55,12 +57,12 @@ test('a new credit sale sends its products with the utang entry', async () => {
   const entryId = crypto.randomUUID();
   const items = [{ productId: canton, name: 'Pancit Canton', quantity: 3, unitPrice: 15, subtotal: 45 }];
   await push(cashier, [
-    { kind: 'movement', id: crypto.randomUUID(), productId: canton, delta: -3, reason: 'sale', reference: 'TXN-NEW-1', occurredAt: ago(2) },
-    { kind: 'creditEntry', id: entryId, customerId, type: 'credit', amount: 45, reference: 'TXN-NEW-1', items, occurredAt: ago(2) },
+    { kind: 'movement', id: crypto.randomUUID(), productId: canton, delta: -3, reason: 'sale', ...seller, reference: 'TXN-NEW-1', occurredAt: ago(2) },
+    { kind: 'creditEntry', id: entryId, customerId, type: 'credit', ...seller, amount: 45, reference: 'TXN-NEW-1', items, occurredAt: ago(2) },
   ]);
   // A retry of the same entry does not save the products twice.
   const [again] = await push(cashier, [
-    { kind: 'creditEntry', id: entryId, customerId, type: 'credit', amount: 45, reference: 'TXN-NEW-1', items, occurredAt: ago(2) },
+    { kind: 'creditEntry', id: entryId, customerId, type: 'credit', ...seller, amount: 45, reference: 'TXN-NEW-1', items, occurredAt: ago(2) },
   ]);
   assert.equal(again.duplicate, true);
 });

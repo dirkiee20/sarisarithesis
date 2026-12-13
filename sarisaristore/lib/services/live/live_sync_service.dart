@@ -179,6 +179,8 @@ class LiveSyncService extends ChangeNotifier {
   /// The branch's open shift as of the last pull (null: nobody on shift).
   Map<String, dynamic>? branchShift;
   bool shiftKnown = false;
+  bool cashierOnDuty = false;
+  String? sellingName;
 
   /// Called after each pull with the branch's open shift.
   void Function(Map<String, dynamic>? shift, LiveContext context)? onShift;
@@ -249,6 +251,9 @@ class LiveSyncService extends ChangeNotifier {
       await prefs.setInt(cursorKey, (changes['cursor'] as num?)?.toInt() ?? cursor);
 
       branchShift = changes['shift'] == null ? null : Map<String, dynamic>.from(changes['shift'] as Map);
+      final open = (changes['openShifts'] as List? ?? const []).cast<Map>();
+      cashierOnDuty = open.any((s) => s['shift_kind'] == 'cashier');
+      sellingName = open.where((s) => s['selling'] == true).firstOrNull?['cashier_name']?.toString();
       shiftKnown = true;
       // Skip if someone else signed in on this phone while this ran.
       if ((await SharedPreferences.getInstance()).getString('auth_user_id') == context.userId) {
@@ -315,7 +320,9 @@ class LiveSyncService extends ChangeNotifier {
       for (var i = 0; i < batch.length; i++) {
         final row = batch[i];
         final result = i < results.length ? results[i] : const {'ok': false, 'retry': true};
-        if (result['ok'] != true && result['retry'] == true) {
+        // Never drop a sale from the handover queue, even on a permanent refusal.
+        final sale = items[i]['reason'] == 'sale' || items[i]['type'] == 'credit';
+        if (result['ok'] != true && (result['retry'] == true || sale)) {
           await db.update(
             'sync_outbox',
             {'attempts': (row['attempts'] as int) + 1, 'last_error': '${result['error']}'},

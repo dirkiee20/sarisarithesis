@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { startServer, client, unique, registerStore, adminToken, setPlan, login } = require('./helpers');
 const { checkAnswer, ONLY_STORE_DATA, NOT_IN_DATA, SEE_CARDS } = require('../src/services/assistant-grounding');
 
+let seller;
 let server, api, owner, customerId;
 
 const ask = (calls, answer, asked) =>
@@ -23,13 +24,14 @@ test.before(async () => {
   await setPlan(api, admin, owner.tenantId, 'pro');
   owner.token = (await login(api, owner.email, owner.password)).data.accessToken;
 
+  seller = await require('./helpers').startSelling(api, owner.token);
   customerId = crypto.randomUUID();
   const res = await api('POST', '/api/live/push', {
     token: owner.token,
     body: {
       items: [
         { kind: 'customer', id: customerId, name: 'Aling Nena Cruz', creditLimit: 500 },
-        { kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', amount: 120, reference: 'TXN-G-1', occurredAt: new Date().toISOString() },
+        { kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', ...seller, amount: 120, reference: 'TXN-G-1', occurredAt: new Date().toISOString() },
       ],
     },
   });

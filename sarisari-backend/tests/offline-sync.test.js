@@ -1,6 +1,4 @@
-// Two phones in the same branch sell the last item while both are offline.
-// Sales are stored as stock movements that add up, so neither sale is lost:
-// stock goes to -1 and the owner can see the shop oversold by one.
+// Two phones see the last item, but only the assigned phone can sell it.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -70,29 +68,47 @@ test('both phones start with one item in stock', async () => {
   assert.equal(await stockOf(phoneB), 1);
 });
 
-test('both offline sales are kept when the phones reconnect', async () => {
-  const saleA = sale();
-  const saleB = sale();
-  const [a, b] = await Promise.all([
-    api('POST', '/api/live/push', { token: phoneA, body: { items: [saleA] } }),
-    api('POST', '/api/live/push', { token: phoneB, body: { items: [saleB] } }),
-  ]);
-  assert.equal(a.data.results[0].ok, true);
-  assert.equal(b.data.results[0].ok, true);
-  assert.equal(await stockOf(owner.token), -1, 'oversold by one, and visible');
+test('cashier priority, device binding, no remote takeover, and synchronized handover', async () => {
+  const seller = await require('./helpers').startSelling(api, phoneA);
+  const manager = await api('POST', '/api/live/shifts/start', { token: managerPhone, body: { deviceId: crypto.randomUUID(), openingCash: 0 } });
+  assert.equal(manager.status, 201);
+  const other = { deviceId: crypto.randomUUID(), shiftId: manager.data.shift.id };
+  const action = (token, grant, path, body = grant) =>
+    api('POST', '/api/live/shifts/' + grant.shiftId + '/' + path, { token, body });
+  const upload = async (token, item) =>
+    (await api('POST', '/api/live/push', { token, body: { items: [item] } })).data.results[0];
 
-  // A phone that lost the reply and sends the same sale again is not counted twice.
-  const retry = await api('POST', '/api/live/push', { token: phoneA, body: { items: [saleA] } });
-  assert.equal(retry.data.results[0].duplicate, true);
-  assert.equal(await stockOf(phoneB), -1);
+  assert.equal((await action(managerPhone, other, 'selling')).status, 409);
+  assert.equal((await action(phoneA, seller, 'selling', { deviceId: crypto.randomUUID() })).status, 409);
+  assert.equal((await action(managerPhone, seller, 'force-close', {})).status, 409);
+  assert.equal((await action(owner.token, seller, 'end', { countedCash: 0 })).status, 409);
+  assert.equal((await action(phoneA, seller, 'end', { countedCash: 0 })).status, 409);
+  assert.equal((await upload(managerPhone, { ...sale(), ...other })).retry, true);
+  assert.equal((await upload(phoneA, { ...sale(), ...seller, deviceId: crypto.randomUUID() })).ok, false);
+  assert.equal((await upload(phoneB, sale())).ok, false);
+  const saved = { ...sale(), ...seller };
+  assert.equal((await upload(phoneA, saved)).ok, true);
+  assert.equal((await upload(phoneA, saved)).duplicate, true);
+  assert.equal(await stockOf(owner.token), 0);
+  assert.equal((await action(phoneA, seller, 'end', { ...seller, countedCash: 25 })).status, 200);
+  assert.equal((await action(managerPhone, other, 'selling')).status, 200);
+  assert.equal((await upload(phoneA, { ...sale(), ...seller })).ok, false);
+  const next = await api('POST', '/api/live/shifts/start', { token: phoneB, body: { deviceId: crypto.randomUUID(), openingCash: 0 } });
+  const grant = { deviceId: crypto.randomUUID(), shiftId: next.data.shift.id };
+  assert.equal((await action(phoneB, grant, 'selling')).status, 409);
+  assert.equal((await action(managerPhone, other, 'selling', { ...other, release: true })).status, 200);
+  assert.equal((await action(managerPhone, other, 'selling')).status, 409);
+  const claims = await Promise.all([grant, { ...grant, deviceId: crypto.randomUUID() }]
+    .map(g => action(phoneB, g, 'selling')));
+  assert.deepEqual(claims.map(r => r.status).sort(), [200, 409]);
 });
 
 test('restocking fixes the count for every phone', async () => {
   const restock = { ...sale(), delta: 5, reason: 'restock' };
   const res = await api('POST', '/api/live/push', { token: owner.token, body: { items: [restock] } });
   assert.equal(res.data.results[0].ok, true);
-  assert.equal(await stockOf(phoneA), 4);
-  assert.equal(await stockOf(phoneB), 4);
+  assert.equal(await stockOf(phoneA), 5);
+  assert.equal(await stockOf(phoneB), 5);
 });
 
 test('the same product added on two phones offline becomes one product', async () => {

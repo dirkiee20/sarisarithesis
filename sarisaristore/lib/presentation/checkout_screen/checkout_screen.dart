@@ -8,6 +8,7 @@ import '../../core/app_export.dart';
 import '../../core/cart_handoff.dart';
 import '../../data/models/product_model.dart';
 import '../../services/transaction_service.dart';
+import '../../services/shift_service.dart';
 import '../../services/utang_service.dart';
 import '../shift/shift_screen.dart';
 import '../utang/utang_screen.dart';
@@ -336,6 +337,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }
       return false;
     }
+    try {
+      await ShiftService.instance.takeCheckout();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+      return false;
+    }
+    if (!mounted) return false;
     if (_selectedPaymentMethod != 'credit') return true;
     _utangCustomer ??= await pickUtangCustomer(context);
     if (!mounted) return false;
