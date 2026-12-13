@@ -250,9 +250,9 @@ class _Taken extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               shift.isManagerShift
-                  ? 'One manager at a time, alongside one cashier. Ask ${shift.cashierName} to end their shift '
+                  ? 'One manager at a time, alongside one cashier, and only one of you takes sales at a time. Ask ${shift.cashierName} to end their shift '
                       'so you can take over, or ask the owner to close it.'
-                  : 'One cashier at a time, alongside one manager. Ask ${shift.cashierName} to end their shift '
+                  : 'One cashier at a time, alongside one manager, and only one of you takes sales at a time. Ask ${shift.cashierName} to end their shift '
                       'so you can take over, or ask a manager or the owner to close it.',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(height: 1.45),
