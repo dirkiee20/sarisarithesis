@@ -28,6 +28,24 @@ class MainActivity : FlutterActivity() {
                     } catch (e: Exception) {
                         result.error("OPEN_FAILED", e.message, null)
                     }
+                } else if (call.method == "shareText") {
+                    // An exported report, passed to Messenger, Gmail and the like.
+                    val text = call.argument<String>("text")
+                    if (text.isNullOrEmpty()) {
+                        result.error("NO_TEXT", "Text is required", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                            putExtra(Intent.EXTRA_SUBJECT, call.argument<String>("subject") ?: "Report")
+                        }
+                        startActivity(Intent.createChooser(send, "Share report"))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("SHARE_FAILED", e.message, null)
+                    }
                 } else {
                     result.notImplemented()
                 }

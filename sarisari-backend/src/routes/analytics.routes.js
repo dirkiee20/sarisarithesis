@@ -58,7 +58,8 @@ router.get(
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'today' } = req.query;
-    const { startDate, endDate } = getSummaryDateRange(req.query, req.user);
+    const range = getSummaryDateRange(req.query, req.user);
+    const { startDate, endDate } = range;
 
     const [summaryResult, latestInventoryResult, manualExpensesResult] =
       await Promise.all([
@@ -92,6 +93,9 @@ router.get(
 
     res.json({
       period,
+      // The days the figures cover. limitedByPlan: the plan's report history
+      // moved the first day later than the one asked for.
+      range: { startDate, endDate, limitedByPlan: Boolean(range.limitedByPlan) },
       kpis: {
         revenue,
         grossProfit,
@@ -105,6 +109,15 @@ router.get(
     });
   })
 );
+
+/**
+ * A picked range is grouped by day for up to about two months and by month
+ * beyond that, so a long range still fits on the chart.
+ */
+function customTrendFormat(startDate, endDate) {
+  const days = Math.round((Date.parse(endDate) - Date.parse(startDate)) / 86400000) + 1;
+  return days > 62 ? 'Mon YYYY' : 'DD Mon';
+}
 
 // ── GET /api/analytics/sales-trend ─────────────────────────────────────────
 // Revenue/profit grouped by time for charts
@@ -122,6 +135,7 @@ router.get(
       case 'week':     dateFormat = 'Dy'; break;
       case 'month':    dateFormat = 'DD Mon'; break;
       case 'year':     dateFormat = 'Mon YYYY'; break;
+      case 'custom':   dateFormat = customTrendFormat(startDate, endDate); break;
       default:         dateFormat = 'DD Mon';
     }
 

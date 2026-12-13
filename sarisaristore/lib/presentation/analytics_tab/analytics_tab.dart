@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
+import '../../core/analytics_range.dart';
 import '../../core/app_export.dart';
 import '../../widgets/cashier_assistant_bubble.dart';
 import '../../widgets/custom_bottom_bar.dart';
@@ -28,7 +29,10 @@ class AnalyticsTab extends StatefulWidget {
 class _AnalyticsTabState extends State<AnalyticsTab>
     with TickerProviderStateMixin {
   String _selectedPeriod = 'Today';
-  final List<String> _periods = ['Today', 'Week', 'Month', 'Year'];
+  final List<String> _periods = ['Today', 'Week', 'Month', 'Year', 'Custom'];
+
+  /// The days picked for "Custom" (one day or a range).
+  AnalyticsRange? _customRange;
   final AnalyticsService _analyticsService = AnalyticsService();
   final SummarySyncService _summarySyncService = SummarySyncService();
   bool _isLoading = true;
@@ -160,8 +164,24 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         color: AppTheme.textPrimaryLight,
       );
 
+  bool get _isCustom => _selectedPeriod == 'Custom' && _customRange != null;
+
+  /// What the figures cover, for headings and reports.
+  String get _periodLabel => _isCustom ? _customRange!.label : _selectedPeriod;
+
+  /// Part of a report's file name.
+  String get _periodFileTag =>
+      _isCustom ? _customRange!.fileTag : _selectedPeriod.toLowerCase();
+
   int _syncDaysForPeriod() {
     final now = DateTime.now();
+    if (_isCustom) {
+      // Send the daily summaries from the first picked day up to today
+      // (at most a month), so the owner's figures match this phone's.
+      final today = DateTime(now.year, now.month, now.day);
+      final back = AnalyticsRange(_customRange!.start, today).days;
+      return back.clamp(1, 31);
+    }
     switch (_selectedPeriod) {
       case 'Week':
         return now.weekday;
@@ -241,6 +261,14 @@ class _AnalyticsTabState extends State<AnalyticsTab>
               ),
             ),
 
+            if (_isCustom)
+              SliverToBoxAdapter(
+                child: _CustomRangeBar(
+                  label: _customRange!.label,
+                  onChange: _pickCustomRange,
+                ),
+              ),
+
             // Key numbers
             SliverPadding(
               padding: EdgeInsets.fromLTRB(4.w, 0, 4.w, 12),
@@ -278,7 +306,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
             SliverToBoxAdapter(
               child: ProfitTrendChartWidget(
                 chartData: _getProfitTrendsForPeriod(),
-                period: _selectedPeriod,
+                period: _periodLabel,
               ),
             ),
 
@@ -322,8 +350,86 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   }
 
   void _onPeriodChanged(String period) {
+    if (period == 'Custom') {
+      _pickCustomRange();
+      return;
+    }
     setState(() {
       _selectedPeriod = period;
+    });
+    _loadAnalyticsData();
+  }
+
+  /// Asks for one day or a date range, then shows the figures for it.
+  /// Cancelling keeps whatever period was showing.
+  Future<void> _pickCustomRange() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final firstDate = DateTime(2020);
+    final current = _customRange;
+
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text('Show analytics for', style: _titleStyle),
+            ),
+            ListTile(
+              key: const Key('custom-range-day'),
+              leading: const Icon(Icons.today_outlined),
+              title: const Text('One day'),
+              subtitle: const Text('Pick a single date'),
+              onTap: () => Navigator.pop(context, 'day'),
+            ),
+            ListTile(
+              key: const Key('custom-range-range'),
+              leading: const Icon(Icons.date_range_outlined),
+              title: const Text('Date range'),
+              subtitle: const Text('Pick a first and last date'),
+              onTap: () => Navigator.pop(context, 'range'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (mode == null || !mounted) return;
+
+    AnalyticsRange? picked;
+    if (mode == 'day') {
+      final day = await showDatePicker(
+        context: context,
+        initialDate: current?.start ?? today,
+        firstDate: firstDate,
+        lastDate: today,
+        helpText: 'Pick a day',
+      );
+      if (day != null) picked = AnalyticsRange.day(day);
+    } else {
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: firstDate,
+        lastDate: today,
+        initialDateRange: current == null
+            ? DateTimeRange(
+                start: today.subtract(const Duration(days: 6)), end: today)
+            : DateTimeRange(start: current.start, end: current.last),
+        helpText: 'Pick a date range',
+      );
+      if (range != null) picked = AnalyticsRange(range.start, range.end);
+    }
+    if (picked == null || !mounted) return;
+
+    _analyticsService.customRange = picked;
+    setState(() {
+      _customRange = picked;
+      _selectedPeriod = 'Custom';
     });
     _loadAnalyticsData();
   }
@@ -335,7 +441,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Analytics updated for $_selectedPeriod'),
+          content: Text('Analytics updated for $_periodLabel'),
           duration: const Duration(seconds: 2),
           backgroundColor: const Color(0xFF27AE60),
         ),
@@ -514,12 +620,12 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         case 'Sales':
           reportContent = await _generateSalesReport();
           fileName =
-              'sales_report_${_selectedPeriod.toLowerCase()}_${DateTime.now().millisecondsSinceEpoch}';
+              'sales_report_${_periodFileTag}_${DateTime.now().millisecondsSinceEpoch}';
           break;
         case 'P&L':
           reportContent = await _generateProfitLossReport();
           fileName =
-              'profit_loss_report_${_selectedPeriod.toLowerCase()}_${DateTime.now().millisecondsSinceEpoch}';
+              'profit_loss_report_${_periodFileTag}_${DateTime.now().millisecondsSinceEpoch}';
           break;
         case 'Inventory':
           reportContent = await _generateInventoryReport();
@@ -529,7 +635,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         case 'Customer':
           reportContent = await _generateCustomerReport();
           fileName =
-              'customer_report_${_selectedPeriod.toLowerCase()}_${DateTime.now().millisecondsSinceEpoch}';
+              'customer_report_${_periodFileTag}_${DateTime.now().millisecondsSinceEpoch}';
           break;
         default:
           throw Exception('Unknown report type: $reportType');
@@ -612,7 +718,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
 
     // Header
     buffer.writeln('SALES REPORT');
-    buffer.writeln('Period: $_selectedPeriod');
+    buffer.writeln('Period: $_periodLabel');
     buffer.writeln('Generated: ${DateTime.now()}');
     buffer.writeln('');
 
@@ -657,7 +763,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
 
     // Header
     buffer.writeln('PROFIT & LOSS REPORT');
-    buffer.writeln('Period: $_selectedPeriod');
+    buffer.writeln('Period: $_periodLabel');
     buffer.writeln('Generated: ${DateTime.now()}');
     buffer.writeln('');
 
@@ -743,7 +849,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
 
     // Header
     buffer.writeln('CUSTOMER ANALYSIS REPORT');
-    buffer.writeln('Period: $_selectedPeriod');
+    buffer.writeln('Period: $_periodLabel');
     buffer.writeln('Generated: ${DateTime.now()}');
     buffer.writeln('');
 
@@ -769,5 +875,43 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     buffer.writeln('This report provides basic transaction analysis.');
 
     return buffer.toString();
+  }
+}
+
+/// Shows the picked days under the period tabs, with a way to change them.
+class _CustomRangeBar extends StatelessWidget {
+  const _CustomRangeBar({required this.label, required this.onChange});
+
+  final String label;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(4.w, 0, 4.w, 10),
+      child: Row(
+        children: [
+          const Icon(Icons.event_outlined,
+              size: 18, color: AppTheme.textSecondaryLight),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              label,
+              key: const Key('custom-range-label'),
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.textPrimaryLight,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const Key('custom-range-change'),
+            onPressed: onChange,
+            child: const Text('Change'),
+          ),
+        ],
+      ),
+    );
   }
 }

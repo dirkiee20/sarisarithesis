@@ -1,6 +1,7 @@
 import '../data/repositories/transaction_repository.dart';
 import '../data/repositories/product_repository.dart';
 import '../data/repositories/expense_repository.dart';
+import '../core/analytics_range.dart';
 
 /// Service for Analytics business logic
 class AnalyticsService {
@@ -8,8 +9,15 @@ class AnalyticsService {
   final ProductRepository _productRepository = ProductRepository();
   final ExpenseRepository _expenseRepository = ExpenseRepository();
 
+  /// The days used when the period is "Custom".
+  AnalyticsRange? customRange;
+
   /// Get date range for period
   Map<String, DateTime> _getDateRangeForPeriod(String period) {
+    final custom = customRange;
+    if (period.toLowerCase() == 'custom' && custom != null) {
+      return {'start': custom.start, 'end': custom.end};
+    }
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     DateTime startDate;
@@ -124,6 +132,21 @@ class AnalyticsService {
       dateRange['start']!,
       dateRange['end']!,
     );
+
+    final custom = customRange;
+    if (period.toLowerCase() == 'custom' && custom != null) {
+      // Group by hour, day or month depending on how long the range is.
+      final byKey = <String, double>{};
+      for (final transaction in transactions) {
+        final key = custom.trendKey(transaction.transactionDate);
+        byKey[key] = (byKey[key] ?? 0) + transaction.totalProfit;
+      }
+      final keys = byKey.keys.toList()..sort();
+      return [
+        for (final key in keys)
+          {'label': custom.trendLabel(key), 'value': byKey[key]!},
+      ];
+    }
 
     // Group by date and calculate daily profit
     final Map<String, double> dailyProfit = {};
