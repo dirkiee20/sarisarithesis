@@ -3,6 +3,8 @@ import 'package:sizer/sizer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_export.dart';
+import '../../core/app_version.dart';
+import '../../core/web_portal.dart';
 import '../../services/device_branch_service.dart';
 import '../../services/live/live_sync_service.dart';
 import '../../services/plan_service.dart';
@@ -433,40 +435,6 @@ class _AccountScreenState extends State<AccountScreen> {
                     ),
                   ),
 
-                  // ── App settings ────────────────────────────────
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
-                      child: _SectionCard(
-                        title: 'App Settings',
-                        children: [
-                          _ActionTile(
-                            icon: Icons.notifications_outlined,
-                            label: 'Notifications',
-                            onTap: () => _showComingSoon('Notifications'),
-                          ),
-                          _ActionTile(
-                            icon: Icons.color_lens_outlined,
-                            label: 'Appearance',
-                            onTap: () => _showComingSoon('Appearance'),
-                          ),
-                          _ActionTile(
-                            icon: Icons.language_outlined,
-                            label: 'Language',
-                            trailing: Text(
-                              'English',
-                              style: GoogleFonts.inter(
-                                fontSize: 13,
-                                color: const Color(0xFF64748B),
-                              ),
-                            ),
-                            onTap: () => _showComingSoon('Language'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
                   // ── Subscription (owners only) ──────────────────
                   if (_isOwner)
                   SliverToBoxAdapter(
@@ -511,19 +479,19 @@ class _AccountScreenState extends State<AccountScreen> {
                           _ActionTile(
                             icon: Icons.help_outline_rounded,
                             label: 'Help Center',
-                            onTap: () => _showComingSoon('Help Center'),
+                            onTap: () => WebPortal.openPath(context, '/help'),
                           ),
                           _ActionTile(
                             icon: Icons.info_outline_rounded,
                             label: 'About SariSari Pro',
                             trailing: Text(
-                              'v1.0.0',
+                              'v$kAppVersion',
                               style: GoogleFonts.inter(
                                 fontSize: 12,
                                 color: const Color(0xFF94A3B8),
                               ),
                             ),
-                            onTap: () {},
+                            onTap: _showAbout,
                           ),
                         ],
                       ),
@@ -587,14 +555,22 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$feature — coming soon!'),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        backgroundColor: const Color(0xFF1E293B),
+  void _showAbout() {
+    showAboutDialog(
+      context: context,
+      applicationName: 'SariSari Pro Cashier',
+      applicationVersion: 'Version $kAppVersion',
+      applicationIcon: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.asset('assets/images/app_logo.png', width: 48, height: 48),
       ),
+      children: const [
+        Text(
+          'Point of sale, stock and utang tracking for sari-sari stores. '
+          'Sales are saved on this device first and sync to the store '
+          'when online.',
+        ),
+      ],
     );
   }
 }

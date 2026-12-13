@@ -10,6 +10,8 @@ import '../../core/api_client.dart';
 import 'package:dio/dio.dart';
 import '../../core/responsive.dart';
 import '../../widgets/owner_logo_mark.dart';
+import '../../core/app_version.dart';
+import '../../core/web_portal.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -196,7 +198,29 @@ class _LoginScreenState extends State<LoginScreen>
               return null;
             },
           ),
-          SizedBox(height: 3.h),
+          SizedBox(height: 1.h),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _loading
+                  ? null
+                  : () => WebPortal.openPath(context, '/forgot-password'),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                'Forgot password?',
+                style: GoogleFonts.inter(
+                  color: OwnerTheme.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(height: 2.h),
           SizedBox(
             width: double.infinity,
             height: 52,
@@ -253,7 +277,7 @@ class _LoginScreenState extends State<LoginScreen>
               'Keep track of expenses, utang and shifts'),
         ],
         panelColors: const [Color(0xFF4F46E5), Color(0xFF312E81)],
-        footer: 'SariSari Pro • Owner v1.0',
+        footer: 'SariSari Pro • Owner v$kAppVersion',
         form: form,
       );
     }
@@ -323,7 +347,7 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
 
                     SizedBox(height: 4.h),
-                    Text('SariSari Pro • Owner v1.0',
+                    Text('SariSari Pro • Owner v$kAppVersion',
                         style: GoogleFonts.inter(
                             fontSize: 11,
                             color: Colors.white.withValues(alpha: 0.3))),
