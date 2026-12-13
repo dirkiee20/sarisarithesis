@@ -37,7 +37,7 @@ the store's name and TIN, the plan, the purpose (new subscription, renewal,
 upgrade or downgrade), the period, the VATable sales, the VAT and the total.
 A Non-VAT invoice says it is not valid for claim of input tax.
 
-- Owner app: Billing → tap a payment → the invoice, with a button that copies it.
+- Owner app: Billing → tap a payment → the invoice, with Download PDF (share sheet on a phone, a download on the web) and a button that copies it.
 - Admin web: a store's Billing → Invoice → print or save as PDF.
 - API: `GET /api/subscription/invoices/:id` (owner) and
   `GET /api/admin/payments/:id/invoice` (admin).
