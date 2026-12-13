@@ -411,6 +411,11 @@ class _AccountScreenState extends State<AccountScreen> {
                                 onTap: () => Navigator.pushNamed(context, AppRoutes.utang),
                               ),
                               _ActionTile(
+                                icon: Icons.people_alt_outlined,
+                                label: 'Customers',
+                                onTap: () => Navigator.pushNamed(context, AppRoutes.customers),
+                              ),
+                              _ActionTile(
                                 icon: Icons.point_of_sale_outlined,
                                 label: 'Sales and receipts',
                                 onTap: () => Navigator.pushNamed(context, AppRoutes.sales),

@@ -14,6 +14,8 @@ import '../presentation/checkout_screen/checkout_screen.dart';
 import '../presentation/expenses_screen/expenses_screen.dart';
 import '../presentation/account_screen/account_screen.dart';
 import '../presentation/shift/shift_screen.dart';
+import '../presentation/customers/customers_screen.dart';
+import '../core/cart_handoff.dart';
 import '../presentation/utang/utang_screen.dart';
 import '../presentation/receipt/receipt_screen.dart';
 import '../presentation/sales_history/sales_history_screen.dart';
@@ -37,6 +39,7 @@ class AppRoutes {
   static const String checkout = '/checkout';
   static const String expenses = '/expenses';
   static const String account = '/account';
+  static const String customers = '/customers';
   static const String shift = '/shift';
   static const String utang = '/utang';
   static const String sales = '/sales';
@@ -60,6 +63,10 @@ class AppRoutes {
     expenses: (context) => const ExpensesScreen(),
     account: (context) => const AccountScreen(),
     shift: (context) => const ShiftScreen(),
+    customers: (context) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      return CustomersScreen(initialQuery: args is String ? args : '');
+    },
     utang: (context) => const UtangScreen(),
     sales: (context) => const SalesHistoryScreen(),
     notificationSettings: (context) => const NotificationsSettingsScreen(),
@@ -89,10 +96,12 @@ class AppRoutes {
             (args.containsKey('id') && args.containsKey('name') ? args : null);
         final cartOnly = args['cartOnly'] as bool? ?? false;
         final cartItems = args['cartItems'] as List<Map<String, dynamic>>?;
+        final customer = args['customer'];
         return CheckoutScreen(
           product: product,
           cartOnly: cartOnly,
           cartItems: cartItems,
+          customer: customer is CheckoutCustomer ? customer : null,
         );
       }
       return const CheckoutScreen(cartOnly: true);
@@ -115,6 +124,7 @@ class AppRoutes {
     checkout: 960,
     expenses: 1040,
     shift: 860,
+    customers: 860,
     sales: 860,
     receipt: 640,
     cashierAssistant: 860,
@@ -190,6 +200,12 @@ class AppRoutes {
         icon: Icons.menu_book_outlined,
         activeIcon: Icons.menu_book_rounded,
         route: utang,
+        replace: false),
+    ShellDestination(
+        label: 'Customers',
+        icon: Icons.people_alt_outlined,
+        activeIcon: Icons.people_alt_rounded,
+        route: customers,
         replace: false),
     ShellDestination(
         label: 'Sales',
