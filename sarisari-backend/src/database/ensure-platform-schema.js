@@ -291,6 +291,38 @@ async function ensurePlatformSchema() {
     )
   `);
 
+  // Notices the platform sends a store owner, shown in the owner app's
+  // Notifications screen. For now: a violation recorded or resolved.
+  // The text is built when read, from the violation and its rule.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS owner_notifications (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL,
+      violation_id UUID REFERENCES tenant_violations(id) ON DELETE CASCADE,
+      data JSONB NOT NULL DEFAULT '{}',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      read_at TIMESTAMPTZ,
+      read_by UUID REFERENCES users(id) ON DELETE SET NULL
+    )
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_owner_notifications_tenant
+    ON owner_notifications(tenant_id, created_at DESC)
+  `);
+  // Violations recorded before notices existed: open ones arrive unread,
+  // resolved ones count as already seen.
+  await pool.query(`
+    INSERT INTO owner_notifications (tenant_id, kind, violation_id, created_at, read_at)
+    SELECT v.tenant_id, 'violation_recorded', v.id, v.created_at,
+           CASE WHEN v.status = 'resolved' THEN COALESCE(v.resolved_at, NOW()) END
+    FROM tenant_violations v
+    WHERE NOT EXISTS (
+      SELECT 1 FROM owner_notifications n
+      WHERE n.violation_id = v.id AND n.kind = 'violation_recorded'
+    )
+  `);
+
   // Payments sent before purposes were recorded get a best guess.
   await backfillPurposes(pool);
 }

@@ -11,6 +11,7 @@ const { upgradeError } = require('../middleware/plan.middleware');
 const { findBranch, getMainBranchId, resolveBranchScope } = require('../services/branch-scope');
 const { TAX_TYPES } = require('../config/policies');
 const { describeTaxProfile, saveTaxProfile } = require('../services/tax.service');
+const { storeTaxSummary } = require('../services/admin-reports.service');
 
 /** An active branch of this store, or an error to send back. */
 async function activeBranchOrError(tenantId, branchId) {
@@ -152,6 +153,46 @@ router.put(
       return res.status(404).json({ error: 'Store not found' });
     }
     res.json({ tax: describeTaxProfile(tenant), message: 'Tax details saved' });
+  })
+);
+
+// ── GET /api/users/me/tax-summary?startDate=&endDate= ──────────────────────
+// The owner's estimated tax for a period: the same computation and figures
+// the admin web shows for this store (admin-reports.service storeTaxSummary).
+// Dates are YYYY-MM-DD; the default is this month so far.
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+router.get(
+  '/me/tax-summary',
+  authenticateForBilling,
+  requireRole('owner'),
+  asyncHandler(async (req, res) => {
+    const { startDate, endDate } = req.query;
+    for (const value of [startDate, endDate]) {
+      if (value !== undefined && (!DATE_KEY.test(String(value)) || Number.isNaN(Date.parse(value)))) {
+        return res.status(400).json({ error: 'Dates must look like 2026-12-31.' });
+      }
+    }
+    if (startDate && endDate && startDate > endDate) {
+      return res.status(400).json({ error: 'The start date must be on or before the end date.' });
+    }
+    if (startDate && endDate && startDate.slice(0, 4) !== endDate.slice(0, 4)) {
+      return res.status(400).json({ error: 'Pick a period within one calendar year.' });
+    }
+    const summary = await storeTaxSummary(req.tenantId, { startDate, endDate });
+    if (!summary) return res.status(404).json({ error: 'Store not found' });
+    const { settings, ...figures } = summary;
+    res.json({
+      ...figures,
+      // Only the rates behind the figures; the platform's own details stay out.
+      rates: {
+        vatRate: settings.vatRate,
+        percentageTaxRate: settings.percentageTaxRate,
+        eightPercentRate: settings.eightPercentRate,
+        eightPercentExemption: settings.eightPercentExemption,
+        vatThreshold: settings.vatThreshold,
+      },
+      taxTypes: TAX_TYPES,
+    });
   })
 );
 

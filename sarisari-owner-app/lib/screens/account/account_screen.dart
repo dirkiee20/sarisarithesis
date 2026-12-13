@@ -3,6 +3,7 @@ import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/branch_scope.dart';
+import '../../core/notification_service.dart';
 import '../../core/tax_service.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/owner_assistant_bubble.dart';
@@ -34,6 +35,7 @@ class _AccountScreenState extends State<AccountScreen> {
       _tier = prefs.getString('owner_tier') ?? 'free';
     });
     _loadTax();
+    const NotificationService().refreshUnreadCount().catchError((_) => 0);
   }
 
   Future<void> _loadTax() async {
@@ -200,6 +202,16 @@ class _AccountScreenState extends State<AccountScreen> {
             child: Padding(
               padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
               child: _SectionCard(title: 'Navigation', children: [
+                ValueListenableBuilder<int>(
+                  valueListenable: NotificationService.unread,
+                  builder: (context, unread, _) => _ActionRow(
+                      icon: Icons.notifications_none_rounded,
+                      label: 'Notifications',
+                      status: unread > 0 ? '$unread unread' : null,
+                      statusColor: OwnerTheme.error,
+                      onTap: () =>
+                          Navigator.pushNamed(context, AppRoutes.notifications)),
+                ),
                 _ActionRow(
                     icon: Icons.storefront_outlined,
                     label: 'Branches',
@@ -244,6 +256,11 @@ class _AccountScreenState extends State<AccountScreen> {
                         ? OwnerTheme.success
                         : OwnerTheme.warning,
                     onTap: _openTax),
+                _ActionRow(
+                    icon: Icons.calculate_outlined,
+                    label: 'Estimated tax',
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.taxEstimate)),
               ]),
             ),
           ),

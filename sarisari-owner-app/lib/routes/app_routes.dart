@@ -19,6 +19,8 @@ import '../screens/billing/billing_screen.dart';
 import '../screens/shifts/shifts_screen.dart';
 import '../screens/utang/receivables_screen.dart';
 import '../screens/tax/tax_settings_screen.dart';
+import '../screens/tax/tax_estimate_screen.dart';
+import '../screens/notifications/notifications_screen.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -40,6 +42,8 @@ class AppRoutes {
   static const String shifts = '/shifts';
   static const String utang = '/utang';
   static const String tax = '/tax';
+  static const String taxEstimate = '/tax/estimate';
+  static const String notifications = '/notifications';
 
   static Map<String, WidgetBuilder> routes = _framed({
     initial: (_) => const SplashScreen(),
@@ -63,6 +67,8 @@ class AppRoutes {
     shifts: (_) => const ShiftsScreen(),
     utang: (_) => const ReceivablesScreen(),
     tax: (_) => const TaxSettingsScreen(),
+    taxEstimate: (_) => const TaxEstimateScreen(),
+    notifications: (_) => const NotificationsScreen(),
   });
 
   // ── Wide screens (web) ───────────────────────────────
@@ -79,6 +85,8 @@ class AppRoutes {
     billing: 1080,
     plans: 1080,
     tax: 760,
+    taxEstimate: 760,
+    notifications: 760,
   };
 
   static Map<String, WidgetBuilder> _framed(Map<String, WidgetBuilder> builders) {
@@ -130,7 +138,7 @@ class AppRoutes {
         icon: Icons.person_outline_rounded,
         activeIcon: Icons.person_rounded,
         route: account,
-        alsoFor: {billing, plans, tax}),
+        alsoFor: {billing, plans, tax, taxEstimate}),
   ];
 
   /// ... and the pages the dashboard's quick actions and Account open.
@@ -157,6 +165,12 @@ class AppRoutes {
         icon: Icons.menu_book_outlined,
         activeIcon: Icons.menu_book_rounded,
         route: utang,
+        replace: false),
+    ShellDestination(
+        label: 'Notifications',
+        icon: Icons.notifications_none_rounded,
+        activeIcon: Icons.notifications_rounded,
+        route: notifications,
         replace: false),
     ShellDestination(
         label: 'Branches',

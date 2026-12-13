@@ -472,6 +472,13 @@ async function recordViolation(tenantId, input, adminId) {
       ]
     );
 
+    // Tell the owner: it shows in the owner app's Notifications screen.
+    await client.query(
+      `INSERT INTO owner_notifications (tenant_id, kind, violation_id)
+       VALUES ($1, 'violation_recorded', $2)`,
+      [tenantId, violation.rows[0].id]
+    );
+
     await logStatusEvent(client, {
       tenantId,
       eventType: 'violation_recorded',
@@ -502,15 +509,20 @@ async function resolveViolation(violationId, input) {
   try {
     await client.query('BEGIN');
     const result = await client.query(
-      `UPDATE tenant_violations
-       SET status = 'resolved', resolved_at = NOW(), resolution_notes = $2
-       WHERE id = $1
-       RETURNING *`,
+      `UPDATE tenant_violations v
+       SET status = 'resolved',
+           -- Resolving again keeps the first date and any earlier notes.
+           resolved_at = CASE WHEN old.was_status = 'open' THEN NOW() ELSE v.resolved_at END,
+           resolution_notes = COALESCE($2, v.resolution_notes)
+       FROM (SELECT id, status AS was_status FROM tenant_violations WHERE id = $1) old
+       WHERE v.id = old.id
+       RETURNING v.*, old.was_status`,
       [violationId, input.resolutionNotes ? String(input.resolutionNotes).slice(0, 2000) : null]
     );
     if (result.rows.length === 0) throw httpError(404, 'Violation not found');
-    const violation = result.rows[0];
+    const { was_status: wasStatus, ...violation } = result.rows[0];
 
+    let penaltyLifted = false;
     if (input.liftSuspension) {
       const lifted = await client.query(
         `UPDATE tenants SET subscription_status = 'active', suspension_reason = NULL,
@@ -521,6 +533,7 @@ async function resolveViolation(violationId, input) {
         [violation.tenant_id]
       );
       if (lifted.rows.length > 0) {
+        penaltyLifted = true;
         await logStatusEvent(client, {
           tenantId: violation.tenant_id,
           eventType: 'violation_lifted',
@@ -531,6 +544,15 @@ async function resolveViolation(violationId, input) {
           actor: 'admin',
         });
       }
+    }
+
+    // Tell the owner once, when it goes from open to resolved.
+    if (wasStatus === 'open') {
+      await client.query(
+        `INSERT INTO owner_notifications (tenant_id, kind, violation_id, data)
+         VALUES ($1, 'violation_resolved', $2, $3::jsonb)`,
+        [violation.tenant_id, violation.id, JSON.stringify({ penaltyLifted })]
+      );
     }
 
     await client.query('COMMIT');

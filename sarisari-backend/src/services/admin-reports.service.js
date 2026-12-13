@@ -186,6 +186,21 @@ async function taxEstimates(startDate, endDate, tenantId = null) {
   };
 }
 
+/**
+ * One store's estimated tax for a period, the same figures the admin web
+ * shows on the store's Tax tab. Dates are YYYY-MM-DD; the default is this
+ * month so far. Returns null when the store does not exist.
+ */
+async function storeTaxSummary(tenantId, { startDate, endDate } = {}) {
+  const now = new Date();
+  const start =
+    startDate || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const end = endDate || now.toISOString().slice(0, 10);
+  const { rows, settings } = await taxEstimates(start, end, tenantId);
+  if (rows.length === 0) return null;
+  return { period: { startDate: start, endDate: end }, ...rows[0].tax, settings };
+}
+
 function previousDay(dateString) {
   const date = new Date(`${dateString}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 1);
@@ -702,4 +717,5 @@ module.exports = {
   listReports,
   getTenantProducts,
   taxEstimates,
+  storeTaxSummary,
 };

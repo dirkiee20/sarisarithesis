@@ -45,7 +45,7 @@ const {
   buildReport,
   getTenantProducts,
   listReports,
-  taxEstimates,
+  storeTaxSummary,
 } = require('../services/admin-reports.service');
 
 const router = express.Router();
@@ -269,8 +269,13 @@ router.get(
         [req.params.id]
       ),
       pool.query(
-        `SELECT * FROM tenant_violations WHERE tenant_id = $1
-         ORDER BY created_at DESC`,
+        // owner_seen_at: when the owner opened the notice in the owner app.
+        `SELECT v.*,
+                (SELECT n.read_at FROM owner_notifications n
+                  WHERE n.violation_id = v.id AND n.kind = 'violation_recorded'
+                  ORDER BY n.created_at LIMIT 1) AS owner_seen_at
+         FROM tenant_violations v WHERE v.tenant_id = $1
+         ORDER BY v.created_at DESC`,
         [req.params.id]
       ),
       pool.query(
@@ -554,21 +559,15 @@ router.patch(
 router.get(
   '/tenants/:id/tax-summary',
   asyncHandler(async (req, res) => {
-    const now = new Date();
-    const startDate =
-      req.query.startDate ||
-      `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-    const endDate = req.query.endDate || now.toISOString().slice(0, 10);
-    const { rows, settings } = await taxEstimates(startDate, endDate, req.params.id);
-    if (rows.length === 0) {
+    // Same figures the owner sees in the owner app (GET /users/me/tax-summary).
+    const summary = await storeTaxSummary(req.params.id, {
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+    });
+    if (!summary) {
       return res.status(404).json({ error: 'Tenant not found' });
     }
-    res.json({
-      period: { startDate, endDate },
-      ...rows[0].tax,
-      taxTypes: TAX_TYPES,
-      settings,
-    });
+    res.json({ ...summary, taxTypes: TAX_TYPES });
   })
 );
 
