@@ -63,4 +63,54 @@ void main() {
     expect(reply.message, contains('of today revenue'));
     expect(reply.message, contains('Expenses are not eating too much'));
   });
+
+  test('with no products, stock answers say so instead of "stable"', () {
+    const empty = BusinessSnapshot(
+      ownerName: 'Maria',
+      storeName: 'Maria Store',
+      todayRevenue: 0,
+      todayProfit: 0,
+      todayExpenses: 0,
+      todayTransactions: 0,
+      weeklyRevenue: 0,
+      weeklyProfit: 0,
+      weeklyExpenses: 0,
+      pendingOrders: 0,
+      products: [],
+      topProducts: [],
+    );
+
+    expect(assistant.answer('What products are low stock?', empty).message,
+        contains('No products are synced'));
+    expect(assistant.answer('What should I restock?', empty).message,
+        contains('No products are synced'));
+    expect(assistant.buildIntro(empty).message,
+        isNot(contains('Inventory looks stable')));
+  });
+
+  test('restock advice names only a best seller the store still has', () {
+    const snapshot = BusinessSnapshot(
+      ownerName: 'Maria',
+      storeName: 'Maria Store',
+      todayRevenue: 500,
+      todayProfit: 150,
+      todayExpenses: 0,
+      todayTransactions: 5,
+      weeklyRevenue: 500,
+      weeklyProfit: 150,
+      weeklyExpenses: 0,
+      pendingOrders: 0,
+      products: [
+        ProductStock(name: 'Piattos Cheese', category: 'Snacks', price: 22, stock: 40, status: 'In Stock'),
+      ],
+      topProducts: [
+        TopProduct(name: 'Coke 1.5L', revenue: 300, quantitySold: 4),
+        TopProduct(name: 'Piattos Cheese', revenue: 200, quantitySold: 9),
+      ],
+    );
+
+    final reply = assistant.answer('What should I restock?', snapshot);
+    expect(reply.message, contains('Piattos Cheese'));
+    expect(reply.message, isNot(contains('Coke')));
+  });
 }

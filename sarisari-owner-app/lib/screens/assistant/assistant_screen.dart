@@ -46,16 +46,19 @@ class _AssistantScreenState extends State<AssistantScreen> {
     ),
     _QuickPrompt(
       label: 'Low stock',
+      needsProducts: true,
       query: 'What products are low stock?',
       icon: Icons.inventory_2_outlined,
     ),
     _QuickPrompt(
       label: 'Restock',
+      needsProducts: true,
       query: 'What should I restock?',
       icon: Icons.add_shopping_cart_rounded,
     ),
     _QuickPrompt(
       label: 'Top items',
+      needsProducts: true,
       query: 'What sold the most today?',
       icon: Icons.leaderboard_outlined,
     ),
@@ -260,7 +263,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   ),
                 ),
                 _QuickPromptBar(
-                  prompts: _quickPrompts,
+                  // Product chips only when the store has products, so the
+                  // assistant never suggests checking stock that isn't there.
+                  prompts: [
+                    for (final p in _quickPrompts)
+                      if (!p.needsProducts || snapshot.products.isNotEmpty) p,
+                  ],
                   onSelected: _send,
                 ),
                 _Composer(
@@ -563,9 +571,13 @@ class _QuickPrompt {
     required this.label,
     required this.query,
     required this.icon,
+    this.needsProducts = false,
   });
 
   final String label;
   final String query;
   final IconData icon;
+
+  /// Shown only when the store has products.
+  final bool needsProducts;
 }

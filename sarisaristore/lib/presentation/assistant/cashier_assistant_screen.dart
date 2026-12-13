@@ -42,15 +42,9 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
   bool _thinking = false;
   final _notedReasons = <SmartUnavailableReason>{};
 
-  static const _quickPrompts = [
-    'who owes utang?',
-    'sell 2 coke cash 100',
-    'draft only sell 2 coke',
-    'add stock 10 coke',
-    'add expense utilities 250',
-    'generate sales report today',
-    'price lucky me',
-  ];
+  /// Quick-suggestion chips, built from the store's own products each time
+  /// the products load, so they never name a product the store doesn't have.
+  List<String> _quickPrompts = const [];
 
   @override
   void initState() {
@@ -83,8 +77,10 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
       }
 
       if (!mounted) return;
+      final quickPrompts = _parser.suggestionsFor(products);
       setState(() {
         _products = products;
+        _quickPrompts = quickPrompts;
         _todayRevenue = revenue;
         _todayTransactions = count;
         _isLoading = false;
@@ -94,8 +90,8 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
               'Hi. I can complete sales directly when you include product, '
               'quantity, payment method, and amount received. You can also ask '
               'for draft only, add stock, add expense, generate reports, or '
-              'check price and stock. Ask about a customer\'s utang too, like '
-              '"how much does Nena owe and for what?"',
+              'check price and stock. You can also ask who owes utang, or how '
+              'much a customer owes and for what.',
             ),
           ];
         }
@@ -104,6 +100,8 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
+        // Without products, only the chips that don't name a product.
+        _quickPrompts = _parser.suggestionsFor(const []);
         if (resetMessages) {
           _messages = [
             _ChatMessage.assistant(

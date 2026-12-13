@@ -366,7 +366,12 @@ class OwnerAssistant {
     return AssistantIntent.unknown;
   }
 
+  static const _noProducts =
+      'No products are synced from this store yet. Add products in Products '
+      'and I can track their stock.';
+
   String _stockStatus(BusinessSnapshot snapshot) {
+    if (snapshot.products.isEmpty) return _noProducts;
     final lowStock = snapshot.lowStockProducts;
     final outOfStock = snapshot.outOfStockProducts;
     if (lowStock.isEmpty && outOfStock.isEmpty) {
@@ -385,12 +390,17 @@ class OwnerAssistant {
   }
 
   String _restockAdvice(BusinessSnapshot snapshot) {
+    if (snapshot.products.isEmpty) return _noProducts;
     final restock = snapshot.restockProducts;
     if (restock.isEmpty) {
       if (snapshot.topProducts.isEmpty) {
         return 'No urgent restock needed from the latest synced summaries. Sync cashier product summaries to unlock best-seller guidance.';
       }
-      return 'No urgent restock needed. Keep monitoring fast-moving products like ${snapshot.topProducts.first.name}.';
+      // Only name a best seller the store still carries.
+      final current = snapshot.topProducts
+          .where((t) => snapshot.products.any((p) => p.name == t.name));
+      if (current.isEmpty) return 'No urgent restock needed.';
+      return 'No urgent restock needed. Keep monitoring fast-moving products like ${current.first.name}.';
     }
 
     final urgent = restock.take(3).map((product) {
@@ -467,6 +477,9 @@ class OwnerAssistant {
   }
 
   String _inventoryWatch(BusinessSnapshot snapshot) {
+    if (snapshot.products.isEmpty) {
+      return 'No products are synced yet, so add products to track stock.';
+    }
     final count = snapshot.restockProducts.length;
     if (count == 0) {
       return 'Inventory looks stable.';
