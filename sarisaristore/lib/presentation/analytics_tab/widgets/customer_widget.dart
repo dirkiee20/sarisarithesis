@@ -4,6 +4,8 @@ import 'package:sizer/sizer.dart';
 import '../../../core/app_export.dart';
 import '../../../services/transaction_service.dart';
 import '../../../services/product_service.dart';
+import '../../../services/customer_service.dart';
+import '../../customers/customers_screen.dart';
 
 class CustomerWidget extends StatefulWidget {
   const CustomerWidget({super.key});
@@ -136,15 +138,16 @@ class _CustomerWidgetState extends State<CustomerWidget> {
                     ),
                   ),
                 ),
-                if (_recentCustomers.isNotEmpty)
-                  Text(
-                    '${_recentCustomers.length}',
-                    style: GoogleFonts.inter(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppTheme.textSecondaryLight,
-                    ),
+                TextButton(
+                  key: const Key('see-all-customers'),
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.customers),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
+                  child: const Text('See all'),
+                ),
               ],
             ),
           ),
@@ -185,7 +188,7 @@ class _CustomerWidgetState extends State<CustomerWidget> {
     final lastTransaction = customer['lastTransaction'] as DateTime;
 
     return InkWell(
-      onTap: () => _showCustomerDetails(customer),
+      onTap: () => _openCustomer(customer),
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -330,6 +333,28 @@ class _CustomerWidgetState extends State<CustomerWidget> {
     } else {
       return '${date.month}/${date.day}/${date.year}';
     }
+  }
+
+  /// Opens the customer's page (purchases and "Buy again").
+  Future<void> _openCustomer(Map<String, dynamic> customer) async {
+    String norm(String s) => s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final name = norm(customer['name'] as String);
+    final phone = phoneKey(customer['contact'] as String?);
+    final all = await CustomerService().customers();
+    if (!mounted) return;
+    CustomerSummary? match;
+    for (final c in all) {
+      if (norm(c.name) != name) continue;
+      if (phone.isNotEmpty && phoneKey(c.contact) != phone) continue;
+      match = c;
+      break;
+    }
+    if (match == null) {
+      await _showCustomerDetails(customer);
+    } else {
+      await openCustomer(context, match);
+    }
+    if (mounted) _loadCustomerData();
   }
 
   Future<void> _showCustomerDetails(Map<String, dynamic> customer) async {

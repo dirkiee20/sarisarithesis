@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_export.dart';
 import '../../core/staff_role.dart';
+import '../../core/app_info.dart';
+import '../../services/app_settings.dart';
 import '../../services/device_branch_service.dart';
 import '../../services/live/live_sync_service.dart';
 import '../../services/plan_service.dart';
@@ -185,7 +187,8 @@ class _AccountScreenState extends State<AccountScreen> {
 
     if (confirmed == true && mounted) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.clear(); // Clear all session data
+      // Forget the session; keep this device's notification and appearance settings.
+      await AppSettings.clearSessionKeepSettings(prefs);
       if (mounted) {
         Navigator.of(context).pushReplacementNamed(AppRoutes.login);
       }
@@ -409,6 +412,11 @@ class _AccountScreenState extends State<AccountScreen> {
                                 onTap: () => Navigator.pushNamed(context, AppRoutes.utang),
                               ),
                               _ActionTile(
+                                icon: Icons.people_alt_outlined,
+                                label: 'Customers',
+                                onTap: () => Navigator.pushNamed(context, AppRoutes.customers),
+                              ),
+                              _ActionTile(
                                 icon: Icons.point_of_sale_outlined,
                                 label: StaffRole.isCashier ? 'My sales and receipts' : 'Sales and receipts',
                                 onTap: () => Navigator.pushNamed(context, AppRoutes.sales),
@@ -484,24 +492,31 @@ class _AccountScreenState extends State<AccountScreen> {
                           _ActionTile(
                             icon: Icons.notifications_outlined,
                             label: 'Notifications',
-                            onTap: () => _showComingSoon('Notifications'),
+                            onTap: () => Navigator.pushNamed(context, AppRoutes.notificationSettings),
                           ),
                           _ActionTile(
                             icon: Icons.color_lens_outlined,
                             label: 'Appearance',
-                            onTap: () => _showComingSoon('Appearance'),
-                          ),
-                          _ActionTile(
-                            icon: Icons.language_outlined,
-                            label: 'Language',
-                            trailing: Text(
-                              'English',
-                              style: GoogleFonts.inter(
-                                fontSize: 13,
-                                color: const Color(0xFF64748B),
-                              ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  AppSettings.instance.boldText
+                                      ? '${AppSettings.instance.textSizeLabel} text, bold'
+                                      : '${AppSettings.instance.textSizeLabel} text',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 13,
+                                    color: const Color(0xFF64748B),
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right_rounded,
+                                    size: 18, color: Color(0xFFCBD5E1)),
+                              ],
                             ),
-                            onTap: () => _showComingSoon('Language'),
+                            onTap: () async {
+                              await Navigator.pushNamed(context, AppRoutes.appearanceSettings);
+                              if (mounted) setState(() {});
+                            },
                           ),
                         ],
                       ),
@@ -552,19 +567,26 @@ class _AccountScreenState extends State<AccountScreen> {
                           _ActionTile(
                             icon: Icons.help_outline_rounded,
                             label: 'Help Center',
-                            onTap: () => _showComingSoon('Help Center'),
+                            onTap: () => Navigator.pushNamed(context, AppRoutes.helpCenter),
                           ),
                           _ActionTile(
                             icon: Icons.info_outline_rounded,
                             label: 'About SariSari Pro',
-                            trailing: Text(
-                              'v1.0.0',
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                color: const Color(0xFF94A3B8),
-                              ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'v${AppInfo.version}',
+                                  style: GoogleFonts.inter(
+                                    fontSize: 12,
+                                    color: const Color(0xFF94A3B8),
+                                  ),
+                                ),
+                                const Icon(Icons.chevron_right_rounded,
+                                    size: 18, color: Color(0xFFCBD5E1)),
+                              ],
                             ),
-                            onTap: () {},
+                            onTap: () => Navigator.pushNamed(context, AppRoutes.about),
                           ),
                         ],
                       ),
@@ -625,17 +647,6 @@ class _AccountScreenState extends State<AccountScreen> {
         },
       ),
       floatingActionButton: const CashierAssistantBubble(),
-    );
-  }
-
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$feature — coming soon!'),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        backgroundColor: const Color(0xFF1E293B),
-      ),
     );
   }
 }

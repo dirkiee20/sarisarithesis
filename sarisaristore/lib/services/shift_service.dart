@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart' as sqflite;
 
 import '../core/api_client.dart';
 import '../data/database/database_helper.dart';
+import 'app_alerts.dart';
 import 'live/live_sync_service.dart';
 
 double _num(Object? v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
@@ -277,6 +278,7 @@ class ShiftService extends ChangeNotifier {
   static Future<void> startLive() async {
     await instance.loadLocal();
     LiveSyncService.instance.start();
+    AppAlerts.instance.start();
   }
 
   /// Tests: forget in-memory state (as if the app restarted).

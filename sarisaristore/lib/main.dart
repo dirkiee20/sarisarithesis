@@ -11,6 +11,8 @@ import '../widgets/custom_error_widget.dart';
 import '../data/database/database_initializer.dart';
 import '../services/demo_mode_service.dart';
 import '../core/staff_role.dart';
+import '../services/app_alerts.dart';
+import '../services/app_settings.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +31,10 @@ void main() async {
   } catch (e) {
     debugPrint('Error initializing database: $e');
   }
+
+  // Text size, bold text and alert choices saved on this device.
+  await AppSettings.instance.load();
+  AppAlerts.instance.navigatorKey = MyApp.navigatorKey;
 
   bool _hasShownError = false;
 
@@ -80,12 +86,13 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   final DemoModeService _demoModeService = DemoModeService();
+  late final Listenable _appLook = Listenable.merge([_demoModeService, AppSettings.instance]);
 
   @override
   Widget build(BuildContext context) {
     return ResponsiveSizer(builder: (context, orientation, screenType) {
       return ListenableBuilder(
-        listenable: _demoModeService,
+        listenable: _appLook,
         builder: (context, child) {
           return MaterialApp(
             title:
@@ -96,8 +103,11 @@ class _MyAppState extends State<MyApp> {
             // 🚨 CRITICAL: NEVER REMOVE OR MODIFY
             builder: (context, child) {
               return MediaQuery(
+                // The phone's own text size is ignored (layouts are fixed);
+                // Account > Appearance sets it instead.
                 data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(1.0),
+                  textScaler: TextScaler.linear(AppSettings.instance.textScale),
+                  boldText: AppSettings.instance.boldText,
                 ),
                 child: OnlineOnlyGate(
                   child: ValueListenableBuilder<String>(
@@ -123,6 +133,7 @@ class _MyAppState extends State<MyApp> {
             },
             // 🚨 END CRITICAL SECTION
             navigatorKey: MyApp.navigatorKey,
+            scaffoldMessengerKey: AppAlerts.messengerKey,
             navigatorObservers: [MyApp.routeObserver],
             scrollBehavior: const AppScrollBehavior(),
             debugShowCheckedModeBanner: false,

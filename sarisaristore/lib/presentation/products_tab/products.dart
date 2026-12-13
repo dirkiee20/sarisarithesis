@@ -4,6 +4,7 @@ import '../../services/live/live_sync_service.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/app_export.dart';
+import '../../core/cart_handoff.dart';
 import '../../core/responsive.dart';
 import '../../core/staff_role.dart';
 import '../../data/models/product_model.dart';
@@ -39,6 +40,9 @@ class _ProductsTabState extends State<ProductsTab>
   List<String> _categories = [];
   List<Map<String, dynamic>> _cartItems =
       []; // {productId, productModel, quantity}
+
+  /// Who the cart is for, when it came from a customer's "Buy again".
+  CheckoutCustomer? _cartCustomer;
 
   List<Map<String, dynamic>> get _filteredProducts {
     // Convert ProductModel to Map for compatibility with existing UI
@@ -109,7 +113,15 @@ class _ProductsTabState extends State<ProductsTab>
   @override
   void initState() {
     super.initState();
-    _loadProducts();
+    // A customer's "Buy again" left a cart: show it at checkout.
+    final pending = CartHandoff.take();
+    if (pending != null) {
+      _cartItems = pending.items;
+      _cartCustomer = pending.customer;
+    }
+    _loadProducts().then((_) {
+      if (mounted && pending != null && _cartItems.isNotEmpty) _navigateToCart();
+    });
     LiveSyncService.instance.addListener(_onLiveSync);
   }
 
@@ -568,7 +580,10 @@ class _ProductsTabState extends State<ProductsTab>
           ),
           TextButton(
             onPressed: () {
-              setState(() => _cartItems.clear());
+              setState(() {
+                _cartItems.clear();
+                _cartCustomer = null;
+              });
               _toast('Cart cleared');
             },
             child: const Text('Clear'),
@@ -766,12 +781,14 @@ class _ProductsTabState extends State<ProductsTab>
       arguments: {
         'cartOnly': true,
         'cartItems': _cartItems,
+        if (_cartCustomer != null) 'customer': _cartCustomer,
       },
     ).then((result) {
       if (!mounted) return;
       // The checkout edits this same cart; after a sale it is empty.
       setState(() {
         if (result == true) _cartItems.clear();
+        if (_cartItems.isEmpty) _cartCustomer = null;
       });
       _loadProducts(); // stock went down after a sale
     });

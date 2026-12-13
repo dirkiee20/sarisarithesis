@@ -3,6 +3,7 @@ import 'dart:async';
 import '../data/repositories/transaction_repository.dart';
 import '../data/models/transaction_model.dart';
 import '../data/models/transaction_item_model.dart';
+import 'app_alerts.dart';
 import 'live/live_sync_service.dart';
 import 'shift_service.dart';
 import 'summary_sync_service.dart';
@@ -64,6 +65,8 @@ class TransactionService {
     // A manager or the owner sees this shift's running sales.
     ShiftService.instance.reportProgress();
     unawaited(_summarySyncService.syncToday());
+    // Tell the cashier if this sale left a product low or out of stock.
+    unawaited(AppAlerts.instance.afterSale(transactionItems.map((i) => i.productId)));
     return transactionId;
   }
 
