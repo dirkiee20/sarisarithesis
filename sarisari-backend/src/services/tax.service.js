@@ -1,5 +1,6 @@
 const pool = require('../config/database');
 const { DEFAULT_TAX_SETTINGS, TAX_TYPES } = require('../config/policies');
+const { getPlan } = require('../config/plans');
 
 const NUMERIC_SETTINGS = [
   'vatRate',
@@ -13,11 +14,77 @@ function round2(value) {
   return Math.round((Number(value) || 0) * 100) / 100;
 }
 
+const PLATFORM_TAX_TYPES = ['vat', 'non_vat'];
+const SUBSCRIPTION_VAT_MODES = ['added', 'included'];
+
 async function getTaxSettings(db = pool) {
   const result = await db.query(
     "SELECT value FROM platform_settings WHERE key = 'tax'"
   );
-  return { ...DEFAULT_TAX_SETTINGS, ...(result.rows[0]?.value || {}) };
+  const settings = { ...DEFAULT_TAX_SETTINGS, ...(result.rows[0]?.value || {}) };
+  if (!PLATFORM_TAX_TYPES.includes(settings.platformTaxType)) settings.platformTaxType = 'vat';
+  if (!SUBSCRIPTION_VAT_MODES.includes(settings.subscriptionVatMode)) {
+    settings.subscriptionVatMode = DEFAULT_TAX_SETTINGS.subscriptionVatMode;
+  }
+  settings.subscriptionPricesIncludeVat = subscriptionVat(settings).mode === 'included';
+  return settings;
+}
+
+/**
+ * How VAT applies to plan prices: 'none' when the platform is Non-VAT,
+ * otherwise 'added' (on top of the price) or 'included' (inside it).
+ */
+function subscriptionVat(settings) {
+  const rate = Number(settings.vatRate) || 0;
+  if (settings.platformTaxType === 'non_vat' || rate <= 0) {
+    return { mode: 'none', rate: 0 };
+  }
+  return {
+    mode: settings.subscriptionVatMode === 'included' ? 'included' : 'added',
+    rate,
+  };
+}
+
+/**
+ * What a store pays for a plan price (already multiplied by the months):
+ * the price before VAT, the VAT and the total.
+ */
+function subscriptionPrice(planPrice, settings) {
+  const price = round2(planPrice);
+  const { mode, rate } = subscriptionVat(settings);
+  if (mode === 'added') {
+    const vat = round2((price * rate) / 100);
+    return { mode, vatRate: rate, net: price, vat, total: round2(price + vat) };
+  }
+  if (mode === 'included') {
+    const vat = round2((price * rate) / (100 + rate));
+    return { mode, vatRate: rate, net: round2(price - vat), vat, total: price };
+  }
+  return { mode, vatRate: 0, net: price, vat: 0, total: price };
+}
+
+/** What one month of each paid plan costs, with any VAT. */
+function planPricing(settings) {
+  const { mode, rate } = subscriptionVat(settings);
+  return {
+    vatMode: mode,
+    vatRate: rate,
+    plans: Object.fromEntries(
+      ['pro', 'enterprise'].map((tier) => [tier, subscriptionPrice(getPlan(tier).monthlyPrice, settings)])
+    ),
+  };
+}
+
+/**
+ * Splits an amount a store actually paid into the part before VAT and the
+ * VAT in it. The paid amount always includes VAT, whichever way it was charged.
+ */
+function splitPaidAmount(amount, settings) {
+  const total = round2(amount);
+  const { mode, rate } = subscriptionVat(settings);
+  if (mode === 'none') return { mode, vatRate: 0, net: total, vat: 0, total };
+  const vat = round2((total * rate) / (100 + rate));
+  return { mode, vatRate: rate, net: round2(total - vat), vat, total };
 }
 
 async function saveTaxSettings(input) {
@@ -37,10 +104,31 @@ async function saveTaxSettings(input) {
   for (const key of ['platformBusinessName', 'platformTin', 'platformAddress']) {
     if (input[key] !== undefined) next[key] = String(input[key] || '').trim().slice(0, 200);
   }
-  if (input.platformTin) assertValidTin(next.platformTin);
-  if (input.subscriptionPricesIncludeVat !== undefined) {
-    next.subscriptionPricesIncludeVat = Boolean(input.subscriptionPricesIncludeVat);
+  if (input.platformTin) {
+    assertValidTin(next.platformTin);
+    // Store the TIN the way it is printed on invoices (123-456-789-000).
+    next.platformTin = normalizeTin(next.platformTin);
   }
+  if (input.platformTaxType !== undefined) {
+    if (!PLATFORM_TAX_TYPES.includes(input.platformTaxType)) {
+      const error = new Error('platformTaxType must be vat or non_vat');
+      error.statusCode = 400;
+      throw error;
+    }
+    next.platformTaxType = input.platformTaxType;
+  }
+  if (input.subscriptionVatMode !== undefined) {
+    if (!SUBSCRIPTION_VAT_MODES.includes(input.subscriptionVatMode)) {
+      const error = new Error('subscriptionVatMode must be added or included');
+      error.statusCode = 400;
+      throw error;
+    }
+    next.subscriptionVatMode = input.subscriptionVatMode;
+  } else if (input.subscriptionPricesIncludeVat !== undefined && input.platformTaxType === undefined) {
+    // Older clients only send the checkbox.
+    next.subscriptionVatMode = input.subscriptionPricesIncludeVat ? 'included' : 'added';
+  }
+  next.subscriptionPricesIncludeVat = subscriptionVat(next).mode === 'included';
 
   await pool.query(
     `INSERT INTO platform_settings (key, value, updated_at)
@@ -207,6 +295,10 @@ function estimateTax({ taxType, grossSales, salesBeforePeriodThisYear = 0, setti
 
 module.exports = {
   getTaxSettings,
+  subscriptionVat,
+  subscriptionPrice,
+  splitPaidAmount,
+  planPricing,
   saveTaxSettings,
   normalizeTin,
   validateTaxProfile,

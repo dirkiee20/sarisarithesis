@@ -206,7 +206,7 @@ function renderHomePage({ plansData }) {
           <a href="/register?plan=free" class="btn btn-lg btn-primary">Start free for a month</a>
           <a href="#tour" class="btn btn-lg btn-secondary">See the apps</a>
         </div>
-        <p class="lp-small">After the free month, Pro is ${escapeHtml(proPrice)} a month, VAT included.</p>
+        <p class="lp-small">After the free month, Pro is ${escapeHtml(proPrice)} a month plus 12% VAT.</p>
       </div>
       <div>
         <div class="lp-hero-stage ledger-ink">
@@ -252,7 +252,7 @@ function renderHomePage({ plansData }) {
     <div class="container">
       <div class="lp-intro">
         <h2 class="lp-h2">Start free. Pay when the store is ready.</h2>
-        <p class="lp-lead">Prices include 12% VAT. Pay by GCash, Maya or bank transfer, here on the website or later in the Owner app.</p>
+        <p class="lp-lead">Prices are before 12% VAT, which is added when you pay. Pay by GCash, Maya or bank transfer, here on the website or later in the Owner app.</p>
       </div>
       <div class="lp-plans">${renderPlanCards(plansData)}</div>
       <p class="lp-small"><a href="/pricing">Compare every feature by plan</a></p>

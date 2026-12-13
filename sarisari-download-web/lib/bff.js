@@ -144,10 +144,13 @@ function readAuthoritativeFallbackPlans() {
     plansPayload: {
       currency: 'PHP',
       vatIncluded: DEFAULT_TAX_SETTINGS.subscriptionPricesIncludeVat,
+      vatMode: DEFAULT_TAX_SETTINGS.subscriptionVatMode,
       vatRate: DEFAULT_TAX_SETTINGS.vatRate,
       plans: TIERS.map((tier) => ({
         ...PLANS[tier],
         annualTotal: PLANS[tier].monthlyPrice * 12,
+        monthlyTotal: Math.round(PLANS[tier].monthlyPrice * (100 + DEFAULT_TAX_SETTINGS.vatRate)) / 100,
+        vatMode: DEFAULT_TAX_SETTINGS.subscriptionVatMode,
         vatIncluded: DEFAULT_TAX_SETTINGS.subscriptionPricesIncludeVat,
         vatRate: DEFAULT_TAX_SETTINGS.vatRate,
       })),

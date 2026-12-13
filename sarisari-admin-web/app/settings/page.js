@@ -58,6 +58,21 @@ export default function SettingsPage() {
   );
 }
 
+/** One line showing what a store pays for Pro under these settings. */
+function vatExample(settings) {
+  const rate = Number(settings.vatRate) || 0;
+  const peso = (n) => `₱${n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (settings.platformTaxType === 'non_vat' || rate <= 0) {
+    return 'Stores pay the plan price with no VAT: Pro is ₱299.00 a month. Invoices say the platform is Non-VAT.';
+  }
+  if (settings.subscriptionVatMode === 'included') {
+    const vat = Math.round((299 * rate * 100) / (100 + rate)) / 100;
+    return `Stores pay the plan price, with VAT inside it: Pro is ₱299.00, of which ${peso(vat)} is VAT.`;
+  }
+  const vat = Math.round(299 * rate) / 100;
+  return `Stores pay the plan price plus ${rate}% VAT: Pro is ₱299.00 + ${peso(vat)} VAT = ${peso(299 + vat)} a month.`;
+}
+
 function TaxSettingsCard() {
   const [settings, setSettings] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -124,14 +139,37 @@ function TaxSettingsCard() {
         {field('eightPercentExemption', '8% option yearly exemption (₱)', { type: 'number' })}
         {field('vatThreshold', 'VAT registration threshold (₱)', { type: 'number' })}
       </div>
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={Boolean(settings.subscriptionPricesIncludeVat)}
-          onChange={(e) => setSettings((s) => ({ ...s, subscriptionPricesIncludeVat: e.target.checked }))}
-        />
-        Subscription prices include VAT
-      </label>
+      <div className="grid-2" style={{ gap: '0 12px' }}>
+        <div className="form-group">
+          <label className="form-label" htmlFor="tax-platformTaxType">Platform registration</label>
+          <select
+            id="tax-platformTaxType"
+            className="form-select"
+            value={settings.platformTaxType || 'vat'}
+            onChange={(e) => setSettings((s) => ({ ...s, platformTaxType: e.target.value }))}
+          >
+            <option value="vat">VAT-registered</option>
+            <option value="non_vat">Non-VAT</option>
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="tax-subscriptionVatMode">VAT on plan prices</label>
+          <select
+            id="tax-subscriptionVatMode"
+            className="form-select"
+            disabled={settings.platformTaxType === 'non_vat'}
+            value={settings.platformTaxType === 'non_vat' ? 'none' : settings.subscriptionVatMode || 'added'}
+            onChange={(e) => setSettings((s) => ({ ...s, subscriptionVatMode: e.target.value }))}
+          >
+            {settings.platformTaxType === 'non_vat' && <option value="none">No VAT charged</option>}
+            <option value="added">Added on top of the price</option>
+            <option value="included">Included in the price</option>
+          </select>
+        </div>
+      </div>
+      <div className="note-panel" style={{ marginBottom: 12 }}>
+        {vatExample(settings)}
+      </div>
       <button className="btn btn-primary" disabled={saving} onClick={save}>
         {saving ? 'Saving' : 'Save'}
       </button>
