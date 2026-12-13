@@ -107,7 +107,7 @@ function renderFooter() {
       </div>
       <div class="footer-bottom">
         <span>&copy; ${new Date().getFullYear()} SariSari Pro</span>
-        <span>Prices in Philippine pesos, 12% VAT included</span>
+        <span>Prices in Philippine pesos, plus 12% VAT</span>
       </div>
     </div>
   </footer>`;

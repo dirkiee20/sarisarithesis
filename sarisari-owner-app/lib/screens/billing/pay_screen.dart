@@ -10,7 +10,6 @@ import '../../core/billing_service.dart';
 import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
 
-const _planPrices = {'pro': 299.0, 'enterprise': 999.0};
 const _methodLabels = {
   'gcash': 'GCash',
   'maya': 'Maya',
@@ -42,7 +41,10 @@ class _PayScreenState extends State<PayScreen> {
   Uint8List? _receipt;
   String? _receiptName;
 
-  double get _expected => (_planPrices[_tier] ?? 0) * _months;
+  /// The plan price times the months, with VAT as the platform charges it.
+  PlanPrice get _price =>
+      widget.info.vat.price(widget.info.planPrice(_tier) * _months);
+  double get _expected => _price.total;
 
   @override
   void initState() {
@@ -182,10 +184,15 @@ class _PayScreenState extends State<PayScreen> {
               const _Label('Plan'),
               const SizedBox(height: 8),
               SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'pro', label: Text('Pro · ₱299')),
+                segments: [
                   ButtonSegment(
-                      value: 'enterprise', label: Text('Enterprise · ₱999')),
+                      value: 'pro',
+                      label: Text(
+                          'Pro · ₱${widget.info.planPrice('pro').toStringAsFixed(0)}')),
+                  ButtonSegment(
+                      value: 'enterprise',
+                      label: Text(
+                          'Enterprise · ₱${widget.info.planPrice('enterprise').toStringAsFixed(0)}')),
                 ],
                 selected: {_tier},
                 onSelectionChanged: (v) => setState(() {
@@ -209,6 +216,8 @@ class _PayScreenState extends State<PayScreen> {
                         ))
                     .toList(),
               ),
+              const SizedBox(height: 16),
+              _AmountDue(price: _price, vat: widget.info.vat),
               const SizedBox(height: 16),
               const _Label('Paid with'),
               const SizedBox(height: 8),
@@ -307,6 +316,52 @@ class _PayScreenState extends State<PayScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What to pay: the plan price, the VAT and the total.
+class _AmountDue extends StatelessWidget {
+  const _AmountDue({required this.price, required this.vat});
+  final PlanPrice price;
+  final VatRule vat;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget row(String label, double value, {bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: [
+            Expanded(
+                child: Text(label,
+                    style: GoogleFonts.inter(
+                        fontSize: 13,
+                        fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+                        color: bold
+                            ? OwnerTheme.textPrimary
+                            : OwnerTheme.textSecondary))),
+            Text(peso(value),
+                style: GoogleFonts.inter(
+                    fontSize: bold ? 15 : 13,
+                    fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
+          ]),
+        );
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: OwnerTheme.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: OwnerTheme.border),
+      ),
+      child: Column(children: [
+        if (vat.none)
+          row('Plan price (no VAT)', price.total, bold: true)
+        else ...[
+          row(vat.added ? 'Plan price' : 'Plan price before VAT', price.net),
+          row('VAT (${vat.rate.toStringAsFixed(0)}%)', price.vat),
+          const Divider(height: 14),
+          row('Amount to pay', price.total, bold: true),
+        ],
+      ]),
     );
   }
 }

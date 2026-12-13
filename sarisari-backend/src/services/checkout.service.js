@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const pool = require('../config/database');
 const { getPlan } = require('../config/plans');
-const { getTaxSettings } = require('./tax.service');
+const { getTaxSettings, subscriptionPrice } = require('./tax.service');
 const { getBillingSettings, PAYMENT_METHODS, submitPayment } = require('./billing.service');
 const { logStatusEvent } = require('./enforcement.service');
 
@@ -25,24 +25,23 @@ async function computePricing(tier, months, client = pool) {
     throw httpError(400, 'Billing duration must be between 1 and 12 months.', 'INVALID_MONTHS');
   }
 
-  const totalAmount = tier === 'free' ? 0 : Math.round(plan.monthlyPrice * cleanMonths * 100) / 100;
   const taxSettings = await getTaxSettings(client);
-  const vatAmount =
-    totalAmount > 0 && taxSettings.subscriptionPricesIncludeVat
-      ? Math.round((totalAmount * taxSettings.vatRate * 100) / (100 + taxSettings.vatRate)) / 100
-      : 0;
-  const netAmount = Math.round((totalAmount - vatAmount) * 100) / 100;
+  const price = subscriptionPrice(tier === 'free' ? 0 : plan.monthlyPrice * cleanMonths, taxSettings);
+  const totalAmount = price.total;
+  const vatAmount = price.vat;
+  const netAmount = price.net;
 
   return {
     plan,
     months: cleanMonths,
     billingCycle: cleanMonths === 12 ? 'annual' : 'monthly',
-    subtotal: totalAmount,
+    subtotal: netAmount,
     vatAmount,
     netAmount,
     totalAmount,
-    vatRate: taxSettings.vatRate,
-    vatIncluded: taxSettings.subscriptionPricesIncludeVat,
+    vatRate: price.vatRate,
+    vatMode: price.mode,
+    vatIncluded: price.mode === 'included',
   };
 }
 

@@ -3,7 +3,9 @@
 import { useMemo, useState } from 'react';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
+import Link from 'next/link';
 import PaymentSubmissions, { paymentPurpose } from '@/components/PaymentSubmissions';
+import { priceWithVat, vatInPaid, vatSuffix } from '@/lib/vat';
 import {
   BILLING_BADGES,
   SEVERITY_BADGES,
@@ -16,7 +18,7 @@ const PLAN_PRICES = { pro: 299, enterprise: 999 };
 const PAYMENT_METHODS = ['cash', 'gcash', 'maya', 'bank transfer', 'card'];
 
 export default function TenantBilling({ data, policies, onChanged }) {
-  const { tenant, billing, plan, payments = [], violations = [], events = [], submissions = [] } = data;
+  const { tenant, billing, plan, pricing, payments = [], violations = [], events = [], submissions = [] } = data;
   const [modal, setModal] = useState(null);
 
   const openViolations = violations.filter((v) => v.status === 'open');
@@ -33,7 +35,7 @@ export default function TenantBilling({ data, policies, onChanged }) {
           </div>
           {[
             ['Status', <span key="b" className={`badge plain ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>],
-            ['Plan', `${plan.name}${plan.monthlyPrice ? ` · ${formatCurrency(plan.monthlyPrice, { decimals: 0 })}/month` : ''}`],
+            ['Plan', `${plan.name}${plan.monthlyPrice ? ` · ${formatCurrency(plan.monthlyPrice, { decimals: 0 })}/month${vatSuffix(pricing)}` : ''}`],
             ['Account status', tenant.subscription_status + (tenant.suspension_reason ? ` (${tenant.suspension_reason.replace(/_/g, ' ')})` : '')],
             ...(tenant.subscription_tier === 'free'
               ? [['Free until', billing.freeEndsOn ? formatDate(billing.freeEndsOn) : '—']]
@@ -105,19 +107,19 @@ export default function TenantBilling({ data, policies, onChanged }) {
       <div className="card flush section">
         <div className="card-header" style={{ paddingBottom: 14 }}>
           <div className="card-title">Payments</div>
-          <span className="muted">Amounts include 12% VAT</span>
+          <span className="muted">Amounts are what the store paid, VAT included</span>
         </div>
         <div className="table-wrapper">
           <table>
             <thead>
               <tr>
                 <th>Date paid</th><th>Purpose</th><th>Period covered</th><th>Method</th>
-                <th>Reference</th><th className="num">VAT</th><th className="num">Amount</th>
+                <th>Reference</th><th className="num">VAT</th><th className="num">Amount</th><th>Invoice</th>
               </tr>
             </thead>
             <tbody>
               {payments.length === 0 ? (
-                <tr><td colSpan={7} className="muted" style={{ textAlign: 'center', padding: 24 }}>No payments yet</td></tr>
+                <tr><td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 24 }}>No payments yet</td></tr>
               ) : (
                 payments.map((p) => (
                   <tr key={p.id}>
@@ -137,6 +139,7 @@ export default function TenantBilling({ data, policies, onChanged }) {
                     <td className="muted">{p.reference || '—'}</td>
                     <td className="num">{formatCurrency(p.vat_amount)}</td>
                     <td className="num" style={{ fontWeight: 600 }}>{formatCurrency(p.amount)}</td>
+                    <td><Link href={`/invoice?id=${p.id}`} className="btn btn-ghost btn-sm">View</Link></td>
                   </tr>
                 ))
               )}
@@ -178,7 +181,7 @@ export default function TenantBilling({ data, policies, onChanged }) {
       </div>
 
       {modal?.type === 'payment' && (
-        <PaymentModal tenant={tenant} onClose={() => setModal(null)} onSaved={() => { setModal(null); onChanged(); }} />
+        <PaymentModal tenant={tenant} pricing={pricing} onClose={() => setModal(null)} onSaved={() => { setModal(null); onChanged(); }} />
       )}
       {modal?.type === 'violation' && (
         <ViolationModal
@@ -221,7 +224,7 @@ function ModalActions({ saving, onClose, onSubmit, label, danger = false }) {
   );
 }
 
-function PaymentModal({ tenant, onClose, onSaved }) {
+function PaymentModal({ tenant, pricing, onClose, onSaved }) {
   const [tier, setTier] = useState(tenant.subscription_tier === 'enterprise' ? 'enterprise' : 'pro');
   const [months, setMonths] = useState(1);
   const [amount, setAmount] = useState('');
@@ -231,9 +234,9 @@ function PaymentModal({ tenant, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const expected = (PLAN_PRICES[tier] || 0) * Number(months || 0);
+  const expected = priceWithVat((PLAN_PRICES[tier] || 0) * Number(months || 0), pricing).total;
   const total = amount === '' ? expected : Number(amount);
-  const vat = Math.round((total * 12 * 100) / 112) / 100;
+  const { vat } = vatInPaid(total, pricing);
 
   const submit = async () => {
     setSaving(true);
@@ -262,8 +265,8 @@ function PaymentModal({ tenant, onClose, onSaved }) {
         <div className="form-group">
           <label className="form-label" htmlFor="pay-plan">Plan</label>
           <select id="pay-plan" className="form-select" value={tier} onChange={(e) => setTier(e.target.value)}>
-            <option value="pro">Pro · ₱299/month</option>
-            <option value="enterprise">Enterprise · ₱999/month</option>
+            <option value="pro">Pro · ₱299/month{vatSuffix(pricing)}</option>
+            <option value="enterprise">Enterprise · ₱999/month{vatSuffix(pricing)}</option>
           </select>
         </div>
         <div className="form-group">

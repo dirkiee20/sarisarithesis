@@ -25,7 +25,7 @@ function renderRegisterPage({ query, plansData }) {
             ${plans
               .map(
                 (p) =>
-                  `<option value="${escapeHtml(p.tier)}" ${p.tier === selectedPlan ? 'selected' : ''}>${escapeHtml(p.name)} — ${p.monthlyPrice === 0 ? 'Free' : `₱${p.monthlyPrice}/month (VAT included)`}</option>`
+                  `<option value="${escapeHtml(p.tier)}" ${p.tier === selectedPlan ? 'selected' : ''}>${escapeHtml(p.name)} — ${p.monthlyPrice === 0 ? 'Free' : `₱${p.monthlyPrice}/month + 12% VAT`}</option>`
               )
               .join('')}
           </select>
@@ -271,7 +271,7 @@ function renderCheckoutPage({ query, user, plansData }) {
                    <span class="tabular" id="co-sum-net">₱0.00</span>
                  </div>
                  <div class="mock-row">
-                   <span>Included VAT (12%)</span>
+                   <span>VAT (12%)</span>
                    <span class="tabular" id="co-sum-vat">₱0.00</span>
                  </div>
                  <div class="mock-row" style="background:var(--brand-50);border-color:var(--brand-100);">

@@ -858,3 +858,14 @@ textarea.form-input { resize: vertical; }
   table { font-size: 10.5px; }
   thead th { background: #f4f4f5 !important; }
 }
+
+/* Invoice for a subscription payment (app/invoice) */
+.invoice-sheet { max-width: 760px; }
+.invoice-head { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.invoice-issuer { font-size: 17px; font-weight: 600; }
+.invoice-title { font-size: 15px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.invoice-parties { margin-bottom: 20px; }
+.invoice-lines { width: 100%; }
+.invoice-lines tfoot td { border-top: 1px solid var(--border); }
+.invoice-total td { font-weight: 700; font-size: 15px; }
+.invoice-note { margin-top: 12px; font-size: 12px; font-weight: 600; text-transform: uppercase; }

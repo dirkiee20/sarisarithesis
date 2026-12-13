@@ -16,6 +16,53 @@ Map<String, dynamic> _map(dynamic v) =>
 final _peso = NumberFormat('#,##0.00');
 String peso(num value) => '₱${_peso.format(value)}';
 
+double _round2(double v) => (v * 100).roundToDouble() / 100;
+
+/// How VAT applies to plan prices: 'added' on top, 'included' inside the
+/// price, or 'none' when the platform is Non-VAT. Matches the server.
+class VatRule {
+  const VatRule({this.mode = 'added', this.rate = 12});
+  VatRule.fromJson(Map<String, dynamic> json)
+      : mode = _str(json['vatMode'], 'added'),
+        rate = _num(json['vatRate'] ?? 12);
+
+  final String mode;
+  final double rate;
+
+  bool get added => mode == 'added';
+  bool get none => mode == 'none' || rate <= 0;
+
+  /// What the store pays for [planPrice] (already times the months).
+  PlanPrice price(double planPrice) {
+    final p = _round2(planPrice);
+    if (none) return PlanPrice(net: p, vat: 0, total: p);
+    if (added) {
+      final vat = _round2(p * rate / 100);
+      return PlanPrice(net: p, vat: vat, total: _round2(p + vat));
+    }
+    final vat = _round2(p * rate / (100 + rate));
+    return PlanPrice(net: _round2(p - vat), vat: vat, total: p);
+  }
+
+  /// "+ 12% VAT", "VAT included" or "" for a Non-VAT platform.
+  String get label => none
+      ? ''
+      : added
+          ? '+ ${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}% VAT'
+          : 'VAT included';
+}
+
+class PlanPrice {
+  const PlanPrice({required this.net, required this.vat, required this.total});
+  final double net;
+  final double vat;
+  final double total;
+
+  /// "₱299.00 + ₱35.88 VAT = ₱334.88", or just the total when there is no VAT.
+  String get breakdown =>
+      vat == 0 ? peso(total) : '${peso(net)} + ${peso(vat)} VAT = ${peso(total)}';
+}
+
 String prettyDate(dynamic value) {
   final d = DateTime.tryParse('${value ?? ''}');
   return d == null ? '—' : DateFormat('MMM d, y').format(d.toLocal());
@@ -62,6 +109,9 @@ class SubscriptionPayment {
   double get vat => _num(raw['vat_amount']);
   String get method => _str(raw['method']);
   String get reference => _str(raw['reference']);
+  String get id => _str(raw['id']);
+  double get net => _num(raw['net_amount']);
+  String get invoiceNumber => _str(raw['invoice_number']);
   String get paidOn => prettyDate(raw['paid_at']);
   String get covers =>
       '${prettyDate(raw['period_start'])} – ${prettyDate(raw['period_end'])}';
@@ -78,6 +128,22 @@ class BillingInfo {
   String get tier => _str(_plan['tier'], 'free');
   String get planName => _str(_plan['name'], 'Free');
   double get monthlyPrice => _num(_plan['monthlyPrice']);
+
+  /// How VAT applies to plan prices on this platform.
+  VatRule get vat => VatRule.fromJson(_map(raw['pricing']));
+
+  /// One month of the current plan with VAT: what the store pays.
+  double get monthlyTotal => _plan['monthlyTotal'] == null
+      ? vat.price(monthlyPrice).total
+      : _num(_plan['monthlyTotal']);
+
+  /// The plan price of one month of [tier], the figure VAT is worked from.
+  double planPrice(String tier) {
+    final p = _map(_map(_map(raw['pricing'])['plans'])[tier]);
+    if (p.isEmpty) return tier == 'enterprise' ? 999 : 299;
+    return _num(vat.mode == 'included' ? p['total'] : p['net']);
+  }
+
   String get status => _str(raw['status'], 'active');
   String? get suspensionReason => raw['suspensionReason']?.toString();
 
@@ -140,9 +206,9 @@ class BillingInfo {
     final due = prettyDate(nextDueDate);
     switch (state) {
       case 'due_soon':
-        return 'Your $planName plan renews on $due (${peso(monthlyPrice)}).';
+        return 'Your $planName plan renews on $due (${peso(monthlyTotal)}).';
       case 'due_today':
-        return 'Your $planName plan payment of ${peso(monthlyPrice)} is due today.';
+        return 'Your $planName plan payment of ${peso(monthlyTotal)} is due today.';
       case 'grace':
         return 'Your payment is $daysOverdue day${daysOverdue == 1 ? '' : 's'} late. Pay within the 7-day grace period to avoid suspension.';
       case 'overdue':
@@ -168,6 +234,8 @@ class PlanChange {
       : purpose = _str(json['purpose']),
         allowed = json['allowed'] != false,
         monthlyPrice = _num(json['monthlyPrice']),
+        monthlyTotal =
+            _num(_map(json['price'])['total'] ?? json['monthlyPrice']),
         problems = (json['problems'] as List? ?? const [])
             .map((p) => _str(_map(p)['message']))
             .where((m) => m.isNotEmpty)
@@ -178,6 +246,9 @@ class PlanChange {
   final bool allowed;
   final double monthlyPrice;
 
+  /// One month of the new plan with VAT.
+  final double monthlyTotal;
+
   /// One line per limit the store is over, e.g. "Deactivate 1 staff account."
   final List<String> problems;
 }
@@ -187,10 +258,15 @@ class PlanOption {
       {required this.tier,
       required this.name,
       required this.monthlyPrice,
-      required this.highlights});
+      required this.highlights,
+      this.vat = const VatRule()});
   final String tier;
   final String name;
   final double monthlyPrice;
+
+  /// How VAT applies to [monthlyPrice].
+  final VatRule vat;
+  PlanPrice get price => vat.price(monthlyPrice);
   final List<String> highlights;
 }
 
@@ -223,6 +299,9 @@ class BillingService {
   Future<List<PlanOption>> plans() async {
     final response = await apiClient.get('/subscription/plans');
     final data = _map(response.data);
+    final vat = data['pricing'] is Map
+        ? VatRule.fromJson(_map(data['pricing']))
+        : const VatRule();
     final actions = (data['categories'] as List? ?? const [])
         .expand((c) => (_map(c)['actions'] as List? ?? const []).map(_map))
         .toList();
@@ -242,12 +321,19 @@ class BillingService {
         tier: tier,
         name: _str(plan['name']),
         monthlyPrice: _num(plan['monthlyPrice']),
+        vat: vat,
         highlights: actions
             .map((a) => describe(a, tier))
             .where((s) => s.isNotEmpty)
             .toList(),
       );
     }).toList();
+  }
+
+  /// The invoice for one confirmed payment.
+  Future<Invoice> invoice(String paymentId) async {
+    final response = await apiClient.get('/subscription/invoices/$paymentId');
+    return Invoice(_map(_map(response.data)['invoice']));
   }
 
   /// Checks a move to [tier] before the owner pays for it.
@@ -296,5 +382,65 @@ class BillingService {
         data is Map &&
         (data['code'] == 'STORE_SUSPENDED' ||
             data['code'] == 'STORE_CANCELLED');
+  }
+}
+
+/// The invoice for one confirmed subscription payment.
+class Invoice {
+  const Invoice(this.raw);
+  final Map<String, dynamic> raw;
+
+  Map<String, dynamic> get _issuer => _map(raw['issuer']);
+  Map<String, dynamic> get _customer => _map(raw['customer']);
+
+  String get number => _str(raw['invoiceNumber']);
+  String get issuedOn => prettyDate(raw['issuedAt']);
+  String get issuerName => _str(_issuer['name'], 'Sarisari Pro');
+  String get issuerTin => _str(_issuer['tin'], 'not set');
+  String get issuerAddress => _str(_issuer['address']);
+  String get issuerTaxType => _str(_issuer['taxTypeLabel']);
+  String get storeName => _str(_customer['name']);
+  String get storeTin => _str(_customer['tin'], 'not provided');
+  String get storeAddress => _str(_customer['address']);
+  String get purpose => _str(raw['purposeText']);
+  List<({String description, double amount})> get lines =>
+      (raw['lines'] as List? ?? const [])
+          .map((l) => (
+                description: _str(_map(l)['description']),
+                amount: _num(_map(l)['amount'])
+              ))
+          .toList();
+  double get vatableSales => _num(raw['vatableSales']);
+  double get nonVatSales => _num(raw['nonVatSales']);
+  double get vatRate => _num(raw['vatRate']);
+  double get vat => _num(raw['vatAmount']);
+  double get total => _num(raw['totalAmount']);
+  String get method => _str(raw['method']);
+  String get reference => _str(raw['reference']);
+  List<String> get notes =>
+      (raw['notes'] as List? ?? const []).map((n) => '$n').toList();
+
+  /// The invoice as plain text, for copying into a message or notes.
+  String get asText {
+    final b = StringBuffer()
+      ..writeln(
+          '$issuerName${issuerTaxType.isEmpty ? '' : ' ($issuerTaxType)'}')
+      ..writeln('TIN $issuerTin')
+      ..writeln('Invoice $number · $issuedOn')
+      ..writeln('Billed to $storeName · TIN $storeTin')
+      ..writeln('For: $purpose');
+    for (final l in lines) {
+      b.writeln('${l.description}: ${peso(l.amount)}');
+    }
+    if (vat > 0) {
+      b
+        ..writeln('VATable sales: ${peso(vatableSales)}')
+        ..writeln('VAT (${vatRate.toStringAsFixed(0)}%): ${peso(vat)}');
+    }
+    b.writeln('Total paid: ${peso(total)}');
+    for (final n in notes) {
+      b.writeln(n);
+    }
+    return b.toString().trim();
   }
 }

@@ -5,6 +5,7 @@ import 'package:sizer/sizer.dart';
 import '../../core/billing_service.dart';
 import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
+import 'invoice_screen.dart';
 import 'pay_screen.dart';
 import 'plans_screen.dart';
 
@@ -293,7 +294,11 @@ class _PlanCard extends StatelessWidget {
           Text(
             isFree
                 ? 'One free month per store'
-                : '${peso(info.monthlyPrice)} / month · VAT included',
+                : info.vat.none
+                    ? '${peso(info.monthlyPrice)} / month'
+                    : info.vat.added
+                        ? '${peso(info.monthlyPrice)} / month ${info.vat.label}'
+                        : '${peso(info.monthlyPrice)} / month · VAT included',
             style: GoogleFonts.inter(
                 color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
           ),
@@ -328,7 +333,7 @@ class _PlanCard extends StatelessWidget {
                     value: prettyDate(info.nextDueDate)),
                 _HeaderStat(
                     label: paidUp ? 'Next payment' : 'Amount due',
-                    value: peso(info.monthlyPrice)),
+                    value: peso(info.monthlyTotal)),
               ],
             ),
             const SizedBox(height: 12),
@@ -496,11 +501,20 @@ class _PaymentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = payment;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: p.id.isEmpty
+              ? null
+              : () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => InvoiceScreen(payment: p))),
+          child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: OwnerTheme.border),
       ),
@@ -540,12 +554,20 @@ class _PaymentTile extends StatelessWidget {
             children: [
               Text(peso(p.amount),
                   style: GoogleFonts.inter(fontWeight: FontWeight.w800)),
-              Text('VAT ${peso(p.vat)}',
+              Text(p.vat == 0 ? 'No VAT' : 'VAT ${peso(p.vat)}',
                   style: GoogleFonts.inter(
                       fontSize: 11, color: OwnerTheme.textMuted)),
+              Text('Invoice ›',
+                  style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: OwnerTheme.primary)),
             ],
           ),
         ],
+      ),
+          ),
+        ),
       ),
     );
   }
