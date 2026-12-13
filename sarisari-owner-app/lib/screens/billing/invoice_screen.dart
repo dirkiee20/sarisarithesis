@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/billing_service.dart';
+import '../../core/invoice_pdf.dart';
 import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
 
@@ -70,13 +71,34 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   }
 }
 
-class _InvoiceBody extends StatelessWidget {
+class _InvoiceBody extends StatefulWidget {
   const _InvoiceBody({required this.invoice});
   final Invoice invoice;
 
   @override
+  State<_InvoiceBody> createState() => _InvoiceBodyState();
+}
+
+class _InvoiceBodyState extends State<_InvoiceBody> {
+  bool _makingPdf = false;
+
+  Future<void> _sharePdf() async {
+    setState(() => _makingPdf = true);
+    try {
+      await InvoicePdf(widget.invoice).share();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text("Couldn't make the PDF. Try again.")));
+      }
+    } finally {
+      if (mounted) setState(() => _makingPdf = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final i = invoice;
+    final i = widget.invoice;
     final small = GoogleFonts.inter(
         fontSize: 12.5, color: OwnerTheme.textSecondary, height: 1.4);
     Widget amount(String label, double value, {bool bold = false}) => Padding(
@@ -156,6 +178,21 @@ class _InvoiceBody extends StatelessWidget {
           ),
         ),
         SizedBox(height: 2.h),
+        ElevatedButton.icon(
+          onPressed: _makingPdf ? null : _sharePdf,
+          icon: _makingPdf
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.picture_as_pdf_outlined, size: 18),
+          label: Text(_makingPdf ? 'Making PDF…' : 'Download PDF'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: OwnerTheme.primary,
+            foregroundColor: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () {
             Clipboard.setData(ClipboardData(text: i.asText));
