@@ -73,8 +73,16 @@ class _PlansScreenState extends State<PlansScreen> {
                           else if (highlighted)
                             _Pill('Most popular', OwnerTheme.primary),
                           const Spacer(),
-                          Text(p.monthlyPrice == 0 ? 'Free' : '₱${p.monthlyPrice.toStringAsFixed(0)}/mo',
-                              style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w800, color: OwnerTheme.primary)),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(p.monthlyPrice == 0 ? 'Free' : '₱${p.monthlyPrice.toStringAsFixed(0)}/mo',
+                                  style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w800, color: OwnerTheme.primary)),
+                              if (p.monthlyPrice > 0 && p.vat.added)
+                                Text('${p.vat.label} · ${peso(p.price.total)}/mo',
+                                    style: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.textSecondary)),
+                            ],
+                          ),
                         ],
                       ),
                       const SizedBox(height: 10),

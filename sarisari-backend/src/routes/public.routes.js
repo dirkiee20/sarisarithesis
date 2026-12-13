@@ -3,6 +3,7 @@ const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { PLANS, TIERS, planMatrix } = require('../config/plans');
+const { getTaxSettings, subscriptionPrice, subscriptionVat } = require('../services/tax.service');
 const {
   BILLING_POLICY,
   DEFAULT_TAX_SETTINGS,
@@ -68,24 +69,37 @@ const CHANGELOG_RELEASES = [
 ];
 
 // ── GET /api/public/plans ──────────────────────────────────────────────────
-router.get('/plans', (_req, res) => {
-  const matrix = planMatrix();
-  const detailedPlans = TIERS.map((tier) => ({
-    ...PLANS[tier],
-    annualTotal: PLANS[tier].monthlyPrice * 12,
-    vatIncluded: DEFAULT_TAX_SETTINGS.subscriptionPricesIncludeVat,
-    vatRate: DEFAULT_TAX_SETTINGS.vatRate,
-  }));
+router.get(
+  '/plans',
+  asyncHandler(async (_req, res) => {
+    const matrix = planMatrix();
+    const settings = await getTaxSettings();
+    const { mode, rate } = subscriptionVat(settings);
+    const detailedPlans = TIERS.map((tier) => {
+      const price = subscriptionPrice(PLANS[tier].monthlyPrice, settings);
+      return {
+        ...PLANS[tier],
+        annualTotal: PLANS[tier].monthlyPrice * 12,
+        // One month with VAT: what the store pays.
+        monthlyVat: price.vat,
+        monthlyTotal: price.total,
+        vatMode: mode,
+        vatIncluded: mode === 'included',
+        vatRate: rate,
+      };
+    });
 
-  res.json({
-    currency: 'PHP',
-    vatIncluded: DEFAULT_TAX_SETTINGS.subscriptionPricesIncludeVat,
-    vatRate: DEFAULT_TAX_SETTINGS.vatRate,
-    plans: detailedPlans,
-    categories: matrix.categories,
-    billingPolicy: BILLING_POLICY,
-  });
-});
+    res.json({
+      currency: 'PHP',
+      vatMode: mode,
+      vatIncluded: mode === 'included',
+      vatRate: rate,
+      plans: detailedPlans,
+      categories: matrix.categories,
+      billingPolicy: BILLING_POLICY,
+    });
+  })
+);
 
 // ── GET /api/public/policies ───────────────────────────────────────────────
 router.get('/policies', (_req, res) => {
@@ -98,6 +112,7 @@ router.get('/policies', (_req, res) => {
     taxTypes: TAX_TYPES,
     taxDefaults: {
       subscriptionPricesIncludeVat: DEFAULT_TAX_SETTINGS.subscriptionPricesIncludeVat,
+      subscriptionVatMode: DEFAULT_TAX_SETTINGS.subscriptionVatMode,
       vatRate: DEFAULT_TAX_SETTINGS.vatRate,
     },
   });

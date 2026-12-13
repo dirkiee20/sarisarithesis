@@ -9,7 +9,13 @@ const {
   VIOLATION_RULES,
 } = require('../config/policies');
 const { DAYS_OVERDUE_SQL, describeBilling, logStatusEvent } = require('../services/enforcement.service');
-const { describeTaxProfile, getTaxSettings } = require('../services/tax.service');
+const {
+  describeTaxProfile,
+  getTaxSettings,
+  planPricing,
+  subscriptionPrice,
+} = require('../services/tax.service');
+const { buildInvoice, invoiceNumber } = require('../services/invoice.service');
 const { scansThisMonth } = require('./stock-recognition.routes');
 const {
   PAYMENT_METHODS,
@@ -19,6 +25,7 @@ const {
 const { assertCanMoveTo, describeChange } = require('../services/plan-change.service');
 
 const router = express.Router();
+
 // A store suspended for non-payment can still reach these, so it can pay.
 router.use(authenticateForBilling);
 
@@ -36,7 +43,7 @@ router.get(
     const tenant = tenantResult.rows[0];
     const plan = getPlan(tenant.subscription_tier);
 
-    const [howToPay, latestSubmission, planEnded] = await Promise.all([
+    const [howToPay, latestSubmission, planEnded, taxSettings] = await Promise.all([
       getBillingSettings(),
       pool.query(
         `SELECT * FROM payment_submissions WHERE tenant_id = $1
@@ -53,7 +60,10 @@ router.get(
             [req.tenantId]
           )
         : { rows: [] },
+      getTaxSettings(),
     ]);
+    const pricing = planPricing(taxSettings);
+    const monthly = subscriptionPrice(plan.monthlyPrice, taxSettings);
 
     res.json({
       suspensionReason: tenant.subscription_status === 'suspended' ? tenant.suspension_reason : null,
@@ -70,9 +80,13 @@ router.get(
         tier: plan.tier,
         name: plan.name,
         monthlyPrice: plan.monthlyPrice,
+        // One month with VAT: what the store pays.
+        monthlyVat: monthly.vat,
+        monthlyTotal: monthly.total,
         limits: plan.limits,
         features: plan.features,
       },
+      pricing,
       status: tenant.subscription_status,
       autoRenew: Boolean(tenant.auto_renew),
       startedAt: tenant.subscription_started_at,
@@ -102,21 +116,26 @@ router.get(
   asyncHandler(async (req, res) => {
     const [payments, submissions] = await Promise.all([
       pool.query(
-        `SELECT id, tier, months, amount, vat_amount, net_amount, period_start, period_end,
-                method, reference, paid_at
-         FROM subscription_payments WHERE tenant_id = $1
-         ORDER BY paid_at DESC LIMIT 36`,
+        `SELECT p.id, p.tier, p.months, p.amount, p.vat_amount, p.net_amount, p.period_start,
+                p.period_end, p.method, p.reference, p.paid_at, s.purpose, s.from_tier
+         FROM subscription_payments p
+         LEFT JOIN payment_submissions s ON s.payment_id = p.id
+         WHERE p.tenant_id = $1
+         ORDER BY p.paid_at DESC LIMIT 36`,
         [req.tenantId]
       ),
       pool.query(
         `SELECT id, tier, months, amount, method, reference, paid_on, status, review_note,
-                created_at, reviewed_at
+                created_at, reviewed_at, purpose, from_tier
          FROM payment_submissions WHERE tenant_id = $1
          ORDER BY created_at DESC LIMIT 20`,
         [req.tenantId]
       ),
     ]);
-    res.json({ payments: payments.rows, submissions: submissions.rows });
+    res.json({
+      payments: payments.rows.map((p) => ({ ...p, invoice_number: invoiceNumber(p.id) })),
+      submissions: submissions.rows,
+    });
   })
 );
 
@@ -146,14 +165,19 @@ router.get(
       return res.status(400).json({ error: 'Choose the Free, Pro or Enterprise plan.' });
     }
     const current = await pool.query('SELECT subscription_tier FROM tenants WHERE id = $1', [req.tenantId]);
-    res.json(await describeChange(req.tenantId, current.rows[0]?.subscription_tier || 'free', tier));
+    const change = await describeChange(req.tenantId, current.rows[0]?.subscription_tier || 'free', tier);
+    // What one month of the new plan costs with VAT.
+    res.json({ ...change, price: subscriptionPrice(change.monthlyPrice, await getTaxSettings()) });
   })
 );
 
 // ── GET /api/subscription/plans ────────────────────────────────────────────
-router.get('/plans', (_req, res) => {
-  res.json(planMatrix());
-});
+router.get(
+  '/plans',
+  asyncHandler(async (_req, res) => {
+    res.json({ ...planMatrix(), pricing: planPricing(await getTaxSettings()) });
+  })
+);
 
 // ── GET /api/subscription/policies ─────────────────────────────────────────
 // The rules a store agrees to: billing timeline and violation penalties.
@@ -309,38 +333,9 @@ router.get(
   '/invoices/:id',
   requireRole('owner'),
   asyncHandler(async (req, res) => {
-    const [paymentRes, tenantRes, taxSettings] = await Promise.all([
-      pool.query(
-        `SELECT * FROM subscription_payments WHERE id = $1 AND tenant_id = $2`,
-        [req.params.id, req.tenantId]
-      ),
-      pool.query(
-        `SELECT business_name, owner_email, phone, address, tin, tax_type
-         FROM tenants WHERE id = $1`,
-        [req.tenantId]
-      ),
-      getTaxSettings(),
-    ]);
-
-    if (paymentRes.rows.length === 0) {
-      return res.status(404).json({ error: 'Invoice or receipt not found' });
-    }
-
-    const payment = paymentRes.rows[0];
-    res.json({
-      invoice: {
-        invoiceNumber: `SSP-${String(payment.id).slice(0, 8).toUpperCase()}`,
-        payment,
-        customer: tenantRes.rows[0],
-        issuer: {
-          name: taxSettings.platformBusinessName || 'Sarisari Pro',
-          tin: taxSettings.platformTin || null,
-          address: taxSettings.platformAddress || null,
-          vatRate: taxSettings.vatRate,
-          vatIncluded: taxSettings.subscriptionPricesIncludeVat,
-        },
-      },
-    });
+    const invoice = await buildInvoice(req.params.id, req.tenantId);
+    if (!invoice) return res.status(404).json({ error: 'Invoice or receipt not found' });
+    res.json({ invoice });
   })
 );
 

@@ -483,7 +483,7 @@ const server = http.createServer(async (req, res) => {
         200,
         renderDocument({
           title: 'Pricing & Plans — SariSari Pro',
-          description: 'Compare Free, Pro, and Enterprise plans with VAT-inclusive PHP billing and transparent limits.',
+          description: 'Compare Free, Pro, and Enterprise plans with PHP billing plus 12% VAT and transparent limits.',
           canonicalPath: '/pricing',
           currentPath: pathname,
           user,

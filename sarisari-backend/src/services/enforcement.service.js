@@ -7,7 +7,7 @@ const {
   getViolationRule,
   penaltyForOffense,
 } = require('../config/policies');
-const { getTaxSettings } = require('./tax.service');
+const { getTaxSettings, splitPaidAmount, subscriptionPrice } = require('./tax.service');
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -310,19 +310,17 @@ async function recordPayment(tenantId, input, adminId) {
     }
 
     const plan = getPlan(tier);
+    const taxSettings = await getTaxSettings(client);
+    // With no amount given, the store paid the plan price plus any VAT.
     const amount =
       input.amount === undefined || input.amount === null || input.amount === ''
-        ? plan.monthlyPrice * months
+        ? subscriptionPrice(plan.monthlyPrice * months, taxSettings).total
         : Number(input.amount);
     if (!Number.isFinite(amount) || amount < 0) {
       throw httpError(400, 'Amount must be a positive number.');
     }
 
-    const taxSettings = await getTaxSettings(client);
-    const vatAmount = taxSettings.subscriptionPricesIncludeVat
-      ? Math.round((amount * taxSettings.vatRate * 100) / (100 + taxSettings.vatRate)) / 100
-      : 0;
-    const netAmount = Math.round((amount - vatAmount) * 100) / 100;
+    const { vat: vatAmount, net: netAmount } = splitPaidAmount(amount, taxSettings);
 
     // Continue the existing cycle when renewing the same plan, so a late
     // payment covers the period that was owed. A new or changed plan starts today.

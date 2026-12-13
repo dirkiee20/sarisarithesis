@@ -35,10 +35,12 @@ const {
 } = require('../services/billing.service');
 const {
   getTaxSettings,
+  planPricing,
   saveTaxSettings,
   saveTaxProfile,
   describeTaxProfile,
 } = require('../services/tax.service');
+const { buildInvoice } = require('../services/invoice.service');
 const {
   buildReport,
   getTenantProducts,
@@ -341,6 +343,8 @@ router.get(
         features: plan.features,
       },
       billing: describeBilling(tenant),
+      // Plan prices with VAT, for the Record payment form.
+      pricing: planPricing(await getTaxSettings()),
       payments: paymentsResult.rows,
       submissions: submissionsResult.rows,
       violations: violationsResult.rows.map((v) => ({
@@ -679,6 +683,17 @@ router.put(
   '/settings/billing',
   asyncHandler(async (req, res) => {
     res.json({ settings: await saveBillingSettings(req.body || {}), message: 'Payment details saved' });
+  })
+);
+
+// ── GET /api/admin/payments/:id/invoice ────────────────────────────────────
+// The invoice for one confirmed payment, for the admin to view or print.
+router.get(
+  '/payments/:id/invoice',
+  asyncHandler(async (req, res) => {
+    const invoice = await buildInvoice(req.params.id);
+    if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+    res.json({ invoice });
   })
 );
 
