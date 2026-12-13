@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/app_export.dart';
+import '../../core/app_version.dart';
 import '../../services/summary_sync_service.dart';
 import '../../services/seeder_service.dart';
 import '../../services/plan_service.dart';
@@ -152,7 +153,7 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Version 1.0.0',
+                      'Version $kAppVersion',
                       style: GoogleFonts.inter(
                         fontSize: 11,
                         color: const Color(0xFF94A3B8),

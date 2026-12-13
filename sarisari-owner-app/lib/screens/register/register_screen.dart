@@ -13,6 +13,7 @@ import '../../widgets/tax_type_picker.dart';
 import '../../theme/owner_theme.dart';
 import '../../core/responsive.dart';
 import '../../widgets/owner_logo_mark.dart';
+import '../../core/app_version.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -290,7 +291,7 @@ class _RegisterScreenState extends State<RegisterScreen>
               'Start free, or pay by GCash, Maya or bank'),
         ],
         panelColors: const [Color(0xFF4F46E5), Color(0xFF312E81)],
-        footer: 'SariSari Pro • Owner v1.0',
+        footer: 'SariSari Pro • Owner v$kAppVersion',
         formMaxWidth: 560,
         form: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

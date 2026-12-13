@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'open_in_browser.dart';
 
 class WebPortal {
   WebPortal._();
@@ -30,11 +33,16 @@ class WebPortal {
     final url = uri.toString();
 
     var opened = false;
-    try {
-      final result = await _channel.invokeMethod<bool>('openUrl', {'url': url});
-      opened = result == true;
-    } catch (_) {
-      opened = false;
+    if (kIsWeb || defaultTargetPlatform == TargetPlatform.windows) {
+      opened = await openInBrowser(url);
+    } else {
+      try {
+        final result =
+            await _channel.invokeMethod<bool>('openUrl', {'url': url});
+        opened = result == true;
+      } catch (_) {
+        opened = false;
+      }
     }
 
     if (!opened) {

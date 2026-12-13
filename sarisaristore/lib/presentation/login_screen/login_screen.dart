@@ -11,6 +11,8 @@ import '../../services/auth_service.dart';
 import '../../services/shift_service.dart';
 import 'package:dio/dio.dart';
 import '../../core/responsive.dart';
+import '../../core/app_version.dart';
+import '../../core/web_portal.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -119,6 +121,33 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
+  void _showForgotPassword() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Forgot your password?'),
+        content: const Text(
+          'Cashier accounts are set up by the store owner, so the quickest fix '
+          'is to ask your owner. You can also request a reset on the '
+          'SariSari Pro website with your account email.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              WebPortal.openPath(context, '/forgot-password');
+            },
+            child: const Text('Open reset page'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final form = Form(
@@ -203,7 +232,7 @@ class _LoginScreenState extends State<LoginScreen>
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () {},
+              onPressed: _showForgotPassword,
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 minimumSize: Size.zero,
@@ -251,7 +280,7 @@ class _LoginScreenState extends State<LoginScreen>
               "See today's sales and profit at a glance"),
         ],
         panelColors: const [Color(0xFF1F6FD1), Color(0xFF1E3A8A)],
-        footer: 'Version 1.0.0 • SariSari Pro SaaS',
+        footer: 'Version $kAppVersion • SariSari Pro SaaS',
         form: form,
       );
     }
@@ -353,7 +382,7 @@ class _LoginScreenState extends State<LoginScreen>
                     // Footer
                     Center(
                       child: Text(
-                        'Version 1.0.0 • SariSari Pro SaaS',
+                        'Version $kAppVersion • SariSari Pro SaaS',
                         style: GoogleFonts.inter(
                           fontSize: 11,
                           color: Colors.white.withValues(alpha: 0.35),
