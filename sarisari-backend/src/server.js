@@ -15,6 +15,7 @@ const usersRoutes = require('./routes/users.routes');
 const adminRoutes = require('./routes/admin.routes');
 const summariesRoutes = require('./routes/summaries.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
+const notificationsRoutes = require('./routes/notifications.routes');
 const branchesRoutes = require('./routes/branches.routes');
 const liveRoutes = require('./routes/live.routes');
 const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
@@ -102,6 +103,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/checkout', checkoutRoutes);
 app.use('/api/summaries', summariesRoutes);
 app.use('/api/subscription', subscriptionRoutes);
+app.use('/api/notifications', notificationsRoutes);
 app.use('/api/branches', branchesRoutes);
 app.use('/api/live', liveRoutes);
 if (PHOTO_RESTOCK_ENABLED) {

@@ -80,6 +80,11 @@ export default function TenantBilling({ data, policies, onChanged }) {
                     {' · '}{formatDate(v.created_at)}
                   </span>
                   {v.details && <span>{v.details}</span>}
+                  <span className="muted">
+                    {v.owner_seen_at
+                      ? `Owner read the notice ${formatDateTime(v.owner_seen_at)}`
+                      : 'Owner has not opened the notice yet'}
+                  </span>
                   {v.resolution_notes && <span>Resolution: {v.resolution_notes}</span>}
                   {v.status === 'open' && (
                     <div>
@@ -362,6 +367,9 @@ function ViolationModal({ tenant, policies, violations, onClose, onSaved }) {
       <div className="form-group">
         <label className="form-label" htmlFor="vio-details">What happened</label>
         <textarea id="vio-details" className="form-input" rows={3} value={details} onChange={(e) => setDetails(e.target.value)} />
+        <p className="muted" style={{ marginTop: 6 }}>
+          The owner gets a notice in the owner app with the rule, the penalty and this text.
+        </p>
       </div>
       <label className="check-row">
         <input type="checkbox" checked={applyAction} onChange={(e) => setApplyAction(e.target.checked)} />
@@ -402,6 +410,9 @@ function ResolveModal({ violation, onClose, onSaved }) {
       <div className="form-group">
         <label className="form-label" htmlFor="res-notes">Resolution notes</label>
         <textarea id="res-notes" className="form-input" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <p className="muted" style={{ marginTop: 6 }}>
+          The owner gets a notice that this violation is resolved, with these notes.
+        </p>
       </div>
       {canLift && (
         <label className="check-row">

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/billing_service.dart';
+import '../../core/notification_service.dart';
 import '../../core/tax_service.dart';
 import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
@@ -12,6 +15,7 @@ import '../../theme/owner_theme.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
 import '../../widgets/branch_switcher.dart';
+import '../../widgets/notification_bell.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -19,17 +23,65 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObserver {
   final _dataService = const OwnerDataService();
   OwnerDashboardData? _data;
   bool _loading = true;
   String? _error;
   BillingInfo? _billing;
   bool _suspended = false;
+  Timer? _noticeTimer;
+  bool _showingNotice = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadDashboard();
+    // No push service in the app yet: look for new notices while it is open.
+    _noticeTimer = Timer.periodic(const Duration(minutes: 2), (_) => _checkNotices());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _noticeTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkNotices();
+  }
+
+  /// Pops up a notice the team just sent (a violation recorded, or one
+  /// resolved) once per phone. After that the bell shows the unread count.
+  Future<void> _checkNotices() async {
+    if (_showingNotice || !mounted) return;
+    // Only while the dashboard is the page on top.
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      const NotificationService().refreshUnreadCount().catchError((_) => 0);
+      return;
+    }
+    List<OwnerNotice> fresh;
+    try {
+      fresh = await const NotificationService().takeNewAlerts();
+    } catch (_) {
+      return; // Offline: try again later.
+    }
+    if (fresh.isEmpty || !mounted) return;
+    _showingNotice = true;
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (_) => _NoticeAlert(notice: fresh.first, more: fresh.length - 1),
+    );
+    _showingNotice = false;
+    if (open == true && mounted) await _openNotifications();
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.pushNamed(context, AppRoutes.notifications);
+    const NotificationService().refreshUnreadCount().catchError((_) => 0);
   }
 
   Future<void> _loadDashboard() async {
@@ -66,6 +118,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _loading = false;
       });
     }
+    _checkNotices();
   }
 
   String get _storeName => _data?.storeName ?? 'My Store';
@@ -136,6 +189,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           await _loadDashboard();
         },
         onRetry: _loadDashboard,
+        onNotices: _openNotifications,
       );
     }
 
@@ -195,6 +249,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ],
                         ),
                       ),
+                      NotificationBell(onTap: _openNotifications, onDark: true),
+                      const SizedBox(width: 10),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 5),
@@ -1183,10 +1239,12 @@ class _PlanEndedNotice extends StatelessWidget {
 
 /// Shown instead of the dashboard while the store is suspended.
 class _SuspendedView extends StatelessWidget {
-  const _SuspendedView({required this.billing, required this.onPay, required this.onRetry});
+  const _SuspendedView(
+      {required this.billing, required this.onPay, required this.onRetry, required this.onNotices});
   final BillingInfo? billing;
   final VoidCallback onPay;
   final VoidCallback onRetry;
+  final VoidCallback onNotices;
 
   @override
   Widget build(BuildContext context) {
@@ -1241,12 +1299,57 @@ class _SuspendedView extends StatelessWidget {
                             : 'Pay now'),
                   ),
                 ),
+                if (billing?.suspensionReason == 'violation')
+                  TextButton.icon(
+                    onPressed: onNotices,
+                    icon: const Icon(Icons.notifications_none_rounded, size: 18),
+                    label: const Text('Read the notice from the team'),
+                  ),
                 TextButton(onPressed: onRetry, child: const Text('Check again')),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The pop-up for a notice that just arrived.
+class _NoticeAlert extends StatelessWidget {
+  const _NoticeAlert({required this.notice, required this.more});
+  final OwnerNotice notice;
+  final int more;
+
+  @override
+  Widget build(BuildContext context) {
+    final violation = notice.isNewViolation;
+    final color = violation ? OwnerTheme.error : OwnerTheme.success;
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      icon: Icon(violation ? Icons.gavel_rounded : Icons.verified_outlined, color: color, size: 32),
+      title: Text(notice.title,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.inter(fontWeight: FontWeight.w800, fontSize: 17)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(notice.message,
+              maxLines: 8,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.inter(fontSize: 13.5, color: OwnerTheme.textSecondary, height: 1.45)),
+          if (more > 0) ...[
+            const SizedBox(height: 10),
+            Text(more == 1 ? 'You have 1 more new notice.' : 'You have $more more new notices.',
+                style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Later')),
+        ElevatedButton(
+            onPressed: () => Navigator.pop(context, true), child: const Text('View notices')),
+      ],
     );
   }
 }

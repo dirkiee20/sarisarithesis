@@ -141,3 +141,97 @@ class TaxService {
     return TaxProfile.fromJson(data['tax']) ?? const TaxProfile();
   }
 }
+
+double _num(dynamic v) => v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+
+String _dateKey(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// A period to estimate tax for. Each one stays inside one calendar year,
+/// as the server needs for the 8% option's yearly exemption.
+class TaxPeriod {
+  const TaxPeriod(this.key, this.label, this.start, this.end);
+  final String key;
+  final String label;
+  final DateTime start;
+  final DateTime end;
+
+  String get startKey => _dateKey(start);
+  String get endKey => _dateKey(end);
+
+  /// This month, last month, this quarter and this year, up to [today].
+  static List<TaxPeriod> presets(DateTime today) {
+    final day = DateTime(today.year, today.month, today.day);
+    final monthStart = DateTime(day.year, day.month, 1);
+    final lastMonthEnd = monthStart.subtract(const Duration(days: 1));
+    final lastMonthStart = DateTime(lastMonthEnd.year, lastMonthEnd.month, 1);
+    final quarterStart = DateTime(day.year, ((day.month - 1) ~/ 3) * 3 + 1, 1);
+    return [
+      TaxPeriod('month', 'This month', monthStart, day),
+      TaxPeriod('last_month', 'Last month', lastMonthStart, lastMonthEnd),
+      TaxPeriod('quarter', 'This quarter', quarterStart, day),
+      TaxPeriod('year', 'This year', DateTime(day.year, 1, 1), day),
+    ];
+  }
+}
+
+/// The store's estimated tax for a period. The server computes it the same
+/// way as the admin web's Tax tab for this store.
+class TaxEstimate {
+  const TaxEstimate({
+    required this.startDate,
+    required this.endDate,
+    required this.taxType,
+    required this.taxTypeLabel,
+    required this.form,
+    required this.grossSales,
+    required this.taxableBase,
+    required this.estimatedTax,
+    required this.basis,
+    required this.yearToDateSales,
+    this.warnings = const [],
+  });
+
+  final String startDate;
+  final String endDate;
+  final String taxType;
+  final String taxTypeLabel;
+  final String form;
+  final double grossSales;
+  final double taxableBase;
+  final double estimatedTax;
+
+  /// How the tax was worked out, in plain words.
+  final String basis;
+  final double yearToDateSales;
+  final List<String> warnings;
+
+  static TaxEstimate fromJson(Map raw) {
+    final period = raw['period'] is Map ? raw['period'] as Map : const {};
+    return TaxEstimate(
+      startDate: _text(period['startDate']) ?? '',
+      endDate: _text(period['endDate']) ?? '',
+      taxType: _text(raw['taxType']) ?? 'non_vat',
+      taxTypeLabel: _text(raw['taxTypeLabel']) ?? '',
+      form: _text(raw['form']) ?? '',
+      grossSales: _num(raw['grossSales']),
+      taxableBase: _num(raw['taxableBase']),
+      estimatedTax: _num(raw['estimatedTax']),
+      basis: _text(raw['basis']) ?? '',
+      yearToDateSales: _num(raw['yearToDateSales']),
+      warnings: (raw['warnings'] as List? ?? const []).map((e) => '$e').toList(),
+    );
+  }
+}
+
+class TaxEstimateService {
+  const TaxEstimateService();
+
+  Future<TaxEstimate> load(TaxPeriod period) async {
+    final res = await apiClient.get('/users/me/tax-summary', queryParameters: {
+      'startDate': period.startKey,
+      'endDate': period.endKey,
+    });
+    return TaxEstimate.fromJson(res.data is Map ? res.data as Map : const {});
+  }
+}
