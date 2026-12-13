@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../services/app_settings.dart';
 import '../../services/live/live_sync_service.dart';
 import 'package:flutter/services.dart';
 import 'package:sizer/sizer.dart';
@@ -901,8 +903,9 @@ class _StockManagementTabState extends State<StockManagementTab>
   Future<void> _saveLowStockSettings(
       int threshold, bool enableNotifications) async {
     try {
-      // In a real app, this would save to shared preferences or database
-      // For now, just show success message
+      // The alert switch is saved; the level stays at 10 across the app.
+      await AppSettings.instance.setLowStockAlerts(enableNotifications);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1529,7 +1532,8 @@ class _LowStockSettingsDialog extends StatefulWidget {
 
 class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
   int _threshold = 10;
-  bool _enableNotifications = true;
+  // Same switch as Account > Notifications > Low stock after a sale.
+  bool _enableNotifications = AppSettings.instance.lowStockAlerts;
 
   @override
   Widget build(BuildContext context) {
@@ -1612,7 +1616,7 @@ class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
               onChanged: (value) =>
                   setState(() => _enableNotifications = value ?? true),
               subtitle: const Text(
-                  'Show notification badge when products are low stock'),
+                  'Show an alert when a sale leaves a product low on stock'),
             ),
 
             const SizedBox(height: 10),
@@ -1641,7 +1645,7 @@ class _LowStockSettingsDialogState extends State<_LowStockSettingsDialog> {
                   ),
                   if (_enableNotifications)
                     Text(
-                      '• Notification badge will show low stock count',
+                      '• An alert shows after a sale leaves a product low',
                       style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
                         color: AppTheme.textSecondaryLight,
                       ),

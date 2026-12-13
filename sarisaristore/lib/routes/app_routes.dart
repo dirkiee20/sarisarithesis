@@ -17,6 +17,10 @@ import '../presentation/shift/shift_screen.dart';
 import '../presentation/utang/utang_screen.dart';
 import '../presentation/receipt/receipt_screen.dart';
 import '../presentation/sales_history/sales_history_screen.dart';
+import '../presentation/settings/about_screen.dart';
+import '../presentation/settings/appearance_settings_screen.dart';
+import '../presentation/settings/help_center_screen.dart';
+import '../presentation/settings/notifications_settings_screen.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -37,6 +41,10 @@ class AppRoutes {
   static const String utang = '/utang';
   static const String sales = '/sales';
   static const String receipt = '/receipt';
+  static const String notificationSettings = '/settings/notifications';
+  static const String appearanceSettings = '/settings/appearance';
+  static const String helpCenter = '/help-center';
+  static const String about = '/about';
 
   static Map<String, WidgetBuilder> routes = _framed({
     initial: (context) => const SplashScreen(),
@@ -54,6 +62,10 @@ class AppRoutes {
     shift: (context) => const ShiftScreen(),
     utang: (context) => const UtangScreen(),
     sales: (context) => const SalesHistoryScreen(),
+    notificationSettings: (context) => const NotificationsSettingsScreen(),
+    appearanceSettings: (context) => const AppearanceSettingsScreen(),
+    helpCenter: (context) => const HelpCenterScreen(),
+    about: (context) => const AboutScreen(),
     receipt: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;
       final id = args is Map ? args['transactionId'] : args;
@@ -106,6 +118,10 @@ class AppRoutes {
     sales: 860,
     receipt: 640,
     cashierAssistant: 860,
+    notificationSettings: 760,
+    appearanceSettings: 760,
+    helpCenter: 760,
+    about: 760,
   };
 
   static Map<String, WidgetBuilder> _framed(Map<String, WidgetBuilder> builders) {
@@ -157,7 +173,8 @@ class AppRoutes {
         label: 'Account',
         icon: Icons.person_outline_rounded,
         activeIcon: Icons.person_rounded,
-        route: account),
+        route: account,
+        alsoFor: {notificationSettings, appearanceSettings, helpCenter, about}),
   ];
 
   /// ... and the pages Account and Analytics open.
