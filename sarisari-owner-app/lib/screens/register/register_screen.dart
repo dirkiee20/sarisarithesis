@@ -468,7 +468,7 @@ class _PlanOption {
 
   String get priceLabel => monthlyPrice == 0
       ? 'Free'
-      : '${String.fromCharCode(0x20B1)}$monthlyPrice/month';
+      : '${String.fromCharCode(0x20B1)}$monthlyPrice/month + VAT';
 }
 
 class _Header extends StatelessWidget {

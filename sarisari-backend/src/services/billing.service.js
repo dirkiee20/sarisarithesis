@@ -2,6 +2,7 @@ const pool = require('../config/database');
 const { getPlan } = require('../config/plans');
 const { recordPayment } = require('./enforcement.service');
 const { assertCanMoveTo, paymentPurpose } = require('./plan-change.service');
+const { getTaxSettings, subscriptionPrice } = require('./tax.service');
 
 function httpError(status, message) {
   const error = new Error(message);
@@ -98,7 +99,9 @@ async function submitPayment(tenantId, userId, input) {
   if (reference.length < 4 || reference.length > 60) {
     throw httpError(400, 'Enter the reference number from your receipt.');
   }
-  const expected = getPlan(tier).monthlyPrice * months;
+  // The plan price plus VAT when the platform charges it on top.
+  const price = subscriptionPrice(getPlan(tier).monthlyPrice * months, await getTaxSettings());
+  const expected = price.total;
   const amount = input.amount === undefined || input.amount === '' ? expected : Number(input.amount);
   if (!Number.isFinite(amount) || amount <= 0) {
     throw httpError(400, 'Enter the amount you paid.');
@@ -144,7 +147,7 @@ async function submitPayment(tenantId, userId, input) {
       [submission.id, receipt.mime, receipt.data]
     );
   }
-  return { submission: { ...submission, has_receipt: Boolean(receipt) }, expectedAmount: expected };
+  return { submission: { ...submission, has_receipt: Boolean(receipt) }, expectedAmount: expected, price };
 }
 
 /** Admin confirms a submission: records the payment and reactivates the store if needed. */

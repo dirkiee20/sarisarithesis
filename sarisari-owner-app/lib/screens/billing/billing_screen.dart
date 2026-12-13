@@ -5,16 +5,21 @@ import 'package:sizer/sizer.dart';
 import '../../core/billing_service.dart';
 import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
+import 'invoice_screen.dart';
 import 'pay_screen.dart';
 import 'plans_screen.dart';
 
 /// The store's plan, what's due, how to pay, and past payments.
 class BillingScreen extends StatefulWidget {
-  const BillingScreen({super.key, this.payTier});
+  const BillingScreen({super.key, this.payTier, this.openPlans = false});
 
   /// When set (for example right after signing up for a paid plan), the
   /// pay screen for this tier opens as soon as billing has loaded.
   final String? payTier;
+
+  /// When true (Account > Plan & Upgrade), the plan picker opens as soon as
+  /// billing has loaded, and going back from it lands on billing.
+  final bool openPlans;
 
   @override
   State<BillingScreen> createState() => _BillingScreenState();
@@ -32,7 +37,12 @@ class _BillingScreenState extends State<BillingScreen> {
     super.initState();
     _load().then((_) {
       final tier = widget.payTier;
-      if (mounted && tier != null && _info != null) _pay(tier: tier);
+      if (!mounted || _info == null) return;
+      if (tier != null) {
+        _pay(tier: tier);
+      } else if (widget.openPlans) {
+        _changePlan();
+      }
     });
   }
 
@@ -240,6 +250,11 @@ class _PlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isFree = info.tier == 'free';
+    // Nothing to pay while the period is paid. The button comes back when the
+    // due date is near (due soon, due today, late), or stays as "Payment sent"
+    // while a payment waits for confirmation.
+    final paidUp = info.state == 'current';
+    final showPay = !isFree && (!paidUp || info.hasPendingPayment);
     return Container(
       padding: EdgeInsets.all(4.w),
       decoration: BoxDecoration(
@@ -279,7 +294,11 @@ class _PlanCard extends StatelessWidget {
           Text(
             isFree
                 ? 'One free month per store'
-                : '${peso(info.monthlyPrice)} / month · VAT included',
+                : info.vat.none
+                    ? '${peso(info.monthlyPrice)} / month'
+                    : info.vat.added
+                        ? '${peso(info.monthlyPrice)} / month ${info.vat.label}'
+                        : '${peso(info.monthlyPrice)} / month · VAT included',
             style: GoogleFonts.inter(
                 color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
           ),
@@ -313,7 +332,8 @@ class _PlanCard extends StatelessWidget {
                     label: 'Next due date',
                     value: prettyDate(info.nextDueDate)),
                 _HeaderStat(
-                    label: 'Amount due', value: peso(info.monthlyPrice)),
+                    label: paidUp ? 'Next payment' : 'Amount due',
+                    value: peso(info.monthlyTotal)),
               ],
             ),
             const SizedBox(height: 12),
@@ -325,7 +345,7 @@ class _PlanCard extends StatelessWidget {
           const SizedBox(height: 16),
           Row(
             children: [
-              if (!isFree)
+              if (showPay)
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: info.hasPendingPayment ? null : onPay,
@@ -341,7 +361,7 @@ class _PlanCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (!isFree) const SizedBox(width: 10),
+              if (showPay) const SizedBox(width: 10),
               Expanded(
                 // While a payment waits for confirmation the plan can't be
                 // changed. The disabled button keeps a readable label: the
@@ -481,11 +501,20 @@ class _PaymentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = payment;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: p.id.isEmpty
+              ? null
+              : () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => InvoiceScreen(payment: p))),
+          child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: OwnerTheme.border),
       ),
@@ -525,12 +554,20 @@ class _PaymentTile extends StatelessWidget {
             children: [
               Text(peso(p.amount),
                   style: GoogleFonts.inter(fontWeight: FontWeight.w800)),
-              Text('VAT ${peso(p.vat)}',
+              Text(p.vat == 0 ? 'No VAT' : 'VAT ${peso(p.vat)}',
                   style: GoogleFonts.inter(
                       fontSize: 11, color: OwnerTheme.textMuted)),
+              Text('Invoice ›',
+                  style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: OwnerTheme.primary)),
             ],
           ),
         ],
+      ),
+          ),
+        ),
       ),
     );
   }

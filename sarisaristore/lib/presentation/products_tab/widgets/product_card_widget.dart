@@ -204,50 +204,63 @@ class ProductCardWidget extends StatelessWidget {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Cart Button
+                    // Quick add: its own outlined button, so it reads as a
+                    // separate control from the card (a tap on the card only
+                    // opens the details).
                     Stack(
+                      clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: [
-                        IconButton(
-                          onPressed: canAdd ? onAddToCart : null,
-                          icon: CustomIconWidget(
-                            iconName:
-                                isInCart ? 'check_circle' : 'shopping_cart',
-                            color: canAdd || isInCart
-                                ? (isInCart
-                                    ? AppTheme.successLight
-                                    : AppTheme.primaryLight)
-                                : AppTheme.textDisabledLight,
-                            size: 20,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
+                          child: SizedBox(
+                            width: 34,
+                            height: 30,
+                            child: OutlinedButton(
+                              key: Key('quick-add-${product["id"]}'),
+                              onPressed: canAdd ? onAddToCart : null,
+                              style: OutlinedButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                foregroundColor: AppTheme.primaryLight,
+                                side: BorderSide(
+                                  color: canAdd
+                                      ? AppTheme.primaryLight
+                                      : AppTheme.fieldBorderLight,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              child: Tooltip(
+                                message: canAdd
+                                    ? 'Add 1 to cart'
+                                    : (stockLevel == 0
+                                        ? 'Out of stock'
+                                        : 'No more stock'),
+                                child: const Icon(Icons.add_rounded, size: 20),
+                              ),
+                            ),
                           ),
-                          padding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
-                          constraints: const BoxConstraints.tightFor(
-                              width: 38, height: 34),
-                          tooltip: isInCart
-                              ? 'In Cart ($cartQuantity)'
-                              : 'Add to Cart',
                         ),
                         if (isInCart && cartQuantity > 0)
                           Positioned(
-                            top: 2,
-                            right: 2,
+                            top: -4,
+                            right: 0,
                             child: Container(
-                              padding: EdgeInsets.all(0.5.w),
+                              key: Key('cart-count-${product["id"]}'),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 5, vertical: 1),
+                              constraints: const BoxConstraints(minWidth: 18),
                               decoration: BoxDecoration(
                                 color: AppTheme.successLight,
-                                shape: BoxShape.circle,
-                              ),
-                              constraints: BoxConstraints(
-                                minWidth: 4.w,
-                                minHeight: 4.w,
+                                borderRadius: BorderRadius.circular(9),
                               ),
                               child: Text(
                                 cartQuantity.toString(),
                                 style: AppTheme.lightTheme.textTheme.labelSmall
                                     ?.copyWith(
                                   color: Colors.white,
-                                  fontSize: 9,
+                                  fontSize: 10,
                                   fontWeight: FontWeight.bold,
                                 ),
                                 textAlign: TextAlign.center,
