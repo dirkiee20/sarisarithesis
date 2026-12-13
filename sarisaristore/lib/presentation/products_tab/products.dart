@@ -13,6 +13,7 @@ import '../../widgets/custom_bottom_bar.dart';
 import './widgets/empty_state_widget.dart';
 import './widgets/filter_chips_widget.dart';
 import './widgets/product_card_widget.dart';
+import './widgets/product_details_sheet.dart';
 import './widgets/search_bar_widget.dart';
 
 class ProductsTab extends StatefulWidget {
@@ -48,6 +49,7 @@ class _ProductsTabState extends State<ProductsTab>
               "stock": product.stock,
               "costPrice": product.costPrice,
               "sellingPrice": "₱${product.sellingPrice.toStringAsFixed(2)}",
+              "sellingPriceValue": product.sellingPrice,
               "profitMargin": product.profitMargin,
               "image": product.imagePath ??
                   "",
@@ -178,7 +180,53 @@ class _ProductsTabState extends State<ProductsTab>
     ));
   }
 
-  /// Adds one unit to the cart (tap, swipe right or the cart button).
+  /// A tap opens the product's details. Nothing goes in the cart until the
+  /// cashier presses the button there, so a stray tap changes nothing.
+  Future<void> _openDetails(Map<String, dynamic> product) async {
+    final productId = product["id"] as int?;
+    if (productId == null) return;
+    final result = await showProductDetails(
+      context,
+      product: product,
+      inCart: _getCartQuantity(productId),
+    );
+    if (!mounted || result == null) return;
+    if (result.edit) {
+      _editProduct(product);
+    } else if (result.updateStock) {
+      _updateStock(product);
+    } else if (result.cartQuantity != null) {
+      _setCartQuantity(product, result.cartQuantity!);
+    }
+  }
+
+  /// Puts exactly [quantity] of the product in the cart (0 takes it out).
+  void _setCartQuantity(Map<String, dynamic> product, int quantity) {
+    final productId = product["id"] as int?;
+    final matches = _products.where((p) => p.id == productId);
+    if (matches.isEmpty) return;
+    final productModel = matches.first;
+    final wanted = quantity.clamp(0, productModel.stock);
+    final index = _cartItems.indexWhere((item) => item['productId'] == productId);
+    final before = index >= 0 ? _cartItems[index]['quantity'] as int : 0;
+    if (wanted == before) return;
+    setState(() {
+      if (wanted == 0) {
+        _cartItems.removeAt(index);
+      } else if (index >= 0) {
+        _cartItems[index]['quantity'] = wanted;
+      } else {
+        _cartItems.add({
+          'productId': productId,
+          'productModel': productModel,
+          'quantity': wanted,
+        });
+      }
+    });
+    HapticFeedback.lightImpact();
+  }
+
+  /// Adds one unit to the cart (the + button, swipe right or a barcode scan).
   void _addToCart(Map<String, dynamic> product) {
     final productId = product["id"] as int?;
     if (productId == null) return;
@@ -367,12 +415,12 @@ class _ProductsTabState extends State<ProductsTab>
                 padding: EdgeInsets.fromLTRB(4.w, 0, 4.w, 6),
                 child: Row(
                   children: [
-                    const Icon(Icons.swipe_right_alt_rounded,
+                    const Icon(Icons.touch_app_outlined,
                         size: 16, color: AppTheme.textSecondaryLight),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Tap or swipe right to add to cart. Swipe left to take one out.',
+                        'Tap a product to see it and pick how many. Press + or swipe right to add one; swipe left to take one out.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: AppTheme.textSecondaryLight,
                         ),
@@ -410,7 +458,7 @@ class _ProductsTabState extends State<ProductsTab>
                               final productId = product["id"] as int? ?? 0;
                               return ProductCardWidget(
                                 product: product,
-                                onTap: () => _addToCart(product),
+                                onTap: () => _openDetails(product),
                                 onEdit: () => _editProduct(product),
                                 onDelete: () => _deleteProduct(product),
                                 onStockUpdate: () => _updateStock(product),

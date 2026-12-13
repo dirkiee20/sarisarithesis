@@ -1,5 +1,5 @@
-// Selling from the Products tab: swipe or tap to add to the cart, swipe left to
-// take one out, then pay at checkout and see the stock go down.
+// Selling from the Products tab: swipe right or press + to add one, tap a
+// product to pick how many (a tap alone adds nothing), swipe left to take one out, then pay at checkout and see the stock go down.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -100,16 +100,16 @@ void main() {
         const MethodChannel('plugins.flutter.io/path_provider'), (call) async => '/tmp');
   });
 
-  testWidgets('swipe right and tap add to the cart; swipe left takes one out; stock limits hold', (tester) async {
+  testWidgets('swipe right and + add to the cart; swipe left takes one out; stock limits hold', (tester) async {
     await openProducts(tester);
     expect(find.byKey(const Key('cart-bar')), findsNothing);
-    expect(find.textContaining('swipe right to add to cart'), findsOneWidget);
+    expect(find.textContaining('swipe right to add one'), findsOneWidget);
 
     await swipe(tester, 'Coca-Cola Mismo 290ml');
     expect(find.text('1 item in cart'), findsOneWidget);
     expect(find.text('₱16.00'), findsWidgets);
 
-    await tester.tap(find.text('Coca-Cola Mismo 290ml'));
+    await tester.tap(find.byKey(const Key('quick-add-1')));
     await settle(tester, 3);
     expect(find.text('2 items in cart'), findsOneWidget);
 
@@ -134,6 +134,53 @@ void main() {
     await tester.tap(find.text('Clear'));
     await settle(tester, 3);
     expect(find.byKey(const Key('cart-bar')), findsNothing);
+    await finish(tester);
+  });
+
+  testWidgets('a tap opens the details and adds nothing until the button is pressed', (tester) async {
+    await openProducts(tester);
+
+    // A stray tap: the details open, the cart stays empty, closing adds nothing.
+    await tester.tap(find.text('Nescafe Classic Sachet'));
+    await settle(tester, 4);
+    expect(find.byKey(const Key('product-details')), findsOneWidget);
+    expect(find.byKey(const Key('cart-bar')), findsNothing);
+    await tester.tapAt(const Offset(200, 40)); // outside the sheet
+    await settle(tester, 4);
+    expect(find.byKey(const Key('product-details')), findsNothing);
+    expect(find.byKey(const Key('cart-bar')), findsNothing);
+
+    // Pick 3 and add them.
+    await tester.tap(find.text('Nescafe Classic Sachet'));
+    await settle(tester, 4);
+    await tester.tap(find.byKey(const Key('details-plus')));
+    await tester.tap(find.byKey(const Key('details-plus')));
+    await tester.pump();
+    expect(find.text('Add 3 to cart · ₱21.00'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('details-add-to-cart')));
+    await settle(tester, 4);
+    expect(find.text('3 items in cart'), findsOneWidget);
+
+    // Open it again: it starts at what the cart holds; down to 0 takes it out.
+    await tester.tap(find.text('Nescafe Classic Sachet'));
+    await settle(tester, 4);
+    expect(find.text('Keep 3 in cart'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('details-minus')));
+    }
+    await tester.pump();
+    expect(find.text('Remove from cart'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('details-add-to-cart')));
+    await settle(tester, 4);
+    expect(find.byKey(const Key('cart-bar')), findsNothing);
+
+    // Out of stock: nothing to add.
+    await tester.tap(find.text('SkyFlakes Crackers'));
+    await settle(tester, 4);
+    expect(
+      tester.widget<ElevatedButton>(find.byKey(const Key('details-add-to-cart'))).onPressed,
+      isNull,
+    );
     await finish(tester);
   });
 
