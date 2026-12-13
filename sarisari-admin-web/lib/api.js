@@ -30,10 +30,35 @@ const request = async (path, options = {}) => {
   }
 
   if (!response.ok) {
-    throw new Error(data.error || `HTTP ${response.status}`);
+    const error = new Error(data.error || `HTTP ${response.status}`);
+    error.code = data.code;
+    error.status = response.status;
+    throw error;
   }
 
   return data;
+};
+
+/** Query string from an object, leaving out empty values. */
+const qs = (params = {}) => {
+  const text = new URLSearchParams(
+    Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  ).toString();
+  return text ? `?${text}` : '';
+};
+
+/** A file behind admin sign-in, as an object URL for an <img> or a link. */
+const fetchBlobUrl = async (path) => {
+  const token = getToken();
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try { message = (await response.json()).error || message; } catch { /* not JSON */ }
+    throw new Error(message);
+  }
+  return URL.createObjectURL(await response.blob());
 };
 
 /** The receipt screenshot for a payment, as an object URL for an <img>. */
@@ -156,13 +181,65 @@ export const api = {
   saveBillingSettings: (data) =>
     request('/api/admin/settings/billing', { method: 'PUT', body: JSON.stringify(data) }),
 
-  // Support inbox
-  getSupportRequests: (status = '') =>
-    request(`/api/admin/support${status ? `?status=${status}` : ''}`),
-  setSupportStatus: (id, status) =>
-    request(`/api/admin/support/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  // Support tickets
+  getTickets: (params = {}) => request(`/api/admin/support${qs(params)}`),
+  getTicket: (id) => request(`/api/admin/support/${id}`),
+  updateTicket: (id, data) =>
+    request(`/api/admin/support/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  addTicketMessage: (id, data) =>
+    request(`/api/admin/support/${id}/messages`, { method: 'POST', body: JSON.stringify(data) }),
   createResetLink: (id) =>
     request(`/api/admin/support/${id}/reset-link`, { method: 'POST' }),
+  getTicketAttachmentUrl: (id) => fetchBlobUrl(`/api/admin/support/attachments/${id}`),
+
+  // Subscribers
+  getSubscribers: (params = {}) => request(`/api/admin/subscribers${qs(params)}`),
+  getSubscriber: (id) => request(`/api/admin/subscribers/${id}`),
+  subscriberAction: (id, action, data = {}) =>
+    request(`/api/admin/subscribers/${id}/${action}`, { method: 'POST', body: JSON.stringify(data) }),
+  requestTransfer: (id, data) =>
+    request(`/api/admin/subscribers/${id}/transfers`, { method: 'POST', body: JSON.stringify(data) }),
+  cancelTransfer: (transferId) =>
+    request(`/api/admin/transfers/${transferId}/cancel`, { method: 'POST' }),
+
+  // Announcements
+  getAnnouncements: () => request('/api/admin/announcements'),
+  getAnnouncementReaders: (id) => request(`/api/admin/announcements/${id}/readers`),
+  createAnnouncement: (data) =>
+    request('/api/admin/announcements', { method: 'POST', body: JSON.stringify(data) }),
+  updateAnnouncement: (id, data) =>
+    request(`/api/admin/announcements/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  endAnnouncement: (id) => request(`/api/admin/announcements/${id}/cancel`, { method: 'POST' }),
+
+  // System health
+  getSystemHealth: () => request('/api/admin/system/health'),
+  getSyncStatus: (params = {}) => request(`/api/admin/system/sync${qs(params)}`),
+  getSystemErrors: () => request('/api/admin/system/errors'),
+  getJobRuns: () => request('/api/admin/system/jobs'),
+  getInterruptions: () => request('/api/admin/system/interruptions'),
+  getHealthSamples: (hours = 24) => request(`/api/admin/system/samples?hours=${hours}`),
+
+  // Backup & recovery
+  getBackups: () => request('/api/admin/backups'),
+  recordBackupTest: (data) =>
+    request('/api/admin/backups/verifications', { method: 'POST', body: JSON.stringify(data) }),
+  assessRecoveryImpact: (data) =>
+    request('/api/admin/recovery-requests/impact', { method: 'POST', body: JSON.stringify(data) }),
+  createRecoveryRequest: (data) =>
+    request('/api/admin/recovery-requests', { method: 'POST', body: JSON.stringify(data) }),
+  decideRecoveryRequest: (id, action, note) =>
+    request(`/api/admin/recovery-requests/${id}/${action}`, { method: 'POST', body: JSON.stringify({ note }) }),
+
+  // Admin accounts and audit log
+  getMe: () => request('/api/admin/me'),
+  getAdminAccounts: () => request('/api/admin/accounts'),
+  createAdminAccount: (data) =>
+    request('/api/admin/accounts', { method: 'POST', body: JSON.stringify(data) }),
+  updateAdminAccount: (id, data) =>
+    request(`/api/admin/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  changeMyPassword: (currentPassword, newPassword) =>
+    request('/api/admin/me/password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),
+  getAuditLog: (params = {}) => request(`/api/admin/audit${qs(params)}`),
 
   // Reports
   getReportTypes: () => request('/api/admin/reports'),

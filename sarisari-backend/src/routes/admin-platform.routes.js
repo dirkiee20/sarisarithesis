@@ -382,13 +382,16 @@ router.post(
   asyncHandler(async (req, res) => {
     const found = await pool.query('SELECT password_hash FROM platform_admins WHERE id = $1', [req.admin.id]);
     const ok = await bcrypt.compare(String(req.body?.currentPassword || ''), found.rows[0].password_hash);
-    if (!ok) return res.status(401).json({ error: 'Your current password is wrong.' });
+    // 422, not 401: a wrong current password must not sign the admin out.
+    if (!ok) return res.status(422).json({ error: 'Your current password is wrong.' });
     const problem = checkPassword(req.body?.newPassword);
     if (problem) return res.status(422).json({ error: problem });
     await pool.query('UPDATE platform_admins SET password_hash = $2 WHERE id = $1', [
       req.admin.id,
       await bcrypt.hash(String(req.body.newPassword), 12),
     ]);
+    // Other sessions end when their access token runs out.
+    await pool.query('DELETE FROM refresh_tokens WHERE admin_id = $1', [req.admin.id]);
     res.locals.auditSummary = 'Changed own password';
     res.json({ ok: true });
   })
