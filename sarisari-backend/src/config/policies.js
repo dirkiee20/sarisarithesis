@@ -115,7 +115,13 @@ const DEFAULT_TAX_SETTINGS = {
   platformBusinessName: 'Sarisari Pro',
   platformTin: '',
   platformAddress: '',
-  subscriptionPricesIncludeVat: true,
+  // How the platform itself is registered with the BIR: 'vat' or 'non_vat'.
+  platformTaxType: 'vat',
+  // For a VAT-registered platform: 'added' charges VAT on top of the plan
+  // price (₱299 + ₱35.88 VAT = ₱334.88); 'included' keeps VAT inside it.
+  subscriptionVatMode: 'added',
+  // Kept for older readers: true only when VAT is inside the plan price.
+  subscriptionPricesIncludeVat: false,
   vatRate: 12,
   percentageTaxRate: 3,
   eightPercentRate: 8,

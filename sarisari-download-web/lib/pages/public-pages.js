@@ -81,7 +81,7 @@ function renderPricingPage({ plansData, user }) {
           <span class="plan-price tabular" data-plan-total>${plan.monthlyPrice === 0 ? 'Free' : formatPeso(plan.monthlyPrice)}</span>
           <span class="plan-period" data-plan-period>${plan.monthlyPrice === 0 ? 'for 1 month' : '/ 1 month'}</span>
         </div>
-        <p class="form-hint" data-plan-vat>${plan.monthlyPrice === 0 ? 'No payment for the first month' : 'Includes 12% VAT'}</p>
+        <p class="form-hint" data-plan-vat>${plan.monthlyPrice === 0 ? 'No payment for the first month' : plan.vatIncluded ? 'Includes 12% VAT' : plan.monthlyTotal ? `Plus 12% VAT: ${formatPeso(plan.monthlyTotal)} a month` : 'Plus 12% VAT'}</p>
         <ul class="plan-features">
           ${limitItems.map((item) => `<li>${checkSvg()}<span>${escapeHtml(item)}</span></li>`).join('')}
         </ul>
@@ -116,7 +116,7 @@ function renderPricingPage({ plansData, user }) {
       <div class="section-header centered" data-reveal>
         <span class="pill pill-brand">Transparent Philippine Pricing</span>
         <h1 class="display-title" style="margin-top:14px;">Choose the plan that fits your store</h1>
-        <p class="lead">Authoritative plan limits and VAT-inclusive pricing synced directly from our billing platform.</p>
+        <p class="lead">Authoritative plan limits and pricing synced directly from our billing platform.</p>
       </div>
 
       <div class="pricing-controls" data-reveal>
@@ -348,8 +348,8 @@ const FAQ_ITEMS = [
     a: 'The Cashier app stores products, prices, utang balances, and sales locally in SQLite so counter operations continue normally offline. When connectivity returns, daily summaries sync to the cloud.',
   },
   {
-    q: 'Are subscription prices inclusive of VAT?',
-    a: 'Yes. Pro (₱299/month) and Enterprise (₱999/month) already include 12% Philippine VAT. Confirmed payments in the Owner app (Account &rarr; Plan &amp; Upgrade) itemize the net amount and VAT.',
+    q: 'Do subscription prices include VAT?',
+    a: 'No. 12% Philippine VAT is added on top: Pro is ₱299 + ₱35.88 VAT = ₱334.88 a month, and Enterprise is ₱999 + ₱119.88 VAT = ₱1,118.88 a month. Each confirmed payment has an invoice in the Owner app (Billing &amp; payments) that shows the VAT.',
   },
   {
     q: 'How long is the Free plan?',

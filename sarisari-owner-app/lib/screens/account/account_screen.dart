@@ -258,7 +258,7 @@ class _AccountScreenState extends State<AccountScreen> {
                     iconColor: OwnerTheme.primary,
                     labelColor: OwnerTheme.primary,
                     onTap: () =>
-                        Navigator.pushNamed(context, AppRoutes.billing)),
+                        Navigator.pushNamed(context, AppRoutes.plans)),
                 _ActionRow(
                     icon: Icons.receipt_outlined,
                     label: 'Billing & Payments',
