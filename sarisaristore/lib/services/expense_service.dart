@@ -33,6 +33,7 @@ class ExpenseService {
       whereArgs: [result],
     );
     unawaited(_syncForDate(expense.expenseDate));
+    ShiftService.instance.reportProgress();
     return result;
   }
 

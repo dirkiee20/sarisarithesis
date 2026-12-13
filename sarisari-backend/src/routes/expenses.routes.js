@@ -26,8 +26,11 @@ async function expenseBranchId(req, requested) {
 }
 
 // ── GET /api/expenses ──────────────────────────────────────────────────────
+// Expense lists and totals are for the owner and managers; cashiers only
+// record payouts from the drawer (POST).
 router.get(
   '/',
+  requireRole('owner', 'manager'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { page = 1, limit = 20, startDate, endDate, category } = req.query;
@@ -177,6 +180,7 @@ router.delete(
 // ── GET /api/expenses/summary/period ──────────────────────────────────────
 router.get(
   '/summary/period',
+  requireRole('owner', 'manager'),
   asyncHandler(async (req, res) => {
     const { period = 'month' } = req.query;
     const now = new Date();

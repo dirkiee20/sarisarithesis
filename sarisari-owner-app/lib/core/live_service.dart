@@ -164,6 +164,8 @@ class ShiftRecord {
       : id = _str(j['id']),
         branchName = _str(j['branch_name']),
         cashierName = _str(j['cashier_name'], 'Cashier'),
+        isManagerShift = j['shift_kind'] == 'manager',
+        totalsUpdatedAt = _date(j['totals_updated_at']),
         isOpen = j['status'] == 'open',
         openingCash = _num(j['opening_cash']),
         startedAt = _date(j['started_at']),
@@ -185,6 +187,13 @@ class ShiftRecord {
   final String id;
   final String branchName;
   final String cashierName;
+
+  /// A manager's shift (or the owner selling at the counter). One manager
+  /// and one cashier can be on shift in a branch at the same time.
+  final bool isManagerShift;
+
+  /// When the phone on an open shift last sent its running totals.
+  final DateTime? totalsUpdatedAt;
   final bool isOpen;
   final double openingCash;
   final DateTime? startedAt;

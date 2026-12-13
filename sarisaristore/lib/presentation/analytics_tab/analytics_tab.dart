@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
@@ -6,6 +7,7 @@ import '../../core/app_export.dart';
 import '../../widgets/cashier_assistant_bubble.dart';
 import '../../widgets/custom_bottom_bar.dart';
 import '../../widgets/custom_icon_widget.dart';
+import '../../widgets/report_preview.dart';
 import '../../services/analytics_service.dart';
 import '../../services/file_service.dart';
 import '../../services/product_service.dart';
@@ -598,23 +600,16 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     );
   }
 
+  /// Builds the report, shows it on screen first, and saves it (CSV) only
+  /// when the manager or owner taps Download in the preview.
   Future<void> _generateReport(String reportType) async {
     Navigator.pop(context);
 
     try {
-      // Show loading message
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Generating $reportType report...'),
-          duration: const Duration(seconds: 2),
-          backgroundColor: const Color(0xFF3498DB),
-        ),
-      );
-
       // Generate report content based on type
       String reportContent;
       String fileName;
-      String extension = 'csv'; // Default to CSV
+      const extension = 'csv';
 
       switch (reportType) {
         case 'Sales':
@@ -641,69 +636,36 @@ class _AnalyticsTabState extends State<AnalyticsTab>
           throw Exception('Unknown report type: $reportType');
       }
 
-      // Save report to file
-      final filePath = await FileService.saveReportToFile(
-        reportContent,
-        fileName,
-        extension,
-      );
-
-      if (filePath != null) {
-        // Determine where the file was saved
-        final isAppPrivate = filePath.contains('app_flutter');
-        final locationMessage = isAppPrivate
-            ? ' (saved in app storage)'
-            : ' (saved in Downloads folder)';
-
-        // Show success message with share option
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                CustomIconWidget(
-                  iconName: 'check_circle',
-                  color: Colors.white,
-                  size: 5.w,
-                ),
-                SizedBox(width: 3.w),
-                Expanded(
-                  child: Text(
-                      '$reportType report saved successfully!$locationMessage'),
-                ),
-              ],
-            ),
-            backgroundColor: const Color(0xFF27AE60),
-            duration: const Duration(seconds: 4),
-            action: SnackBarAction(
-              label: 'Share',
-              textColor: Colors.white,
-              onPressed: () async {
-                try {
-                  await FileService.shareFile(filePath, '$reportType Report');
-                } catch (e) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Failed to share report: $e'),
-                      backgroundColor: const Color(0xFFE74C3C),
-                    ),
-                  );
-                }
-              },
-            ),
-          ),
+      if (!mounted) return;
+      String? savedPath;
+      Future<String?> save() async {
+        savedPath = await FileService.saveReportToFile(
+          reportContent,
+          fileName,
+          extension,
         );
-      } else {
-        // Show error message
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Failed to save report. Please check storage permissions.'),
-            backgroundColor: Color(0xFFE74C3C),
-          ),
-        );
+        final path = savedPath;
+        if (path == null) return null;
+        final isAppPrivate = path.contains('app_flutter');
+        return '$reportType report saved${isAppPrivate ? ' in app storage' : ' in your Downloads folder'}.';
       }
+
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ReportPreviewScreen(
+          content: reportContent,
+          fileName: '$fileName.$extension',
+          onDownload: save,
+          onShare: kIsWeb
+              ? null
+              : () async {
+                  if (savedPath == null) await save();
+                  final path = savedPath;
+                  if (path != null) await FileService.shareFile(path, '$reportType Report');
+                },
+        ),
+      ));
     } catch (e) {
-      // Show error message
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to generate report: $e'),

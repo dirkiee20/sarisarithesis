@@ -345,9 +345,24 @@ class CashierAssistantParser {
     List<ProductModel> products, {
     double? todayRevenue,
     int? todayTransactions,
+    bool canManage = true,
   }) {
     final text = _normalize(input);
     final intent = _detectIntent(text, products);
+
+    // Stock changes and reports are for managers and the owner.
+    if (!canManage &&
+        (intent == CashierAssistantIntent.addStock ||
+            intent == CashierAssistantIntent.generateReport)) {
+      return CashierAssistantReply(
+        intent: intent,
+        message: intent == CashierAssistantIntent.addStock
+            ? 'Adding stock is for your manager or the store owner. '
+                'I can still sell, check prices and check stock.'
+            : 'Reports are for your manager or the store owner. Your shift '
+                'summary is on the My shift screen.',
+      );
+    }
 
     switch (intent) {
       case CashierAssistantIntent.greeting:

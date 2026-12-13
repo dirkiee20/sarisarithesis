@@ -32,13 +32,16 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
     _StaffRoleOption(
       value: 'cashier',
       title: 'Cashier',
-      description: 'Can log in to the cashier app and record sales.',
+      description: 'Cashier app: sells, takes utang and runs their own shift. '
+          'Sees only their own shift\'s sales. No cost prices, profit, stock changes or reports.',
       icon: Icons.point_of_sale_rounded,
     ),
     _StaffRoleOption(
       value: 'manager',
       title: 'Manager',
-      description: 'Cashier app, plus stock changes, products and branch reports.',
+      description: 'Cashier app: everything a cashier does, plus products, prices, stock, '
+          'expenses, analytics and reports for their branch, and every shift in it. '
+          'Can be on shift alongside a cashier.',
       icon: Icons.manage_accounts_outlined,
     ),
   ];

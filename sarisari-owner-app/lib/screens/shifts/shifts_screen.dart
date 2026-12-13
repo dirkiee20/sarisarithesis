@@ -194,6 +194,7 @@ class _OpenShiftCard extends StatelessWidget {
             child: Text(s.cashierName,
                 style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary)),
           ),
+          if (s.isManagerShift) ...[const _ManagerTag(), const SizedBox(width: 8)],
           Text(durationLabel(s.length), style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary)),
         ]),
         const SizedBox(height: 4),
@@ -205,7 +206,10 @@ class _OpenShiftCard extends StatelessWidget {
         Row(children: [
           Expanded(
             child: Text(
-              'Sales so far show in the dashboard as they sync. The cash count happens when ${s.cashierName.split(' ').first} ends the shift.',
+              s.totalsUpdatedAt == null
+                  ? 'No sales reported yet. The cash count happens when ${s.cashierName.split(' ').first} ends the shift.'
+                  : '${s.transactionCount} sales · ${peso(s.salesTotal)} so far (cash ${peso(s.cashSales)}, GCash ${peso(s.gcashSales)}). '
+                      'The cash count happens when ${s.cashierName.split(' ').first} ends the shift.',
               style: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.textMuted, height: 1.35),
             ),
           ),
@@ -261,8 +265,14 @@ class _ClosedShiftTile extends StatelessWidget {
         child: ExpansionTile(
           tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
           childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-          title: Text(s.cashierName,
-              style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: OwnerTheme.textPrimary)),
+          title: Row(children: [
+            Flexible(
+              child: Text(s.cashierName,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600, color: OwnerTheme.textPrimary)),
+            ),
+            if (s.isManagerShift) ...[const SizedBox(width: 6), const _ManagerTag()],
+          ]),
           subtitle: Text(
             [if (showBranch) s.branchName, whenLabel(s.startedAt), durationLabel(s.length)].join(' · '),
             style: GoogleFonts.inter(fontSize: 11.5, color: OwnerTheme.textSecondary),
@@ -335,4 +345,19 @@ class _Message extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// Marks a manager's shift (a manager and a cashier can be on shift together).
+class _ManagerTag extends StatelessWidget {
+  const _ManagerTag();
+
+  @override
+  Widget build(BuildContext context) {
+    const color = Color(0xFF4F46E5);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20)),
+      child: Text('Manager', style: GoogleFonts.inter(fontSize: 10.5, fontWeight: FontWeight.w700, color: color)),
+    );
+  }
 }

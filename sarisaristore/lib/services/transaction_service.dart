@@ -62,6 +62,8 @@ class TransactionService {
 
     // Other phones in the branch see the new stock within seconds.
     LiveSyncService.instance.kick();
+    // A manager or the owner sees this shift's running sales.
+    ShiftService.instance.reportProgress();
     unawaited(_summarySyncService.syncToday());
     // Tell the cashier if this sale left a product low or out of stock.
     unawaited(AppAlerts.instance.afterSale(transactionItems.map((i) => i.productId)));

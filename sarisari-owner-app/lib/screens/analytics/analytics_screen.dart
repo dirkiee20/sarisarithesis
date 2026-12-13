@@ -6,6 +6,7 @@ import '../../core/analytics_export.dart';
 import '../../core/branch_scope.dart';
 import '../../core/owner_data_service.dart';
 import '../../core/report_file.dart';
+import '../../widgets/report_preview.dart';
 import '../../core/report_service.dart' show ReportRange;
 import '../../theme/owner_theme.dart';
 import '../../widgets/branch_switcher.dart';
@@ -214,34 +215,47 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     AnalyticsReportType.customer: Icons.people_outline,
   };
 
+  /// Builds the report and shows it on screen first; the file is saved only
+  /// when the owner taps Download in the preview.
   Future<void> _export(AnalyticsReportType type, ReportRange range) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _exporting = true);
+    String content;
+    String fileName;
     try {
       final data = await const AnalyticsExport().load(type, range);
-      final content = AnalyticsExport.build(type, data);
+      content = AnalyticsExport.build(type, data);
       final branch = BranchScope.instance.selectedId == null ? null : BranchScope.instance.selectedLabel;
-      final saved = await saveReportFile(content, AnalyticsExport.fileName(type, range, branch: branch));
-      messenger.showSnackBar(SnackBar(
-        content: Text('${type.title} ready. ${saved.where}'),
-        backgroundColor: OwnerTheme.accent,
-        duration: const Duration(seconds: 6),
-        action: saved.canShare
-            ? SnackBarAction(
-                label: 'Share',
-                textColor: Colors.white,
-                onPressed: () => shareReportText(content, '${type.title}, ${range.description}'),
-              )
-            : null,
-      ));
+      fileName = AnalyticsExport.fileName(type, range, branch: branch);
     } catch (e) {
       messenger.showSnackBar(SnackBar(
-        content: Text(OwnerDataService.errorMessage(e, fallback: 'Could not export the report.')),
+        content: Text(OwnerDataService.errorMessage(e, fallback: 'Could not build the report.')),
         backgroundColor: OwnerTheme.error,
       ));
+      return;
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ReportPreviewScreen(
+        content: content,
+        fileName: fileName,
+        accent: OwnerTheme.accent,
+        onDownload: () async {
+          final saved = await saveReportFile(content, fileName);
+          return '${type.title} ready. ${saved.where}';
+        },
+        onShare: shareSupported
+            ? () async {
+                final shared = await shareReportText(content, '${type.title}, ${range.description}');
+                if (!shared) {
+                  messenger.showSnackBar(const SnackBar(content: Text('Sharing is not available here. Use Download.')));
+                }
+              }
+            : null,
+      ),
+    ));
   }
 
   List<FlSpot> get _revenueData => _spots('revenue');

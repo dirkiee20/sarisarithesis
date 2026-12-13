@@ -104,10 +104,25 @@ async function ensureLiveSchema() {
       seq BIGINT NOT NULL DEFAULT nextval('live_change_seq')
     )
   `);
-  // One cashier at a time per branch.
+  // Whose drawer the shift is: a cashier's, or a manager's (the owner selling
+  // at the counter counts as a manager). One of each can be open per branch.
   await pool.query(`
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_one_open
-    ON shifts(branch_id) WHERE status = 'open'
+    ALTER TABLE shifts ADD COLUMN IF NOT EXISTS shift_kind TEXT NOT NULL DEFAULT 'cashier'
+  `);
+  await pool.query(`
+    DO $$ BEGIN
+      ALTER TABLE shifts ADD CONSTRAINT shifts_kind_check CHECK (shift_kind IN ('cashier', 'manager'));
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$
+  `);
+  // Running totals the phone on shift reports, so a manager or the owner can
+  // see an open shift's sales before it ends.
+  await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS totals_updated_at TIMESTAMPTZ');
+  // Was one open shift per branch; now one cashier and one manager.
+  await pool.query('DROP INDEX IF EXISTS idx_shifts_one_open');
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_one_open_per_kind
+    ON shifts(branch_id, shift_kind) WHERE status = 'open'
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_shifts_branch_time ON shifts(tenant_id, branch_id, started_at DESC)');
 

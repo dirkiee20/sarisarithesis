@@ -15,6 +15,9 @@ class SavedReport {
   final bool canShare;
 }
 
+/// Whether this device can pass a report to other apps.
+bool get shareSupported => Platform.isAndroid;
+
 const MethodChannel _channel = MethodChannel('com.sarisaripro/browser');
 
 Future<Directory> _reportsFolder() async {

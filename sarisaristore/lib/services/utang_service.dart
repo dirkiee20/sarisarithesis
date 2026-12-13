@@ -429,5 +429,6 @@ class UtangService {
       final db = await _db;
       await db.transaction(write);
     }
+    if (shiftId != null) ShiftService.instance.reportProgress();
   }
 }

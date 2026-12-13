@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -19,9 +20,15 @@ class ShiftInfo {
     required this.cashierName,
     required this.openingCash,
     required this.startedAt,
+    this.shiftKind = 'cashier',
   });
 
   final String id;
+
+  /// 'cashier' or 'manager' (the owner selling counts as a manager). One of
+  /// each can be on shift in a branch at the same time.
+  final String shiftKind;
+  bool get isManagerShift => shiftKind == 'manager';
   final String? userId;
   final String cashierName;
   final double openingCash;
@@ -33,6 +40,7 @@ class ShiftInfo {
         cashierName: '${json['cashier_name'] ?? 'Cashier'}',
         openingCash: _num(json['opening_cash']),
         startedAt: DateTime.tryParse('${json['started_at']}')?.toLocal() ?? DateTime.now(),
+        shiftKind: json['shift_kind'] == 'manager' ? 'manager' : 'cashier',
       );
 
   Map<String, dynamic> toJson() => {
@@ -41,6 +49,7 @@ class ShiftInfo {
         'cashier_name': cashierName,
         'opening_cash': openingCash,
         'started_at': startedAt.toIso8601String(),
+        'shift_kind': shiftKind,
       };
 }
 
@@ -90,9 +99,14 @@ class ShiftTotals {
       };
 }
 
-/// One cashier per branch at a time. A cashier starts a shift (after the
-/// phone has pulled the branch's latest stock), sells, then ends it by
-/// counting the drawer. The next cashier can only start after that.
+/// Per branch, one cashier and one manager can be on shift at the same time,
+/// each on their own phone with their own drawer. A person starts a shift
+/// (after the phone has pulled the branch's latest stock), sells, then ends
+/// it by counting the drawer. The next cashier can only start after the
+/// previous cashier's shift ends (the same for managers).
+///
+/// While on shift the phone reports its running totals, so a manager or the
+/// owner can see the shift's sales and end it for the person if needed.
 class ShiftService extends ChangeNotifier {
   ShiftService._();
   static final ShiftService instance = ShiftService._();
@@ -138,6 +152,9 @@ class ShiftService extends ChangeNotifier {
     final server = shift == null ? null : ShiftInfo.fromJson(shift);
     if (server != null && server.userId == context.userId) {
       if (_mine?.id != server.id) _save(server);
+      // Keep the server's running totals fresh (at most once a minute here).
+      final last = _lastReport;
+      if (last == null || DateTime.now().difference(last) > const Duration(minutes: 1)) reportProgress();
     } else if (_mine != null) {
       _save(null);
     } else {
@@ -215,6 +232,30 @@ class ShiftService extends ChangeNotifier {
     );
   }
 
+  DateTime? _lastReport;
+  Timer? _reportTimer;
+
+  /// Sends this shift's running totals to the server a moment after a sale,
+  /// utang entry or payout (several in a row are sent once). Ignores
+  /// failures: the next sale or pull tries again.
+  void reportProgress({Duration delay = const Duration(seconds: 2)}) {
+    if (_mine == null) return;
+    _reportTimer?.cancel();
+    _reportTimer = Timer(delay, _sendProgress);
+  }
+
+  Future<void> _sendProgress() async {
+    final shift = _mine;
+    if (shift == null) return;
+    _lastReport = DateTime.now();
+    try {
+      final t = await totals(shift);
+      await apiClient.post('/live/shifts/${shift.id}/progress', data: {'totals': t.toJson()});
+    } catch (e) {
+      debugPrint('Shift totals not sent yet: $e');
+    }
+  }
+
   /// Ends the shift with the counted cash. Sends any waiting sales first so
   /// the next cashier starts with the right stock. Returns the server's
   /// closed shift (expected cash and difference).
@@ -243,6 +284,7 @@ class ShiftService extends ChangeNotifier {
   /// Tests: forget in-memory state (as if the app restarted).
   @visibleForTesting
   void resetForTesting() {
+    _reportTimer?.cancel();
     _mine = null;
     _loaded = false;
   }
