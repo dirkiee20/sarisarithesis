@@ -14,11 +14,11 @@ import '../presentation/checkout_screen/checkout_screen.dart';
 import '../presentation/expenses_screen/expenses_screen.dart';
 import '../presentation/account_screen/account_screen.dart';
 import '../presentation/shift/shift_screen.dart';
+import '../presentation/customers/customers_screen.dart';
+import '../core/cart_handoff.dart';
 import '../presentation/utang/utang_screen.dart';
 import '../presentation/receipt/receipt_screen.dart';
 import '../presentation/sales_history/sales_history_screen.dart';
-import '../presentation/customers/customers_screen.dart';
-import '../core/cart_handoff.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -35,11 +35,11 @@ class AppRoutes {
   static const String checkout = '/checkout';
   static const String expenses = '/expenses';
   static const String account = '/account';
+  static const String customers = '/customers';
   static const String shift = '/shift';
   static const String utang = '/utang';
   static const String sales = '/sales';
   static const String receipt = '/receipt';
-  static const String customers = '/customers';
 
   static Map<String, WidgetBuilder> routes = _framed({
     initial: (context) => const SplashScreen(),
@@ -55,12 +55,12 @@ class AppRoutes {
     expenses: (context) => const ExpensesScreen(),
     account: (context) => const AccountScreen(),
     shift: (context) => const ShiftScreen(),
-    utang: (context) => const UtangScreen(),
-    sales: (context) => const SalesHistoryScreen(),
     customers: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;
       return CustomersScreen(initialQuery: args is String ? args : '');
     },
+    utang: (context) => const UtangScreen(),
+    sales: (context) => const SalesHistoryScreen(),
     receipt: (context) {
       final args = ModalRoute.of(context)?.settings.arguments;
       final id = args is Map ? args['transactionId'] : args;
@@ -112,8 +112,8 @@ class AppRoutes {
     checkout: 960,
     expenses: 1040,
     shift: 860,
-    sales: 860,
     customers: 860,
+    sales: 860,
     receipt: 640,
     cashierAssistant: 860,
   };
