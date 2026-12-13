@@ -118,6 +118,7 @@ export const api = {
     const qs = new URLSearchParams(params).toString();
     return request(`/api/admin/tenants/${id}/tax-summary${qs ? `?${qs}` : ''}`);
   },
+  getInvoice: (paymentId) => request(`/api/admin/payments/${paymentId}/invoice`),
   getTaxSettings: () => request('/api/admin/settings/tax'),
   saveTaxSettings: (data) =>
     request('/api/admin/settings/tax', { method: 'PUT', body: JSON.stringify(data) }),

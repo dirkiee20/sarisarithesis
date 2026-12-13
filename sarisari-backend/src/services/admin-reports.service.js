@@ -1,9 +1,11 @@
 const pool = require('../config/database');
 const { getPlan } = require('../config/plans');
-const { PENALTY_ACTIONS, getViolationRule } = require('../config/policies');
+const { PENALTY_ACTIONS, TAX_TYPES, getViolationRule } = require('../config/policies');
 const { getDateRange } = require('./summary.service');
 const { latestInventoryAggregateSql } = require('./branch-scope');
 const { DAYS_OVERDUE_SQL, describeBilling } = require('./enforcement.service');
+const { describePurpose } = require('./billing.service');
+const { invoiceNumber } = require('./invoice.service');
 const { estimateTax, getTaxSettings, round2 } = require('./tax.service');
 
 function httpError(status, message) {
@@ -302,16 +304,20 @@ const REPORTS = {
         filter = `AND p.tenant_id = $${params.length}`;
       }
       const result = await pool.query(
-        `SELECT p.*, t.business_name
+        `SELECT p.*, t.business_name, t.tin, s.purpose, s.from_tier
          FROM subscription_payments p
          JOIN tenants t ON t.id = p.tenant_id
+         LEFT JOIN payment_submissions s ON s.payment_id = p.id
          WHERE p.paid_at::date BETWEEN $1 AND $2 ${filter}
          ORDER BY p.paid_at DESC`,
         params
       );
       const rows = result.rows.map((p) => ({
         paid_at: p.paid_at,
+        invoice: invoiceNumber(p.id),
         store: p.business_name,
+        store_tin: p.tin || '',
+        purpose: p.purpose ? describePurpose(p) : `${getPlan(p.tier).name} payment`,
         plan: getPlan(p.tier).name,
         months: p.months,
         coverage: `${toDateKey(p.period_start)} to ${toDateKey(p.period_end)}`,
@@ -323,7 +329,8 @@ const REPORTS = {
       }));
       return {
         columns: [
-          date('paid_at', 'Date paid'), text('store', 'Store'), text('plan', 'Plan'),
+          date('paid_at', 'Date paid'), text('invoice', 'Invoice'), text('store', 'Store'),
+          text('store_tin', 'Store TIN'), text('purpose', 'Purpose'), text('plan', 'Plan'),
           number('months', 'Months'), text('coverage', 'Period covered'),
           text('method', 'Method'), text('reference', 'Reference'),
           money('net_amount', 'Net of VAT'), money('vat_amount', 'VAT'), money('amount', 'Total paid'),
@@ -332,6 +339,70 @@ const REPORTS = {
         totals: Object.fromEntries(
           ['months', 'net_amount', 'vat_amount', 'amount'].map((k) => [k, sumColumn(rows, k)])
         ),
+      };
+    },
+  },
+
+  subscription_vat: {
+    title: 'Subscription sales and VAT by month',
+    description: 'What stores paid for their plans each month, split into sales before VAT and the VAT collected, for the platform’s own tax filing.',
+    usesPeriod: true,
+    async build({ startDate, endDate, tenantId }) {
+      const params = [startDate, endDate];
+      let filter = '';
+      if (tenantId) {
+        params.push(tenantId);
+        filter = `AND p.tenant_id = $${params.length}`;
+      }
+      const [result, settings] = await Promise.all([
+        pool.query(
+          `SELECT TO_CHAR(DATE_TRUNC('month', p.paid_at::date), 'YYYY-MM') AS month,
+                  COUNT(*)::int AS payments,
+                  COUNT(DISTINCT p.tenant_id)::int AS stores,
+                  COALESCE(SUM(p.net_amount), 0)::float AS net_amount,
+                  COALESCE(SUM(p.vat_amount), 0)::float AS vat_amount,
+                  COALESCE(SUM(p.amount), 0)::float AS amount
+           FROM subscription_payments p
+           WHERE p.paid_at::date BETWEEN $1 AND $2 ${filter}
+           GROUP BY 1
+           ORDER BY 1`,
+          params
+        ),
+        getTaxSettings(),
+      ]);
+      const rows = result.rows.map((row) => {
+        const [year, month] = row.month.split('-').map(Number);
+        return {
+          month: new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+          quarter: `Q${Math.ceil(month / 3)} ${year}`,
+          payments: row.payments,
+          stores: row.stores,
+          net_amount: round2(row.net_amount),
+          vat_amount: round2(row.vat_amount),
+          amount: round2(row.amount),
+        };
+      });
+      const totals = Object.fromEntries(
+        ['payments', 'net_amount', 'vat_amount', 'amount'].map((k) => [k, sumColumn(rows, k)])
+      );
+      const vatRegistered = settings.platformTaxType !== 'non_vat';
+      const notes = vatRegistered
+        ? [
+            `The platform is VAT-registered. Output VAT for the period: ₱${totals.vat_amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })}. VAT is filed quarterly on ${TAX_TYPES.vat.form}; input VAT from the platform’s own purchases is not included here.`,
+          ]
+        : [
+            `The platform is Non-VAT, so no VAT was charged. Percentage tax at ${settings.percentageTaxRate}% of ₱${totals.amount.toLocaleString('en-PH', { minimumFractionDigits: 2 })} received would be ₱${round2((totals.amount * settings.percentageTaxRate) / 100).toLocaleString('en-PH', { minimumFractionDigits: 2 })}, filed on ${TAX_TYPES.non_vat.form}.`,
+          ];
+      notes.push('Estimates from recorded payments only. Confirm with an accountant before filing.');
+      return {
+        columns: [
+          text('month', 'Month'), text('quarter', 'Quarter'), number('payments', 'Payments'),
+          number('stores', 'Stores'), money('net_amount', 'Sales before VAT'),
+          money('vat_amount', 'VAT collected'), money('amount', 'Total received'),
+        ],
+        rows,
+        totals,
+        notes,
       };
     },
   },

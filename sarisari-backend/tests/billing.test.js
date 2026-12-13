@@ -50,7 +50,7 @@ test('upgrading from Free to Pro with a GCash reference', async () => {
 
   const sent = await pay(owner, { tier: 'pro', months: 1, method: 'gcash', reference: ref });
   assert.equal(sent.status, 201);
-  assert.equal(Number(sent.data.submission.amount), 299);
+  assert.equal(Number(sent.data.submission.amount), 334.88, '₱299 plus 12% VAT');
   assert.equal(sent.data.submission.status, 'pending');
   assert.equal((await pay(owner, { tier: 'pro', method: 'gcash', reference: `${ref}x` })).status, 409, 'second while pending');
 
@@ -68,7 +68,8 @@ test('upgrading from Free to Pro with a GCash reference', async () => {
 
   const history = await api('GET', '/api/subscription/payments', { token: owner.token });
   assert.equal(history.data.payments.length, 1);
-  assert.equal(Number(history.data.payments[0].vat_amount), 32.04, 'VAT inside ₱299 at 12%');
+  assert.equal(Number(history.data.payments[0].vat_amount), 35.88, '12% VAT added on top of ₱299');
+  assert.equal(Number(history.data.payments[0].net_amount), 299);
 
   assert.equal((await pay(owner, { tier: 'pro', method: 'gcash', reference: ref })).status, 409, 'reference reused');
 });
@@ -76,7 +77,7 @@ test('upgrading from Free to Pro with a GCash reference', async () => {
 test('a payment the admin cannot find is rejected with a reason', async () => {
   const owner = await registerStore(api, 'Reject');
   const sent = await pay(owner, { tier: 'pro', months: 2, method: 'bank transfer', reference: `BPI${unique()}` });
-  assert.equal(Number(sent.data.submission.amount), 598);
+  assert.equal(Number(sent.data.submission.amount), 669.76, 'two months of Pro plus VAT');
   const url = `/api/admin/payment-submissions/${sent.data.submission.id}/reject`;
   assert.equal((await api('POST', url, { token: admin, body: {} })).status, 400, 'reason required');
   assert.equal((await api('POST', url, { token: admin, body: { reason: 'No matching deposit in BPI.' } })).status, 200);

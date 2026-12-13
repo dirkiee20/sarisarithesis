@@ -48,7 +48,7 @@ test('a first payment is a new subscription, then renewals and upgrades are name
   const upgrade = await pay(owner, { tier: 'enterprise' });
   assert.equal(upgrade.status, 201);
   assert.equal(upgrade.data.submission.purpose, 'upgrade');
-  assert.equal(Number(upgrade.data.submission.amount), 999, 'an upgrade pays the full Enterprise price');
+  assert.equal(Number(upgrade.data.submission.amount), 1118.88, 'an upgrade pays the full Enterprise price plus VAT');
 });
 
 test('an upgrade starts a full Enterprise month when confirmed', async () => {
@@ -59,6 +59,7 @@ test('an upgrade starts a full Enterprise month when confirmed', async () => {
   assert.equal(info.data.purpose, 'upgrade');
   assert.equal(info.data.allowed, true);
   assert.equal(info.data.monthlyPrice, 999);
+  assert.equal(info.data.price.total, 1118.88);
 
   const sent = await pay(owner, { tier: 'enterprise' });
   await api('POST', `/api/admin/payment-submissions/${sent.data.submission.id}/confirm`, { token: admin });
