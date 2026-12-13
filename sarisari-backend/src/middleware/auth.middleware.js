@@ -36,6 +36,8 @@ const buildAuthenticate = ({ allowSuspendedOwner = false, allowInactiveOwner = f
     }
 
     const user = result.rows[0];
+    // Lets the sync monitor tie a refused sync (suspended store) to its store.
+    res.locals.authUser = { id: user.id, tenant_id: user.tenant_id, branch_id: user.branch_id };
 
     if (!user.is_active) {
       return res.status(403).json({ error: 'Account is deactivated' });
@@ -129,7 +131,7 @@ const authenticateAdmin = async (req, res, next) => {
     }
 
     const result = await pool.query(
-      `SELECT id, email, full_name, is_active FROM platform_admins WHERE id = $1`,
+      `SELECT id, email, full_name, is_active, role FROM platform_admins WHERE id = $1`,
       [decoded.adminId]
     );
 
@@ -145,6 +147,44 @@ const authenticateAdmin = async (req, res, next) => {
     }
     return res.status(401).json({ error: 'Invalid token' });
   }
+};
+
+/**
+ * Platform admin roles: super_admin may do everything; support may read
+ * subscribers and work support tickets. Usage: requireAdminRole('super_admin')
+ */
+const requireAdminRole = (...roles) => (req, res, next) => {
+  if (!req.admin) return res.status(401).json({ error: 'Authentication required' });
+  if (!roles.includes(req.admin.role || 'super_admin')) {
+    return res.status(403).json({
+      error: 'Only a super admin can do this.',
+      code: 'ADMIN_ROLE_REQUIRED',
+    });
+  }
+  next();
+};
+
+// What a support admin may change: support tickets, an owner's recovery
+// link (with an identity check written down), and their own password.
+const SUPPORT_ROLE_CHANGES = [
+  /^\/support(\/|$)/,
+  /^\/subscribers\/[^/]+\/recovery-link$/,
+  /^\/me\/password$/,
+];
+
+/**
+ * Support admins can read everything in the admin web but change only the
+ * things above; every other change needs a super admin.
+ */
+const limitSupportRole = (req, res, next) => {
+  if (!req.admin) return res.status(401).json({ error: 'Authentication required' });
+  if ((req.admin.role || 'super_admin') === 'super_admin') return next();
+  if (req.method === 'GET' || req.method === 'HEAD') return next();
+  if (SUPPORT_ROLE_CHANGES.some((pattern) => pattern.test(req.path))) return next();
+  return res.status(403).json({
+    error: 'Only a super admin can do this.',
+    code: 'ADMIN_ROLE_REQUIRED',
+  });
 };
 
 /**
@@ -189,6 +229,8 @@ module.exports = {
   authenticate,
   authenticateForBilling,
   authenticateAdmin,
+  requireAdminRole,
+  limitSupportRole,
   requireRole,
   requireTier,
 };

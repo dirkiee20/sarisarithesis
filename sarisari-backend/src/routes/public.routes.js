@@ -1,4 +1,5 @@
 const express = require('express');
+const { categoryFor } = require('../services/support.service');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
 const { asyncHandler } = require('../middleware/error.middleware');
@@ -141,10 +142,10 @@ router.post(
 
     const { name, email, topic = 'general', subject, message } = req.body;
     const result = await pool.query(
-      `INSERT INTO support_requests (name, email, topic, subject, message)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, topic, subject, status, created_at`,
-      [name, email, topic, subject, message]
+      `INSERT INTO support_requests (name, email, topic, category, source, subject, message, last_activity_at)
+       VALUES ($1, $2, $3, $4, 'website', $5, $6, NOW())
+       RETURNING id, ticket_no, topic, subject, status, created_at`,
+      [name, email, topic, categoryFor(topic), subject, message]
     );
 
     res.status(201).json({

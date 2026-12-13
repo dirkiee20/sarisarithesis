@@ -17,6 +17,7 @@ const {
 } = require('../services/tax.service');
 const { buildInvoice, invoiceNumber } = require('../services/invoice.service');
 const { scansThisMonth } = require('./stock-recognition.routes');
+const { categoryFor } = require('../services/support.service');
 const {
   PAYMENT_METHODS,
   getBillingSettings,
@@ -404,7 +405,7 @@ router.get(
   '/support',
   asyncHandler(async (req, res) => {
     const result = await pool.query(
-      `SELECT id, topic, subject, message, status, created_at
+      `SELECT id, ticket_no, topic, category, priority, subject, message, status, created_at, resolution_remarks
        FROM support_requests
        WHERE tenant_id = $1
        ORDER BY created_at DESC LIMIT 20`,
@@ -426,10 +427,10 @@ router.post(
       });
     }
     const result = await pool.query(
-      `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, subject, message)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id, topic, subject, status, created_at`,
-      [req.tenantId, req.user.id, req.user.full_name, req.user.email, topic, subject, message]
+      `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, category, source, subject, message, last_activity_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'customer_portal', $7, $8, NOW())
+       RETURNING id, ticket_no, topic, subject, status, created_at`,
+      [req.tenantId, req.user.id, req.user.full_name, req.user.email, topic, categoryFor(topic), subject, message]
     );
     res.status(201).json({
       ticket: result.rows[0],

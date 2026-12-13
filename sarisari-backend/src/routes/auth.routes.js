@@ -386,15 +386,15 @@ router.post(
       // Support inbox. The admin can send the owner a fresh reset link from
       // there. One open request per account is enough.
       await pool.query(
-        `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, subject, message)
-         SELECT u.tenant_id, u.id, u.full_name, u.email, 'password_reset',
+        `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, category, source, subject, message)
+         SELECT u.tenant_id, u.id, u.full_name, u.email, 'password_reset', 'account', 'forgot_password',
                 'Password reset requested',
                 'Requested from the Forgot password page. Send this person a reset link.'
          FROM users u
          WHERE u.id = $1
            AND NOT EXISTS (
              SELECT 1 FROM support_requests s
-             WHERE s.user_id = u.id AND s.topic = 'password_reset' AND s.status <> 'resolved'
+             WHERE s.user_id = u.id AND s.topic = 'password_reset' AND s.status NOT IN ('resolved', 'closed')
            )`,
         [user.id]
       );

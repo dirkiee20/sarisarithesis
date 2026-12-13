@@ -49,8 +49,14 @@ test('forgot password: the admin sends a one-time reset link', async () => {
   assert.equal((await login(api, owner.email, owner.password)).status, 401, 'old password still works');
   assert.equal((await login(api, owner.email, 'newpass456')).status, 200);
 
-  const resolved = await api('PATCH', `/api/admin/support/${mine[0].id}`, { token: admin, body: { status: 'resolved' } });
-  assert.equal(resolved.data.request.status, 'resolved');
+  // Resolving needs remarks on what was done.
+  const noRemarks = await api('PATCH', `/api/admin/support/${mine[0].id}`, { token: admin, body: { status: 'resolved' } });
+  assert.equal(noRemarks.status, 422);
+  const resolved = await api('PATCH', `/api/admin/support/${mine[0].id}`, {
+    token: admin,
+    body: { status: 'resolved', resolutionRemarks: 'Sent a reset link; the owner signed in again.' },
+  });
+  assert.equal(resolved.data.ticket.status, 'resolved');
 });
 
 test('only admins can read the inbox', async () => {
