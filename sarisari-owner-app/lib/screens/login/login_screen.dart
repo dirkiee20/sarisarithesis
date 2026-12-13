@@ -8,6 +8,8 @@ import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
 import '../../core/api_client.dart';
 import 'package:dio/dio.dart';
+import '../../core/responsive.dart';
+import '../../widgets/owner_logo_mark.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -115,6 +117,147 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    final form = Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Welcome back',
+              style: GoogleFonts.inter(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: OwnerTheme.textPrimary)),
+          SizedBox(height: 0.5.h),
+          Text('Sign in to your owner account',
+              style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: OwnerTheme.textSecondary)),
+          SizedBox(height: 3.h),
+          if (_error != null) ...[
+            _ErrorBanner(message: _error!),
+            SizedBox(height: 2.h),
+          ],
+          _Label('Email Address'),
+          SizedBox(height: 0.8.h),
+          TextFormField(
+            controller: _emailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            style: GoogleFonts.inter(
+                fontSize: 14, color: OwnerTheme.textPrimary),
+            decoration: InputDecoration(
+              hintText: 'you@yourstore.com',
+              hintStyle: GoogleFonts.inter(
+                  color: OwnerTheme.textMuted, fontSize: 14),
+              prefixIcon: const Icon(Icons.email_outlined,
+                  color: Color(0xFF94A3B8), size: 20),
+            ),
+            validator: (v) {
+              if (v == null || v.trim().isEmpty) {
+                return 'Email required';
+              }
+              if (!v.contains('@')) {
+                return 'Enter valid email';
+              }
+              return null;
+            },
+          ),
+          SizedBox(height: 2.h),
+          _Label('Password'),
+          SizedBox(height: 0.8.h),
+          TextFormField(
+            controller: _passwordCtrl,
+            obscureText: _obscure,
+            style: GoogleFonts.inter(
+                fontSize: 14, color: OwnerTheme.textPrimary),
+            decoration: InputDecoration(
+              hintText: 'Enter your password',
+              hintStyle: GoogleFonts.inter(
+                  color: OwnerTheme.textMuted, fontSize: 14),
+              prefixIcon: const Icon(
+                  Icons.lock_outline_rounded,
+                  color: Color(0xFF94A3B8),
+                  size: 20),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  color: const Color(0xFF94A3B8),
+                  size: 20,
+                ),
+                onPressed: () =>
+                    setState(() => _obscure = !_obscure),
+              ),
+            ),
+            validator: (v) {
+              if (v == null || v.isEmpty) {
+                return 'Password required';
+              }
+              return null;
+            },
+          ),
+          SizedBox(height: 3.h),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: ElevatedButton(
+              onPressed: _loading ? null : _login,
+              child: _loading
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          valueColor: AlwaysStoppedAnimation(
+                              Colors.white)),
+                    )
+                  : Text('Sign In',
+                      style: GoogleFonts.inter(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700)),
+            ),
+          ),
+          SizedBox(height: 2.h),
+          Center(
+            child: TextButton(
+              onPressed: _loading
+                  ? null
+                  : () => Navigator.of(context)
+                      .pushNamed(AppRoutes.register),
+              child: Text(
+                'Create an owner account',
+                style: GoogleFonts.inter(
+                  color: OwnerTheme.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (useDesktopSignIn(context)) {
+      return DesktopSignInLayout(
+        logo: const OwnerLogoMark(),
+        title: 'SariSari Pro',
+        subtitle: 'Owner Dashboard',
+        headline: 'All your branches, sales and staff in one place.',
+        features: const [
+          SignInFeature(Icons.insights_rounded,
+              'Sales, profit and reports for every branch'),
+          SignInFeature(Icons.badge_outlined,
+              'Add staff and manage their cashier accounts'),
+          SignInFeature(Icons.receipt_long_outlined,
+              'Keep track of expenses, utang and shifts'),
+        ],
+        panelColors: const [Color(0xFF4F46E5), Color(0xFF312E81)],
+        footer: 'SariSari Pro • Owner v1.0',
+        form: form,
+      );
+    }
+
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(gradient: OwnerTheme.headerGradient),
@@ -176,126 +319,7 @@ class _LoginScreenState extends State<LoginScreen>
                         ],
                       ),
                       padding: EdgeInsets.all(6.w),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Welcome back',
-                                style: GoogleFonts.inter(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w700,
-                                    color: OwnerTheme.textPrimary)),
-                            SizedBox(height: 0.5.h),
-                            Text('Sign in to your owner account',
-                                style: GoogleFonts.inter(
-                                    fontSize: 13,
-                                    color: OwnerTheme.textSecondary)),
-                            SizedBox(height: 3.h),
-                            if (_error != null) ...[
-                              _ErrorBanner(message: _error!),
-                              SizedBox(height: 2.h),
-                            ],
-                            _Label('Email Address'),
-                            SizedBox(height: 0.8.h),
-                            TextFormField(
-                              controller: _emailCtrl,
-                              keyboardType: TextInputType.emailAddress,
-                              style: GoogleFonts.inter(
-                                  fontSize: 14, color: OwnerTheme.textPrimary),
-                              decoration: InputDecoration(
-                                hintText: 'you@yourstore.com',
-                                hintStyle: GoogleFonts.inter(
-                                    color: OwnerTheme.textMuted, fontSize: 14),
-                                prefixIcon: const Icon(Icons.email_outlined,
-                                    color: Color(0xFF94A3B8), size: 20),
-                              ),
-                              validator: (v) {
-                                if (v == null || v.trim().isEmpty) {
-                                  return 'Email required';
-                                }
-                                if (!v.contains('@')) {
-                                  return 'Enter valid email';
-                                }
-                                return null;
-                              },
-                            ),
-                            SizedBox(height: 2.h),
-                            _Label('Password'),
-                            SizedBox(height: 0.8.h),
-                            TextFormField(
-                              controller: _passwordCtrl,
-                              obscureText: _obscure,
-                              style: GoogleFonts.inter(
-                                  fontSize: 14, color: OwnerTheme.textPrimary),
-                              decoration: InputDecoration(
-                                hintText: 'Enter your password',
-                                hintStyle: GoogleFonts.inter(
-                                    color: OwnerTheme.textMuted, fontSize: 14),
-                                prefixIcon: const Icon(
-                                    Icons.lock_outline_rounded,
-                                    color: Color(0xFF94A3B8),
-                                    size: 20),
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    _obscure
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    color: const Color(0xFF94A3B8),
-                                    size: 20,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => _obscure = !_obscure),
-                                ),
-                              ),
-                              validator: (v) {
-                                if (v == null || v.isEmpty) {
-                                  return 'Password required';
-                                }
-                                return null;
-                              },
-                            ),
-                            SizedBox(height: 3.h),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 52,
-                              child: ElevatedButton(
-                                onPressed: _loading ? null : _login,
-                                child: _loading
-                                    ? const SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2.5,
-                                            valueColor: AlwaysStoppedAnimation(
-                                                Colors.white)),
-                                      )
-                                    : Text('Sign In',
-                                        style: GoogleFonts.inter(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700)),
-                              ),
-                            ),
-                            SizedBox(height: 2.h),
-                            Center(
-                              child: TextButton(
-                                onPressed: _loading
-                                    ? null
-                                    : () => Navigator.of(context)
-                                        .pushNamed(AppRoutes.register),
-                                child: Text(
-                                  'Create an owner account',
-                                  style: GoogleFonts.inter(
-                                    color: OwnerTheme.primary,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: form,
                     ),
 
                     SizedBox(height: 4.h),

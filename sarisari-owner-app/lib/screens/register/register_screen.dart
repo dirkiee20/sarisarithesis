@@ -11,6 +11,8 @@ import '../../core/branch_scope.dart';
 import '../../core/tax_service.dart';
 import '../../widgets/tax_type_picker.dart';
 import '../../theme/owner_theme.dart';
+import '../../core/responsive.dart';
+import '../../widgets/owner_logo_mark.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -242,6 +244,108 @@ class _RegisterScreenState extends State<RegisterScreen>
 
   @override
   Widget build(BuildContext context) {
+    final form = Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _StepIndicator(currentStep: _step),
+          SizedBox(height: 2.8.h),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: _buildStep(),
+          ),
+          if (_error != null) ...[
+            SizedBox(height: 2.h),
+            _ErrorBanner(message: _error!),
+          ],
+          SizedBox(height: 3.h),
+          _ActionRow(
+            step: _step,
+            lastStep: _lastStep,
+            loading: _loading,
+            onBack: _previousStep,
+            onNext: _nextStep,
+            onRegister: _register,
+            registerLabel: _selectedTier == 'free'
+                ? 'Create Account'
+                : 'Create Account & Pay',
+          ),
+        ],
+      ),
+    );
+
+    if (useDesktopSignIn(context)) {
+      return DesktopSignInLayout(
+        logo: const OwnerLogoMark(),
+        title: 'SariSari Pro',
+        subtitle: 'Owner Dashboard',
+        headline: 'Set up your store and start selling today.',
+        features: const [
+          SignInFeature(Icons.storefront_outlined,
+              'Add your store, products and branches'),
+          SignInFeature(Icons.badge_outlined,
+              'Give your staff their own cashier accounts'),
+          SignInFeature(Icons.workspace_premium_outlined,
+              'Start free, or pay by GCash, Maya or bank'),
+        ],
+        panelColors: const [Color(0xFF4F46E5), Color(0xFF312E81)],
+        footer: 'SariSari Pro • Owner v1.0',
+        formMaxWidth: 560,
+        form: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  onPressed: _loading ? null : _previousStep,
+                  icon: const Icon(Icons.arrow_back_rounded,
+                      color: OwnerTheme.textPrimary),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    'Create Owner Account',
+                    style: GoogleFonts.inter(
+                      color: OwnerTheme.textPrimary,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 52, top: 2, bottom: 24),
+              child: Text(
+                'Pick a plan. Paid plans are paid by GCash, Maya or bank.',
+                style: GoogleFonts.inter(
+                    color: OwnerTheme.textSecondary, fontSize: 13),
+              ),
+            ),
+            form,
+            const SizedBox(height: 16),
+            Center(
+              child: TextButton(
+                onPressed: _loading
+                    ? null
+                    : () => Navigator.of(context)
+                        .pushReplacementNamed(AppRoutes.login),
+                child: Text(
+                  'Already have an account? Sign in',
+                  style: GoogleFonts.inter(
+                    color: OwnerTheme.primary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(gradient: OwnerTheme.headerGradient),
@@ -270,36 +374,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                         ],
                       ),
                       padding: EdgeInsets.all(5.5.w),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _StepIndicator(currentStep: _step),
-                            SizedBox(height: 2.8.h),
-                            AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 220),
-                              child: _buildStep(),
-                            ),
-                            if (_error != null) ...[
-                              SizedBox(height: 2.h),
-                              _ErrorBanner(message: _error!),
-                            ],
-                            SizedBox(height: 3.h),
-                            _ActionRow(
-                              step: _step,
-                              lastStep: _lastStep,
-                              loading: _loading,
-                              onBack: _previousStep,
-                              onNext: _nextStep,
-                              onRegister: _register,
-                              registerLabel: _selectedTier == 'free'
-                                  ? 'Create Account'
-                                  : 'Create Account & Pay',
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: form,
                     ),
                     SizedBox(height: 2.5.h),
                     TextButton(

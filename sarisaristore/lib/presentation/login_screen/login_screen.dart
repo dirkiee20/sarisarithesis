@@ -10,6 +10,7 @@ import '../../core/api_client.dart';
 import '../../services/auth_service.dart';
 import '../../services/shift_service.dart';
 import 'package:dio/dio.dart';
+import '../../core/responsive.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -120,6 +121,141 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    final form = Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Staff & Cashier Login',
+            style: GoogleFonts.inter(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFF1E293B),
+            ),
+          ),
+          SizedBox(height: 0.5.h),
+          Text(
+            'Sign in to access the POS system',
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              color: const Color(0xFF64748B),
+            ),
+          ),
+          SizedBox(height: 3.h),
+
+          // Error banner
+          if (_errorMessage != null) ...[
+            _ErrorBanner(message: _errorMessage!),
+            SizedBox(height: 2.h),
+          ],
+
+          // Email field
+          _FieldLabel(label: 'Email Address'),
+          SizedBox(height: 0.8.h),
+          _StyledTextField(
+            controller: _emailCtrl,
+            hintText: 'you@yourstore.com',
+            keyboardType: TextInputType.emailAddress,
+            prefixIcon: Icons.email_outlined,
+            validator: (v) {
+              if (v == null || v.trim().isEmpty) {
+                return 'Email is required';
+              }
+              if (!v.contains('@'))
+                return 'Enter a valid email';
+              return null;
+            },
+          ),
+          SizedBox(height: 2.h),
+
+          // Password field
+          _FieldLabel(label: 'Password'),
+          SizedBox(height: 0.8.h),
+          _StyledTextField(
+            controller: _passwordCtrl,
+            hintText: 'Enter your password',
+            obscureText: _obscurePassword,
+            prefixIcon: Icons.lock_outline_rounded,
+            suffixIcon: IconButton(
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: const Color(0xFF94A3B8),
+                size: 20,
+              ),
+              onPressed: () => setState(
+                () => _obscurePassword = !_obscurePassword,
+              ),
+            ),
+            validator: (v) {
+              if (v == null || v.isEmpty) {
+                return 'Password is required';
+              }
+              return null;
+            },
+          ),
+
+          SizedBox(height: 1.h),
+
+          // Forgot password
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () {},
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: Size.zero,
+                tapTargetSize:
+                    MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                'Forgot password?',
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: const Color(0xFF4F46E5),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+
+          SizedBox(height: 3.h),
+
+          // Sign in button
+          _PrimaryButton(
+            label: _isLoading ? 'Signing in...' : 'Sign In',
+            isLoading: _isLoading,
+            onPressed: _isLoading ? null : _handleLogin,
+          ),
+        ],
+      ),
+    );
+
+    if (useDesktopSignIn(context)) {
+      return DesktopSignInLayout(
+        logo: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.asset('assets/images/app_logo.png', fit: BoxFit.cover),
+        ),
+        title: 'SariSari Pro',
+        subtitle: 'Cashier',
+        headline: 'Sell, restock and keep count, right from the counter.',
+        features: const [
+          SignInFeature(Icons.point_of_sale_rounded,
+              'Ring up sales paid in cash, GCash or on credit'),
+          SignInFeature(Icons.inventory_2_outlined,
+              'Keep stock counts and low-stock alerts up to date'),
+          SignInFeature(Icons.insights_rounded,
+              "See today's sales and profit at a glance"),
+        ],
+        panelColors: const [Color(0xFF1F6FD1), Color(0xFF1E3A8A)],
+        footer: 'Version 1.0.0 • SariSari Pro SaaS',
+        form: form,
+      );
+    }
+
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
       body: Container(
@@ -209,117 +345,7 @@ class _LoginScreenState extends State<LoginScreen>
                         ],
                       ),
                       padding: EdgeInsets.all(6.w),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Staff & Cashier Login',
-                              style: GoogleFonts.inter(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
-                                color: const Color(0xFF1E293B),
-                              ),
-                            ),
-                            SizedBox(height: 0.5.h),
-                            Text(
-                              'Sign in to access the POS system',
-                              style: GoogleFonts.inter(
-                                fontSize: 13,
-                                color: const Color(0xFF64748B),
-                              ),
-                            ),
-                            SizedBox(height: 3.h),
-
-                            // Error banner
-                            if (_errorMessage != null) ...[
-                              _ErrorBanner(message: _errorMessage!),
-                              SizedBox(height: 2.h),
-                            ],
-
-                            // Email field
-                            _FieldLabel(label: 'Email Address'),
-                            SizedBox(height: 0.8.h),
-                            _StyledTextField(
-                              controller: _emailCtrl,
-                              hintText: 'you@yourstore.com',
-                              keyboardType: TextInputType.emailAddress,
-                              prefixIcon: Icons.email_outlined,
-                              validator: (v) {
-                                if (v == null || v.trim().isEmpty) {
-                                  return 'Email is required';
-                                }
-                                if (!v.contains('@'))
-                                  return 'Enter a valid email';
-                                return null;
-                              },
-                            ),
-                            SizedBox(height: 2.h),
-
-                            // Password field
-                            _FieldLabel(label: 'Password'),
-                            SizedBox(height: 0.8.h),
-                            _StyledTextField(
-                              controller: _passwordCtrl,
-                              hintText: 'Enter your password',
-                              obscureText: _obscurePassword,
-                              prefixIcon: Icons.lock_outline_rounded,
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  color: const Color(0xFF94A3B8),
-                                  size: 20,
-                                ),
-                                onPressed: () => setState(
-                                  () => _obscurePassword = !_obscurePassword,
-                                ),
-                              ),
-                              validator: (v) {
-                                if (v == null || v.isEmpty) {
-                                  return 'Password is required';
-                                }
-                                return null;
-                              },
-                            ),
-
-                            SizedBox(height: 1.h),
-
-                            // Forgot password
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: () {},
-                                style: TextButton.styleFrom(
-                                  padding: EdgeInsets.zero,
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: Text(
-                                  'Forgot password?',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 13,
-                                    color: const Color(0xFF4F46E5),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                            SizedBox(height: 3.h),
-
-                            // Sign in button
-                            _PrimaryButton(
-                              label: _isLoading ? 'Signing in...' : 'Sign In',
-                              isLoading: _isLoading,
-                              onPressed: _isLoading ? null : _handleLogin,
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: form,
                     ),
 
                     SizedBox(height: 4.h),

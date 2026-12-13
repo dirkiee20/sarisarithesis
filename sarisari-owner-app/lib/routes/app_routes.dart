@@ -86,8 +86,13 @@ class AppRoutes {
       final backdrop = withoutSideNav.contains(name)
           ? const BoxDecoration(gradient: OwnerTheme.headerGradient)
           : null;
+      // Sign-in pages draw their own desktop layout on a wide screen.
+      final ownDesktopLayout = {login, register}.contains(name);
       return MapEntry(
-          name, (context) => PageFrame(maxWidth: maxWidth, backdrop: backdrop, child: builder(context)));
+          name,
+          (context) => ownDesktopLayout && useDesktopSignIn(context)
+              ? builder(context)
+              : PageFrame(maxWidth: maxWidth, backdrop: backdrop, child: builder(context)));
     });
   }
 

@@ -544,3 +544,204 @@ class _SideNav extends StatelessWidget {
     );
   }
 }
+
+/// True when a sign-in page should use its desktop layout: a browser or
+/// desktop app window at least [Breakpoints.sideNav] wide. Phones and
+/// tablets keep their own layout.
+bool useDesktopSignIn(BuildContext context) {
+  final bigScreenApp =
+      ResponsiveSizer.debugBrowserSizing ?? (kIsWeb || _isDesktop);
+  return bigScreenApp &&
+      MediaQuery.sizeOf(context).width >= Breakpoints.sideNav;
+}
+
+/// One line on the brand panel of [DesktopSignInLayout].
+class SignInFeature {
+  const SignInFeature(this.icon, this.text);
+
+  final IconData icon;
+  final String text;
+}
+
+/// Sign-in pages on a desktop screen: the brand on a coloured panel on the
+/// left, the form on a white page on the right.
+class DesktopSignInLayout extends StatelessWidget {
+  const DesktopSignInLayout({
+    super.key,
+    required this.logo,
+    required this.title,
+    required this.subtitle,
+    required this.headline,
+    required this.features,
+    required this.panelColors,
+    required this.footer,
+    required this.form,
+    this.formMaxWidth = 420,
+  });
+
+  final Widget logo;
+  final String title;
+  final String subtitle;
+  final String headline;
+  final List<SignInFeature> features;
+  final List<Color> panelColors;
+  final String footer;
+  final Widget form;
+  final double formMaxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    final wideGap = width >= 1200;
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: 5,
+            child: _BrandPanel(
+              logo: logo,
+              title: title,
+              subtitle: subtitle,
+              headline: headline,
+              features: features,
+              colors: panelColors,
+              footer: footer,
+              padding: wideGap ? 64 : 44,
+            ),
+          ),
+          Expanded(
+            flex: 6,
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                    horizontal: wideGap ? 64 : 40, vertical: 48),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: formMaxWidth),
+                  child: form,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BrandPanel extends StatelessWidget {
+  const _BrandPanel({
+    required this.logo,
+    required this.title,
+    required this.subtitle,
+    required this.headline,
+    required this.features,
+    required this.colors,
+    required this.footer,
+    required this.padding,
+  });
+
+  final Widget logo;
+  final String title;
+  final String subtitle;
+  final String headline;
+  final List<SignInFeature> features;
+  final List<Color> colors;
+  final String footer;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    const white = Colors.white;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: EdgeInsets.all(padding),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                minHeight: math.max(0, constraints.maxHeight - padding * 2)),
+            child: IntrinsicHeight(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(width: 48, height: 48, child: logo),
+                      const SizedBox(width: 14),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title,
+                                style: const TextStyle(
+                                    color: white,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800)),
+                            Text(subtitle,
+                                style: TextStyle(
+                                    color: white.withValues(alpha: 0.7),
+                                    fontSize: 13)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  const SizedBox(height: 40),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: Text(headline,
+                        style: const TextStyle(
+                            color: white,
+                            fontSize: 34,
+                            height: 1.2,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(height: 28),
+                  for (final f in features)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(f.icon, color: white, size: 20),
+                          ),
+                          const SizedBox(width: 14),
+                          Flexible(
+                            child: Text(f.text,
+                                style: TextStyle(
+                                    color: white.withValues(alpha: 0.88),
+                                    fontSize: 15,
+                                    height: 1.35)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const Spacer(),
+                  const SizedBox(height: 40),
+                  Text(footer,
+                      style: TextStyle(
+                          color: white.withValues(alpha: 0.5), fontSize: 12)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
