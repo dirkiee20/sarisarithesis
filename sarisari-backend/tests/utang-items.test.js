@@ -89,3 +89,34 @@ test('a payment goes to the oldest utang, and the entries list what is still unp
     );
   }
 });
+
+test('each utang product says whether it has a picture, so the apps can show it', async () => {
+  const entries = async () => {
+    const res = await api('GET', `/api/live/customers/${customerId}/entries`, { token: cashier });
+    assert.equal(res.status, 200);
+    return res.data.entries.filter((e) => e.entry_type === 'credit');
+  };
+  // No pictures yet.
+  for (const entry of await entries()) {
+    for (const item of entry.items) assert.equal(item.image_updated_at, null);
+  }
+
+  // The owner adds a picture to Pancit Canton (a saved line) and Coke (a rebuilt line).
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  for (const id of [canton, coke]) {
+    const put = await api('PUT', `/api/live/products/${id}/image`, {
+      token: owner.token,
+      body: { image: `data:image/png;base64,${png.toString('base64')}` },
+    });
+    assert.equal(put.status, 200, JSON.stringify(put.data));
+  }
+
+  const credits = await entries();
+  const fresh = credits.find((e) => e.reference === 'TXN-NEW-1');
+  const old = credits.find((e) => e.reference === 'TXN-OLD-1');
+  assert.ok(fresh.items[0].image_updated_at, 'saved line has no picture version');
+  assert.ok(old.items[0].image_updated_at, 'rebuilt line has no picture version');
+});
