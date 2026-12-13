@@ -5,6 +5,7 @@ import '../../core/money_format.dart';
 import '../../services/live/live_sync_service.dart';
 import '../../services/utang_service.dart';
 import '../../theme/app_theme.dart';
+import 'utang_line_tile.dart';
 
 String _peso(num v) => formatPeso(v);
 String _when(DateTime t) => formatDayTime(t);
@@ -177,6 +178,14 @@ class _CustomerScreenState extends State<CustomerScreen> {
   final _service = UtangService();
   Customer? _customer;
   List<CreditEntry> _entries = const [];
+  Map<String, List<UtangLine>> _localLines = const {};
+  Map<String, List<UtangLine>> _serverLines = const {};
+
+  /// Whether the server's product lines were fetched for the current entries
+  /// (null: not yet or still asking; false: the phone is offline).
+  bool? _serverOk;
+  String _serverAskedFor = '';
+  bool _asking = false;
 
   @override
   void initState() {
@@ -194,12 +203,90 @@ class _CustomerScreenState extends State<CustomerScreen> {
   Future<void> _load() async {
     final customer = await _service.customer(widget.customerId);
     final entries = await _service.entries(widget.customerId);
-    if (mounted) {
+    final local = await _service.localLines(entries);
+    if (!mounted) return;
+    setState(() {
+      _customer = customer;
+      _entries = entries;
+      _localLines = local;
+    });
+    _askServer();
+  }
+
+  /// Utang from the branch's other phones (and older utang) has no sale on
+  /// this phone, so its products come from the server. Asked once for each
+  /// set of entries, not on every sync.
+  Future<void> _askServer({bool force = false}) async {
+    final key = _entries.map((e) => e.id).join(',');
+    if (_asking || (!force && key == _serverAskedFor && _serverOk != false)) return;
+    _asking = true;
+    _serverAskedFor = key;
+    try {
+      final lines = await _service.serverLines(widget.customerId);
+      if (!mounted) return;
       setState(() {
-        _customer = customer;
-        _entries = entries;
+        _serverLines = lines;
+        _serverOk = true;
       });
+    } catch (_) {
+      if (mounted) setState(() => _serverOk = false);
+    } finally {
+      _asking = false;
     }
+  }
+
+  Widget _entryCard(CreditEntry e, Map<String, List<UtangLine>> lines) {
+    final products = e.isPayment ? const <UtangLine>[] : (lines[e.id] ?? const <UtangLine>[]);
+    String? missing;
+    if (!e.isPayment && products.isEmpty) {
+      missing = _serverOk == null
+          ? 'Loading the products…'
+          : _serverOk == true
+              ? 'The products for this utang were not recorded.'
+              : 'Connect to the internet to see the products.';
+    }
+    return Card(
+      margin: const EdgeInsets.only(bottom: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ListTile(
+          dense: true,
+          leading: Icon(
+            e.isPayment ? Icons.south_west_rounded : Icons.shopping_bag_outlined,
+            color: e.isPayment ? AppTheme.successLight : AppTheme.warningLight,
+          ),
+          title: Text(
+            e.isPayment
+                ? (e.paymentMethod == 'void' ? 'Sale voided' : 'Paid${e.paymentMethod == 'gcash' ? ' by GCash' : ''}')
+                : 'Bought on utang',
+            style: GoogleFonts.inter(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            [
+              _when(e.occurredAt),
+              if (e.cashierName != null) e.cashierName!,
+              if (!e.synced) 'not yet sent',
+            ].join(' · '),
+            style: GoogleFonts.inter(fontSize: 11.5),
+          ),
+          trailing: Text('${e.isPayment ? '−' : '+'}${_peso(e.amount)}',
+              style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w800,
+                  color: e.isPayment ? AppTheme.successLight : AppTheme.textPrimaryLight)),
+        ),
+        if (products.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Column(children: [for (final line in products) UtangLineTile(line: line)]),
+          ),
+        if (missing != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Text(missing,
+                style: GoogleFonts.inter(
+                    fontSize: 11.5, fontStyle: FontStyle.italic, color: AppTheme.textSecondaryLight)),
+          ),
+      ]),
+    );
   }
 
   Future<void> _pay() async {
@@ -216,12 +303,20 @@ class _CustomerScreenState extends State<CustomerScreen> {
   @override
   Widget build(BuildContext context) {
     final c = _customer;
+    final lines = mergeUtangLines(_localLines, _serverLines);
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
       appBar: AppBar(title: Text(c?.name ?? 'Customer')),
       body: c == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
+          : RefreshIndicator(
+              onRefresh: () async {
+                await LiveSyncService.instance.syncNow();
+                await _load();
+                await _askServer(force: true);
+              },
+              child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
               children: [
                 Container(
@@ -262,35 +357,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
                 if (_entries.isEmpty)
                   Text('Nothing yet.', style: GoogleFonts.inter(color: AppTheme.textSecondaryLight))
                 else
-                  ..._entries.map((e) => Card(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        child: ListTile(
-                          dense: true,
-                          leading: Icon(
-                            e.isPayment ? Icons.south_west_rounded : Icons.shopping_bag_outlined,
-                            color: e.isPayment ? AppTheme.successLight : AppTheme.warningLight,
-                          ),
-                          title: Text(
-                            e.isPayment
-                                ? (e.paymentMethod == 'void' ? 'Sale voided' : 'Paid${e.paymentMethod == 'gcash' ? ' by GCash' : ''}')
-                                : 'Bought on utang',
-                            style: GoogleFonts.inter(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Text(
-                            [
-                              _when(e.occurredAt),
-                              if (e.cashierName != null) e.cashierName!,
-                              if (!e.synced) 'not yet sent',
-                            ].join(' · '),
-                            style: GoogleFonts.inter(fontSize: 11.5),
-                          ),
-                          trailing: Text('${e.isPayment ? '−' : '+'}${_peso(e.amount)}',
-                              style: GoogleFonts.inter(
-                                  fontWeight: FontWeight.w800,
-                                  color: e.isPayment ? AppTheme.successLight : AppTheme.textPrimaryLight)),
-                        ),
-                      )),
+                  ..._entries.map((e) => _entryCard(e, lines)),
               ],
+              ),
             ),
     );
   }
