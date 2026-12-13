@@ -36,6 +36,7 @@ class AppRoutes {
   static const String account = '/account';
   static const String branches = '/branches';
   static const String billing = '/billing';
+  static const String plans = '/billing/plans';
   static const String shifts = '/shifts';
   static const String utang = '/utang';
   static const String tax = '/tax';
@@ -58,6 +59,7 @@ class AppRoutes {
     billing: (context) => BillingScreen(
           payTier: ModalRoute.of(context)?.settings.arguments as String?,
         ),
+    plans: (_) => const BillingScreen(openPlans: true),
     shifts: (_) => const ShiftsScreen(),
     utang: (_) => const ReceivablesScreen(),
     tax: (_) => const TaxSettingsScreen(),
@@ -75,6 +77,7 @@ class AppRoutes {
     addExpense: 720,
     account: 860,
     billing: 1080,
+    plans: 1080,
     tax: 760,
   };
 
@@ -127,7 +130,7 @@ class AppRoutes {
         icon: Icons.person_outline_rounded,
         activeIcon: Icons.person_rounded,
         route: account,
-        alsoFor: {billing, tax}),
+        alsoFor: {billing, plans, tax}),
   ];
 
   /// ... and the pages the dashboard's quick actions and Account open.

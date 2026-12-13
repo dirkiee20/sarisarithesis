@@ -10,11 +10,15 @@ import 'plans_screen.dart';
 
 /// The store's plan, what's due, how to pay, and past payments.
 class BillingScreen extends StatefulWidget {
-  const BillingScreen({super.key, this.payTier});
+  const BillingScreen({super.key, this.payTier, this.openPlans = false});
 
   /// When set (for example right after signing up for a paid plan), the
   /// pay screen for this tier opens as soon as billing has loaded.
   final String? payTier;
+
+  /// When true (Account > Plan & Upgrade), the plan picker opens as soon as
+  /// billing has loaded, and going back from it lands on billing.
+  final bool openPlans;
 
   @override
   State<BillingScreen> createState() => _BillingScreenState();
@@ -32,7 +36,12 @@ class _BillingScreenState extends State<BillingScreen> {
     super.initState();
     _load().then((_) {
       final tier = widget.payTier;
-      if (mounted && tier != null && _info != null) _pay(tier: tier);
+      if (!mounted || _info == null) return;
+      if (tier != null) {
+        _pay(tier: tier);
+      } else if (widget.openPlans) {
+        _changePlan();
+      }
     });
   }
 
@@ -240,6 +249,11 @@ class _PlanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isFree = info.tier == 'free';
+    // Nothing to pay while the period is paid. The button comes back when the
+    // due date is near (due soon, due today, late), or stays as "Payment sent"
+    // while a payment waits for confirmation.
+    final paidUp = info.state == 'current';
+    final showPay = !isFree && (!paidUp || info.hasPendingPayment);
     return Container(
       padding: EdgeInsets.all(4.w),
       decoration: BoxDecoration(
@@ -313,7 +327,8 @@ class _PlanCard extends StatelessWidget {
                     label: 'Next due date',
                     value: prettyDate(info.nextDueDate)),
                 _HeaderStat(
-                    label: 'Amount due', value: peso(info.monthlyPrice)),
+                    label: paidUp ? 'Next payment' : 'Amount due',
+                    value: peso(info.monthlyPrice)),
               ],
             ),
             const SizedBox(height: 12),
@@ -325,7 +340,7 @@ class _PlanCard extends StatelessWidget {
           const SizedBox(height: 16),
           Row(
             children: [
-              if (!isFree)
+              if (showPay)
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: info.hasPendingPayment ? null : onPay,
@@ -341,7 +356,7 @@ class _PlanCard extends StatelessWidget {
                     ),
                   ),
                 ),
-              if (!isFree) const SizedBox(width: 10),
+              if (showPay) const SizedBox(width: 10),
               Expanded(
                 // While a payment waits for confirmation the plan can't be
                 // changed. The disabled button keeps a readable label: the
