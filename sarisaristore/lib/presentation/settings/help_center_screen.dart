@@ -162,11 +162,11 @@ Future<void> showContactSupport(BuildContext context) async {
   final sent = wide
       ? await showDialog<String>(
           context: context,
-          builder: (_) => const Dialog(
-            insetPadding: EdgeInsets.all(24),
+          builder: (_) => Dialog(
+            insetPadding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: 520),
-              child: ContactSupportForm(),
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: const ContactSupportForm(),
             ),
           ),
         )
