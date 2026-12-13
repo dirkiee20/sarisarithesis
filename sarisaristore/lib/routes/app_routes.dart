@@ -57,8 +57,6 @@ class AppRoutes {
   static const Map<String, String> managerOnly = {
     addProduct: 'Adding products',
     editProduct: 'Editing products',
-    stockManagementTab: 'Stock',
-    analyticsTab: 'Analytics and reports',
     expenses: 'Expenses',
     branchShifts: 'Branch shifts',
   };

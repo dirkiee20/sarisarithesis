@@ -4,6 +4,7 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/analytics_range.dart';
 import '../../core/app_export.dart';
+import '../../core/staff_role.dart';
 import '../../widgets/cashier_assistant_bubble.dart';
 import '../../widgets/custom_bottom_bar.dart';
 import '../../widgets/custom_icon_widget.dart';
@@ -31,7 +32,12 @@ class AnalyticsTab extends StatefulWidget {
 class _AnalyticsTabState extends State<AnalyticsTab>
     with TickerProviderStateMixin {
   String _selectedPeriod = 'Today';
-  final List<String> _periods = ['Today', 'Week', 'Month', 'Year', 'Custom'];
+
+  /// A cashier sees today's sales only: revenue, payments, a sales trend and
+  /// top products. No profit, expenses or other days.
+  bool get _cashier => StaffRole.isCashier;
+  List<String> get _periods =>
+      _cashier ? const ['Today'] : const ['Today', 'Week', 'Month', 'Year', 'Custom'];
 
   /// The days picked for "Custom" (one day or a range).
   AnalyticsRange? _customRange;
@@ -82,31 +88,53 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   Future<void> _loadRealAnalyticsData() async {
     await _summarySyncService.syncToday(daysToSync: _syncDaysForPeriod());
 
+    if (_cashier) _selectedPeriod = 'Today';
+    final cashier = _cashier;
     final revenue =
         await _analyticsService.getRevenueForPeriod(_selectedPeriod);
-    final profit = await _analyticsService.getProfitForPeriod(_selectedPeriod);
-    final expenses =
-        await _analyticsService.getExpensesForPeriod(_selectedPeriod);
-    final netIncome =
-        await _analyticsService.getNetIncomeForPeriod(_selectedPeriod);
     final transactionCount =
         await _analyticsService.getTransactionCountForPeriod(_selectedPeriod);
-    final profitMargin =
-        await _analyticsService.getProfitMarginForPeriod(_selectedPeriod);
+    final profit = cashier ? 0.0 : await _analyticsService.getProfitForPeriod(_selectedPeriod);
+    final expenses = cashier
+        ? 0.0
+        : await _analyticsService.getExpensesForPeriod(_selectedPeriod);
+    final netIncome = cashier
+        ? 0.0
+        : await _analyticsService.getNetIncomeForPeriod(_selectedPeriod);
+    final profitMargin = cashier
+        ? 0.0
+        : await _analyticsService.getProfitMarginForPeriod(_selectedPeriod);
 
-    final profitTrends =
-        await _analyticsService.getProfitTrendsForPeriod(_selectedPeriod);
+    final profitTrends = cashier
+        ? await _analyticsService.getSalesTrendsForPeriod(_selectedPeriod)
+        : await _analyticsService.getProfitTrendsForPeriod(_selectedPeriod);
     final topProducts =
         await _analyticsService.getTopProductsForPeriod(_selectedPeriod);
-    final expenseCategories =
-        await _analyticsService.getExpensesByCategoryForPeriod(_selectedPeriod);
+    final expenseCategories = cashier
+        ? const <String, double>{}
+        : await _analyticsService.getExpensesByCategoryForPeriod(_selectedPeriod);
     final lowStockCount = await _analyticsService.getLowStockProductsCount();
     final paymentMethodAmounts = await _analyticsService
         .getPaymentMethodAmountsForPeriod(_selectedPeriod);
 
     if (!mounted) return;
     setState(() {
-      _metrics = [
+      _metrics = cashier
+          ? [
+              {
+                "title": "Revenue today",
+                "value": "₱${revenue.toStringAsFixed(2)}",
+                "subtitle": "$transactionCount sale${transactionCount == 1 ? '' : 's'}",
+              },
+              {
+                "title": "Average sale",
+                "value": transactionCount == 0
+                    ? "₱0.00"
+                    : "₱${(revenue / transactionCount).toStringAsFixed(2)}",
+                "subtitle": "Per sale today",
+              },
+            ]
+          : [
         {
           "title": "Revenue",
           "value": "₱${revenue.toStringAsFixed(2)}",
@@ -229,6 +257,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         scrolledUnderElevation: 0,
         centerTitle: false,
         actions: [
+          if (!_cashier)
           IconButton(
             onPressed: () => Navigator.pushNamed(context, '/expenses'),
             icon: CustomIconWidget(
@@ -256,11 +285,13 @@ class _AnalyticsTabState extends State<AnalyticsTab>
           slivers: [
             // Time Period Selector
             SliverToBoxAdapter(
-              child: TimePeriodSelectorWidget(
-                periods: _periods,
-                selectedPeriod: _selectedPeriod,
-                onPeriodChanged: _onPeriodChanged,
-              ),
+              child: _cashier
+                  ? const _CashierTodayBar()
+                  : TimePeriodSelectorWidget(
+                      periods: _periods,
+                      selectedPeriod: _selectedPeriod,
+                      onPeriodChanged: _onPeriodChanged,
+                    ),
             ),
 
             if (_isCustom)
@@ -306,10 +337,17 @@ class _AnalyticsTabState extends State<AnalyticsTab>
 
             // Profit Trend Chart
             SliverToBoxAdapter(
-              child: ProfitTrendChartWidget(
-                chartData: _getProfitTrendsForPeriod(),
-                period: _periodLabel,
-              ),
+              child: _cashier
+                  ? ProfitTrendChartWidget(
+                      chartData: _getProfitTrendsForPeriod(),
+                      period: _periodLabel,
+                      title: 'Sales trend',
+                      emptyText: 'No sales yet today',
+                    )
+                  : ProfitTrendChartWidget(
+                      chartData: _getProfitTrendsForPeriod(),
+                      period: _periodLabel,
+                    ),
             ),
 
             // Top Products Chart
@@ -321,9 +359,11 @@ class _AnalyticsTabState extends State<AnalyticsTab>
 
             // Expense Breakdown Chart
             SliverToBoxAdapter(
-              child: ExpenseBreakdownChartWidget(
-                expenseData: _expenseData,
-              ),
+              child: _cashier
+                  ? const _NoExpenseAuthorityNote()
+                  : ExpenseBreakdownChartWidget(
+                      expenseData: _expenseData,
+                    ),
             ),
 
             // Recent customers
@@ -352,6 +392,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   }
 
   void _onPeriodChanged(String period) {
+    if (_cashier) return;
     if (period == 'Custom') {
       _pickCustomRange();
       return;
@@ -365,6 +406,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   /// Asks for one day or a date range, then shows the figures for it.
   /// Cancelling keeps whatever period was showing.
   Future<void> _pickCustomRange() async {
+    if (_cashier) return;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final firstDate = DateTime(2020);
@@ -522,11 +564,24 @@ class _AnalyticsTabState extends State<AnalyticsTab>
               padding: EdgeInsets.symmetric(horizontal: 4.w),
               children: [
                 _buildReportOption(
-                  'Sales Report',
-                  'Detailed sales analysis and trends',
+                  _cashier ? "Today's Sales Report" : 'Sales Report',
+                  _cashier
+                      ? 'Revenue, payments and top products for today'
+                      : 'Detailed sales analysis and trends',
                   'bar_chart',
                   () => _generateReport('Sales'),
                 ),
+                if (_cashier)
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 2.w, vertical: 1.h),
+                    child: Text(
+                      'Other reports are for your manager or the store owner.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFF7F8C8D),
+                      ),
+                    ),
+                  ),
+                if (!_cashier) ...[
                 _buildReportOption(
                   'Profit & Loss Report',
                   'Complete financial overview',
@@ -545,6 +600,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
                   'people',
                   () => _generateReport('Customer'),
                 ),
+                ],
               ],
             ),
           ),
@@ -611,6 +667,10 @@ class _AnalyticsTabState extends State<AnalyticsTab>
       String fileName;
       const extension = 'csv';
 
+      // A cashier's only report is today's sales.
+      if (_cashier && reportType != 'Sales') {
+        throw Exception('Only today\'s sales report is available to a cashier.');
+      }
       switch (reportType) {
         case 'Sales':
           reportContent = await _generateSalesReport();
@@ -689,13 +749,25 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         await _analyticsService.getRevenueForPeriod(_selectedPeriod);
     final transactionCount =
         await _analyticsService.getTransactionCountForPeriod(_selectedPeriod);
-    final profit = await _analyticsService.getProfitForPeriod(_selectedPeriod);
+    final cashier = _cashier;
+    final profit = cashier ? 0.0 : await _analyticsService.getProfitForPeriod(_selectedPeriod);
 
     buffer.writeln('SUMMARY:');
     buffer.writeln('Total Revenue: ₱${revenue.toStringAsFixed(2)}');
     buffer.writeln('Total Transactions: $transactionCount');
-    buffer.writeln('Total Profit: ₱${profit.toStringAsFixed(2)}');
+    if (!cashier) buffer.writeln('Total Profit: ₱${profit.toStringAsFixed(2)}');
     buffer.writeln('');
+
+    if (cashier) {
+      final payments = await _analyticsService
+          .getPaymentMethodAmountsForPeriod(_selectedPeriod);
+      buffer.writeln('PAYMENTS:');
+      buffer.writeln('Method,Amount');
+      payments.forEach((method, amount) {
+        buffer.writeln('"$method","₱${amount.toStringAsFixed(2)}"');
+      });
+      buffer.writeln('');
+    }
 
     // Top products
     final topProducts =
@@ -707,11 +779,12 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     }
     buffer.writeln('');
 
-    // Profit trends
-    final profitTrends =
-        await _analyticsService.getProfitTrendsForPeriod(_selectedPeriod);
-    buffer.writeln('PROFIT TRENDS:');
-    buffer.writeln('Period,Profit Amount');
+    // Profit trends (sales trends for a cashier, who doesn't see profit)
+    final profitTrends = cashier
+        ? await _analyticsService.getSalesTrendsForPeriod(_selectedPeriod)
+        : await _analyticsService.getProfitTrendsForPeriod(_selectedPeriod);
+    buffer.writeln(cashier ? 'SALES TRENDS:' : 'PROFIT TRENDS:');
+    buffer.writeln(cashier ? 'Period,Sales Amount' : 'Period,Profit Amount');
     for (final trend in profitTrends) {
       buffer.writeln(
           '"${trend['label']}","₱${(trend['value'] as double).toStringAsFixed(2)}"');
@@ -871,6 +944,62 @@ class _CustomRangeBar extends StatelessWidget {
             key: const Key('custom-range-change'),
             onPressed: onChange,
             child: const Text('Change'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown to a cashier in place of the period buttons.
+class _CashierTodayBar extends StatelessWidget {
+  const _CashierTodayBar();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(4.w, 12, 4.w, 12),
+      child: Row(
+        children: [
+          const Icon(Icons.today_outlined, size: 18, color: Color(0xFF3498DB)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Today. Other days are for your manager or the owner.',
+              style: GoogleFonts.inter(fontSize: 13, color: AppTheme.textSecondaryLight),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown to a cashier where managers see the expense breakdown.
+class _NoExpenseAuthorityNote extends StatelessWidget {
+  const _NoExpenseAuthorityNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.dividerLight),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.lock_outline, size: 20, color: Color(0xFF7F8C8D)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              "Expenses: a cashier doesn't have the authority to record an "
+              'expense. Ask your manager or the store owner to record it.',
+              style: GoogleFonts.inter(fontSize: 13, height: 1.4, color: AppTheme.textPrimaryLight),
+            ),
           ),
         ],
       ),

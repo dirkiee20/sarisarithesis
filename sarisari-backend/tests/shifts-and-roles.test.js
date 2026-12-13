@@ -63,10 +63,14 @@ test('a cashier cannot add or change products, but their sales are kept', async 
   assert.equal(restockByManager.data.results[0].ok, true);
 });
 
-test('a cashier cannot list expenses or their totals', async () => {
+test('a cashier cannot list or record expenses', async () => {
   assert.equal((await api('GET', '/api/expenses', { token: cashier })).status, 403);
   assert.equal((await api('GET', '/api/expenses/summary/period', { token: cashier })).status, 403);
   assert.equal((await api('GET', '/api/expenses', { token: manager })).status, 200);
+  const paid = await api('POST', '/api/expenses', { token: cashier, body: { title: 'Ice', amount: 20 } });
+  assert.equal(paid.status, 403);
+  const byManager = await api('POST', '/api/expenses', { token: manager, body: { title: 'Ice', amount: 20 } });
+  assert.equal(byManager.status, 201);
 });
 
 let cashierShift, managerShift;

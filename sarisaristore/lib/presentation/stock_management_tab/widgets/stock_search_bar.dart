@@ -207,7 +207,8 @@ class _StockSearchBarState extends State<StockSearchBar> {
               ),
               const SizedBox(width: 8),
 
-              // Quick actions button
+              // Quick actions button (hidden when the user can't change stock)
+              if (widget.onBulkUpdate != null || widget.onExportReport != null || widget.onLowStockSettings != null)
               GestureDetector(
                 onTap: () => _showQuickActions(context),
                 child: Container(
@@ -297,6 +298,7 @@ class _StockSearchBarState extends State<StockSearchBar> {
             const SizedBox(height: 14),
 
             // Action items
+            if (widget.onBulkUpdate != null)
             _buildActionItem(
               'Bulk Stock Update',
               'Update multiple products at once',
@@ -306,6 +308,7 @@ class _StockSearchBarState extends State<StockSearchBar> {
                 widget.onBulkUpdate?.call();
               },
             ),
+            if (widget.onExportReport != null)
             _buildActionItem(
               'Export Stock Report',
               'Download current stock levels',
@@ -315,6 +318,7 @@ class _StockSearchBarState extends State<StockSearchBar> {
                 widget.onExportReport?.call();
               },
             ),
+            if (widget.onLowStockSettings != null)
             _buildActionItem(
               'Low Stock Alert Settings',
               'Configure reorder level alerts',

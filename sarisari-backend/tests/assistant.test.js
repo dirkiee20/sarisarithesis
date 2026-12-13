@@ -102,24 +102,79 @@ test('a spelling mistake still finds the customer', async () => {
   assert.equal(res.data.outputs[0].matches[0]?.customer_id, customerId);
 });
 
-test('cashiers do not get branch sales, profit, cash counts or other branches', async () => {
+const manilaToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+const sendSummary = async (token, deviceId, revenue, profit, product) => {
+  const res = await api('POST', '/api/summaries/cashier', {
+    token,
+    body: {
+      summaryDate: manilaToday(),
+      deviceId,
+      sales: { transactionCount: 2, grossRevenue: revenue, netRevenue: revenue, totalCost: revenue - profit, grossProfit: profit },
+      paymentBreakdown: { cash: revenue },
+      productSummaries: [{ productName: product, category: 'Snacks', unitsSold: 2, salesRevenue: revenue, grossProfit: profit, sellingPrice: revenue / 2 }],
+    },
+  });
+  assert.ok([200, 201].includes(res.status), JSON.stringify(res.data));
+};
+
+test('a cashier gets only their own sales for today, with no profit, costs or expenses', async () => {
+  await sendSummary(cashier, 'cashier-phone', 300, 90, 'Cashier Chips');
+  await sendSummary(owner.token, 'owner-phone', 1000, 400, 'Owner Soda');
+  // The owner also has a shift, which the cashier must not see.
+  await api('POST', '/api/live/shifts/start', { token: owner.token, body: { deviceId: crypto.randomUUID(), openingCash: 0 } });
+
   const res = await ask(cashier, [
     { tool: 'get_sales_summary', input: { period: 'today' } },
+    { tool: 'get_sales_summary', input: { period: 'this_week' } },
+    { tool: 'get_payment_mix', input: {} },
+    { tool: 'top_products', input: {} },
+    { tool: 'top_products', input: { period: 'this_month' } },
     { tool: 'get_shift_cash', input: {} },
+    { tool: 'get_expenses', input: {} },
+    { tool: 'get_stock_history', input: { name: 'Ligo' } },
     { tool: 'compare_branches', input: {} },
+    { tool: 'get_product_stock', input: { name: 'Ligo' } },
   ]);
-  assert.equal(res.status, 200);
-  const [sales, shifts, branches] = res.data.outputs;
-  assert.match(sales.error, /not available/);
-  assert.equal('gross_profit' in sales, false);
-  assert.match(shifts.error, /not available/);
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  const [today, week, payments, top, topMonth, shifts, expenses, history, branches, stock] = res.data.outputs;
+
+  assert.equal(today.revenue, 300, JSON.stringify(today));
+  assert.equal('gross_profit' in today, false);
+  assert.equal('compared_with' in today, false);
+  assert.match(week.error, /only see today/);
+
+  assert.ok(!JSON.stringify(payments).includes('1000'), JSON.stringify(payments));
+  assert.ok(!JSON.stringify(payments).includes('1300'), JSON.stringify(payments));
+
+  const names = JSON.stringify(top);
+  assert.ok(names.includes('Cashier Chips'), names);
+  assert.ok(!names.includes('Owner Soda'), names);
+  assert.ok(!/profit/i.test(names), names);
+  assert.match(topMonth.error, /only see today/);
+
+  assert.ok(shifts.shifts.length >= 1, JSON.stringify(shifts));
+  for (const s of shifts.shifts) assert.equal(s.cashier, 'Cashier Ben');
+
+  assert.match(expenses.error, /not available/);
+  assert.match(history.error, /not available/);
   assert.match(branches.error, /not available/);
+  assert.ok(!/cost/i.test(JSON.stringify(stock)), JSON.stringify(stock));
 
   const other = await ask(cashier, [], { branchId: crypto.randomUUID() });
   assert.equal(other.status, 403);
 
   const ownerSales = await ask(owner.token, [{ tool: 'get_sales_summary', input: { period: 'this_week' } }]);
   assert.equal(typeof ownerSales.data.outputs[0].gross_profit, 'number');
+  assert.equal(ownerSales.data.outputs[0].revenue, 1300);
+});
+
+test('the cashier briefing shows only their own sales today', async () => {
+  const res = await api('GET', '/api/assistant/briefing', { token: cashier });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.match(res.data.summary, /Your sales today/);
+  assert.ok(!res.data.summary.includes('1,300') && !res.data.summary.includes('1300'), res.data.summary);
 });
 
 test('the restock forecast finds the product about to run out', async () => {

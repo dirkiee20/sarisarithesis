@@ -14,6 +14,7 @@ import '../../services/product_service.dart';
 import '../../services/file_service.dart';
 import '../../services/barcode_scanner_service.dart';
 import '../../core/feature_flags.dart';
+import '../../core/staff_role.dart';
 import '../photo_restock/photo_restock_screen.dart';
 import './widgets/stock_adjustment_modal.dart';
 import './widgets/stock_filter_chips.dart';
@@ -242,9 +243,10 @@ class _StockManagementTabState extends State<StockManagementTab>
                 _sortBy = sortBy;
               });
             },
-            onBulkUpdate: _showBulkUpdateDialog,
-            onExportReport: _exportStockReport,
-            onLowStockSettings: _showLowStockSettings,
+            // A cashier can look at stock but not change it.
+            onBulkUpdate: viewOnly ? null : _showBulkUpdateDialog,
+            onExportReport: viewOnly ? null : _exportStockReport,
+            onLowStockSettings: viewOnly ? null : _showLowStockSettings,
           ),
 
           // Filter chips
@@ -258,8 +260,10 @@ class _StockManagementTabState extends State<StockManagementTab>
             filterCounts: filterCounts,
           ),
 
+          if (viewOnly) const _ViewOnlyNote(),
+
           // Multi-select toolbar
-          if (_isMultiSelectMode)
+          if (_isMultiSelectMode && !viewOnly)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(
@@ -319,10 +323,11 @@ class _StockManagementTabState extends State<StockManagementTab>
                         return StockItemCard(
                           product: product,
                           isSelected: isSelected,
-                          onTap: () => _handleProductTap(product.id!),
-                          onStockAdjustment: () =>
-                              _showStockAdjustmentModal(product),
-                          onReorder: () => _quickCheckout(product),
+                          onTap: viewOnly ? null : () => _handleProductTap(product.id!),
+                          onStockAdjustment: viewOnly
+                              ? null
+                              : () => _showStockAdjustmentModal(product),
+                          onReorder: viewOnly ? null : () => _quickCheckout(product),
                         );
                       },
                     ),
@@ -336,6 +341,7 @@ class _StockManagementTabState extends State<StockManagementTab>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
+            if (viewOnly) const Spacer() else
             ScaleTransition(
               scale: _fabAnimation,
               child: FloatingActionButton.extended(
@@ -358,7 +364,7 @@ class _StockManagementTabState extends State<StockManagementTab>
                 ),
               ),
             ),
-            if (FeatureFlags.photoRestock) ...[
+            if (FeatureFlags.photoRestock && !viewOnly) ...[
               const Spacer(),
               ScaleTransition(
                 scale: _fabAnimation,
@@ -398,6 +404,9 @@ class _StockManagementTabState extends State<StockManagementTab>
       ),
     );
   }
+
+  /// Cashiers see stock levels but can't change them.
+  bool get viewOnly => StaffRole.isCashier;
 
   List<ProductModel> _getFilteredProducts() {
     List<ProductModel> filtered = List.from(_products);
@@ -974,7 +983,7 @@ class _StockManagementTabState extends State<StockManagementTab>
               SnackBar(
                 content: Text('Product not found for barcode: $scannedBarcode'),
                 backgroundColor: AppTheme.warningLight,
-                action: SnackBarAction(
+                action: viewOnly ? null : SnackBarAction(
                   label: 'Add Product',
                   textColor: Colors.white,
                   onPressed: () {
@@ -1150,7 +1159,9 @@ class _StockManagementTabState extends State<StockManagementTab>
             Text(
               filtering
                   ? 'Try a different search or filter.'
-                  : 'Tap Add Product to start your inventory.',
+                  : viewOnly
+                      ? 'Your manager or the owner adds products.'
+                      : 'Tap Add Product to start your inventory.',
               style: GoogleFonts.inter(
                 fontSize: 12.5,
                 color: AppTheme.textSecondaryLight,
@@ -1163,6 +1174,36 @@ class _StockManagementTabState extends State<StockManagementTab>
     );
   }
 
+}
+
+/// Tells a cashier that the Stock tab is for looking only.
+class _ViewOnlyNote extends StatelessWidget {
+  const _ViewOnlyNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppTheme.primaryLight.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.visibility_outlined, size: 18, color: AppTheme.primaryLight),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'View only. Ask your manager or the owner to restock or adjust stock.',
+              style: GoogleFonts.inter(fontSize: 12.5, color: AppTheme.textPrimaryLight),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _BulkStockUpdateDialog extends StatefulWidget {

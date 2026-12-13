@@ -7,8 +7,9 @@ const { itemsForEntries, openCredits } = require('./utang-items');
  *
  * Every lookup runs with the asker's own scope: a cashier or manager sees
  * their own branch only, an owner sees the branch picked in the app or all
- * branches. Money that only owners and managers see (cost, profit, expenses,
- * cash counts) is not offered to cashiers at all. Nothing here writes to the
+ * branches. Money that only owners and managers see (cost, profit, expenses, other
+ * staff's shifts) is not offered to cashiers at all; a cashier gets only today's
+ * own sales, payments and top products, and their own shifts. Nothing here writes to the
  * database.
  *
  * Each tool returns { data, card? , action? }. `data` goes to the model;
@@ -129,6 +130,26 @@ function branchFilter(ctx, params, column = 'branch_id') {
 
 function isStaff(ctx) {
   return STAFF.includes(ctx.user.role);
+}
+
+/**
+ * A cashier sees only today's sales, and only their own (what the cashier
+ * app's Analytics tab shows them). Any other period is refused here, not just
+ * in the model's instructions. Returns the period to use.
+ */
+function cashierPeriod(ctx, period) {
+  if (isStaff(ctx)) return period;
+  if (period && period !== 'today') {
+    throw toolError('A cashier can only see today\'s sales. Other days, profit and expenses are for a manager or the owner.');
+  }
+  return 'today';
+}
+
+/** SQL filter that keeps a cashier to their own sales and shifts; pushes the param. */
+function ownSalesFilter(ctx, params, column = 'cashier_user_id') {
+  if (isStaff(ctx)) return '';
+  params.push(ctx.user.id);
+  return `AND ${column} = $${params.length}`;
 }
 
 // ── Names ────────────────────────────────────────────────────────────────────
@@ -353,7 +374,7 @@ async function listCustomersOwing(ctx, { sort = 'balance', limit = 10 } = {}) {
 
 async function salesTotals(ctx, start, end) {
   const params = [ctx.tenantId, start, end];
-  const filter = branchFilter(ctx, params);
+  const filter = `${branchFilter(ctx, params)} ${ownSalesFilter(ctx, params)}`;
   const result = await pool.query(
     `SELECT COALESCE(SUM(net_revenue), 0)::float AS revenue,
             COALESCE(SUM(gross_profit), 0)::float AS gross_profit,
@@ -379,12 +400,37 @@ function change(now, before) {
 }
 
 async function getSalesSummary(ctx, { period = 'today', start_date: s, end_date: e } = {}) {
-  const range = periodRange(period, s, e);
+  const range = periodRange(cashierPeriod(ctx, period), s, e);
+  const staff = isStaff(ctx);
+  if (!staff) {
+    // A cashier gets today's own sales, with no profit and no other day.
+    const now = await salesTotals(ctx, range.start, range.end);
+    const data = {
+      period: range.label,
+      from: range.start,
+      to: range.end,
+      whose: 'your own sales',
+      revenue: money(now.revenue),
+      transactions: now.transactions,
+      items_sold: now.items_sold,
+      average_sale: now.transactions ? money(now.revenue / now.transactions) : 0,
+      latest_report_at: now.latest_report_at,
+      note: now.reports
+        ? 'Your sales today, from your phone\'s report; sales not synced yet are not counted.'
+        : 'No sales reported from your phone today yet.',
+    };
+    return {
+      data,
+      card: {
+        type: 'sales', period: range.label, revenue: data.revenue, transactions: data.transactions,
+        grossProfit: null, previousRevenue: null, changePercent: null,
+      },
+    };
+  }
   const [now, before] = await Promise.all([
     salesTotals(ctx, range.start, range.end),
     salesTotals(ctx, range.previous.start, range.previous.end),
   ]);
-  const staff = isStaff(ctx);
   const data = {
     period: range.label,
     from: range.start,
@@ -422,7 +468,7 @@ async function getSalesSummary(ctx, { period = 'today', start_date: s, end_date:
 }
 
 async function getPaymentMix(ctx, { period = 'today', start_date: s, end_date: e } = {}) {
-  const range = periodRange(period, s, e);
+  const range = periodRange(cashierPeriod(ctx, period), s, e);
   const t = await salesTotals(ctx, range.start, range.end);
   const total = t.cash + t.gcash + t.credit + t.other;
   const pct = (v) => (total ? Math.round((v / total) * 1000) / 10 : 0);
@@ -437,10 +483,10 @@ async function getPaymentMix(ctx, { period = 'today', start_date: s, end_date: e
   };
 }
 
-async function topProducts(ctx, { period = 'this_week', start_date: s, end_date: e, by = 'revenue', order = 'top', limit = 5 } = {}) {
-  const range = periodRange(period, s, e);
+async function topProducts(ctx, { period, start_date: s, end_date: e, by = 'revenue', order = 'top', limit = 5 } = {}) {
+  const range = periodRange(cashierPeriod(ctx, period || (isStaff(ctx) ? 'this_week' : 'today')), s, e);
   const params = [ctx.tenantId, range.start, range.end];
-  const filter = branchFilter(ctx, params);
+  const filter = `${branchFilter(ctx, params)} ${ownSalesFilter(ctx, params)}`;
   const sortKey = by === 'units' ? 'units' : 'revenue';
   const direction = order === 'bottom' ? 'ASC' : 'DESC';
   params.push(Math.max(1, Math.min(20, Number(limit) || 5)));
@@ -653,7 +699,8 @@ async function getStockHistory(ctx, { name, days = 14 } = {}) {
 
 async function getShiftCash(ctx, { date } = {}) {
   const params = [ctx.tenantId];
-  const filter = branchFilter(ctx, params, 's.branch_id');
+  // A cashier sees only their own shifts.
+  const filter = `${branchFilter(ctx, params, 's.branch_id')} ${ownSalesFilter(ctx, params, 's.user_id')}`;
   let dayFilter = '';
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
     params.push(date, TIMEZONE);
@@ -872,23 +919,24 @@ const TOOLS = [
   },
   {
     name: 'get_sales_summary',
-    description: 'Sales for a period: revenue, number of sales, items sold, average sale, gross profit, and the same numbers for the period before for comparison.',
-    // Cashiers see only their own shift's sales, in the app's shift screen.
-    roles: STAFF,
+    description: 'Sales for a period: revenue, number of sales, items sold, average sale, gross profit, and the same numbers for the period before for comparison. For a cashier: today only, their own sales, with no profit and no comparison.',
+    // A cashier gets today's own sales only (see cashierPeriod), like the
+    // cashier app's Analytics tab.
+    roles: EVERYONE,
     input_schema: { type: 'object', properties: periodProps },
     run: getSalesSummary,
   },
   {
     name: 'get_payment_mix',
-    description: 'How sales were paid in a period: cash, GCash, utang and other, in pesos and percent.',
-    roles: STAFF,
+    description: 'How sales were paid in a period: cash, GCash, utang and other, in pesos and percent. For a cashier: today only, their own sales.',
+    roles: EVERYONE,
     input_schema: { type: 'object', properties: periodProps },
     run: getPaymentMix,
   },
   {
     name: 'top_products',
-    description: 'Best or slowest selling products in a period, by revenue or units.',
-    roles: STAFF,
+    description: 'Best or slowest selling products in a period, by revenue or units. For a cashier: today only, their own sales, with no profit.',
+    roles: EVERYONE,
     input_schema: {
       type: 'object',
       properties: {
@@ -934,8 +982,8 @@ const TOOLS = [
   },
   {
     name: 'get_shift_cash',
-    description: 'Cashier shifts and their cash count: opening cash, expected cash, counted cash, and whether the drawer was short or over. Give date (YYYY-MM-DD) for one day, or leave it out for the latest shifts.',
-    roles: STAFF,
+    description: 'Cashier shifts and their cash count: opening cash, expected cash, counted cash, and whether the drawer was short or over. Give date (YYYY-MM-DD) for one day, or leave it out for the latest shifts. A cashier gets only their own shifts.',
+    roles: EVERYONE,
     input_schema: { type: 'object', properties: { date: { type: 'string' } } },
     run: getShiftCash,
   },

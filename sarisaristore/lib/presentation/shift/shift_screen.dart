@@ -367,15 +367,18 @@ class _OnShiftState extends State<_OnShift> {
         if (t != null) _TotalsCard(totals: t),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              key: const Key('shift-pay-out'),
-              onPressed: _payOut,
-              icon: const Icon(Icons.payments_outlined),
-              label: const Text('Paid from drawer'),
+          // Recording expenses is for a manager or the owner.
+          if (StaffRole.canManage) ...[
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const Key('shift-pay-out'),
+                onPressed: _payOut,
+                icon: const Icon(Icons.payments_outlined),
+                label: const Text('Paid from drawer'),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
+            const SizedBox(width: 10),
+          ],
           Expanded(
             child: OutlinedButton.icon(
               key: const Key('shift-share-summary'),

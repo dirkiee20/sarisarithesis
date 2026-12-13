@@ -2,6 +2,7 @@ import '../data/repositories/transaction_repository.dart';
 import '../data/repositories/product_repository.dart';
 import '../data/repositories/expense_repository.dart';
 import '../core/analytics_range.dart';
+import '../data/models/transaction_model.dart';
 
 /// Service for Analytics business logic
 class AnalyticsService {
@@ -125,7 +126,15 @@ class AnalyticsService {
 
   /// Get profit trends for period (daily/weekly/monthly)
   Future<List<Map<String, dynamic>>> getProfitTrendsForPeriod(
-      String period) async {
+      String period) =>
+      _trendsForPeriod(period, (t) => t.totalProfit);
+
+  /// Sales (money taken in) over the period, for people who don't see profit.
+  Future<List<Map<String, dynamic>>> getSalesTrendsForPeriod(String period) =>
+      _trendsForPeriod(period, (t) => t.totalAmount);
+
+  Future<List<Map<String, dynamic>>> _trendsForPeriod(
+      String period, double Function(TransactionModel) amountOf) async {
     final dateRange = _getDateRangeForPeriod(period);
     final transactions =
         await _transactionRepository.getTransactionsByDateRange(
@@ -139,7 +148,7 @@ class AnalyticsService {
       final byKey = <String, double>{};
       for (final transaction in transactions) {
         final key = custom.trendKey(transaction.transactionDate);
-        byKey[key] = (byKey[key] ?? 0) + transaction.totalProfit;
+        byKey[key] = (byKey[key] ?? 0) + amountOf(transaction);
       }
       final keys = byKey.keys.toList()..sort();
       return [
@@ -153,7 +162,7 @@ class AnalyticsService {
     for (final transaction in transactions) {
       final dateKey = _getDateKey(transaction.transactionDate, period);
       dailyProfit[dateKey] =
-          (dailyProfit[dateKey] ?? 0) + transaction.totalProfit;
+          (dailyProfit[dateKey] ?? 0) + amountOf(transaction);
     }
 
     // Convert to list format

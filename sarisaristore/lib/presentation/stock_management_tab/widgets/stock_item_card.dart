@@ -34,7 +34,7 @@ class StockItemCard extends StatelessWidget {
       margin: EdgeInsets.fromLTRB(4.w, 0, 4.w, 8),
       child: Slidable(
         key: ValueKey(product.id),
-        startActionPane: ActionPane(
+        startActionPane: onStockAdjustment == null ? null : ActionPane(
           motion: const ScrollMotion(),
           children: [
             SlidableAction(
@@ -47,7 +47,7 @@ class StockItemCard extends StatelessWidget {
             ),
           ],
         ),
-        endActionPane: ActionPane(
+        endActionPane: onReorder == null ? null : ActionPane(
           motion: const ScrollMotion(),
           children: [
             SlidableAction(
@@ -62,7 +62,7 @@ class StockItemCard extends StatelessWidget {
         ),
         child: GestureDetector(
           onTap: onTap,
-          onLongPress: () => onTap?.call(),
+          onLongPress: onTap == null ? null : () => onTap?.call(),
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
             decoration: BoxDecoration(

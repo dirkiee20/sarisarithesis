@@ -9,6 +9,7 @@ import RestockRecommendationsPanel from '@/components/RestockRecommendationsPane
 import TenantProducts from '@/components/tenant/TenantProducts';
 import TenantBilling from '@/components/tenant/TenantBilling';
 import TenantTax from '@/components/tenant/TenantTax';
+import RoleComparison from '@/components/RoleComparison';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import { BILLING_BADGES } from '@/lib/format';
@@ -337,6 +338,8 @@ export default function TenantDetailPage() {
             </table>
           </div>
         </div>
+
+        <RoleComparison collapsible />
       </>)}
 
       {showDelete && (
