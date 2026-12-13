@@ -286,14 +286,29 @@ class _PlanCard extends StatelessWidget {
                 ),
               if (!isFree) const SizedBox(width: 10),
               Expanded(
+                // While a payment waits for confirmation the plan can't be
+                // changed. The disabled button keeps a readable label: the
+                // default disabled text colour is dark and vanished on this
+                // dark card, leaving an empty outline.
                 child: OutlinedButton(
                   onPressed: info.hasPendingPayment ? null : onChangePlan,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
-                    side:
-                        BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+                    disabledForegroundColor:
+                        Colors.white.withValues(alpha: 0.6),
+                  ).copyWith(
+                    side: WidgetStateProperty.resolveWith((states) =>
+                        BorderSide(
+                            color: Colors.white.withValues(
+                                alpha: states.contains(WidgetState.disabled)
+                                    ? 0.25
+                                    : 0.5))),
                   ),
-                  child: Text(isFree ? 'Upgrade plan' : 'Change plan'),
+                  child: Text(info.hasPendingPayment && isFree
+                      ? 'Payment sent'
+                      : isFree
+                          ? 'Upgrade plan'
+                          : 'Change plan'),
                 ),
               ),
             ],
