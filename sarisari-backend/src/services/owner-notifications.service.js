@@ -1,5 +1,6 @@
 const pool = require('../config/database');
 const { PENALTY_ACTIONS, getViolationRule } = require('../config/policies');
+const { NOTICE_KIND, describeAdminProductNotice } = require('./admin-product-changes.service');
 
 function dateKey(value) {
   return value ? new Date(value).toISOString().slice(0, 10) : null;
@@ -10,6 +11,8 @@ function dateKey(value) {
  * violation and its rule, so every app shows the same thing.
  */
 function describeNotice(row) {
+  // A product change made from the admin web: no violation, its own words.
+  if (row.kind === NOTICE_KIND) return describeAdminProductNotice(row);
   const rule = getViolationRule(row.rule_code);
   const ruleTitle = rule ? rule.title : row.rule_code;
   const penalty = PENALTY_ACTIONS[row.action];
@@ -79,7 +82,7 @@ const NOTICE_SELECT = `
          v.details, v.status, v.resolution_notes, v.resolved_at,
          v.created_at AS violation_created_at
   FROM owner_notifications n
-  JOIN tenant_violations v ON v.id = n.violation_id
+  LEFT JOIN tenant_violations v ON v.id = n.violation_id
 `;
 
 /** A store's notices, newest first, with how many are unread. */

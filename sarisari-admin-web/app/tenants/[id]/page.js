@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import PlanChangeModal from '@/components/PlanChangeModal';
@@ -85,6 +86,12 @@ export default function TenantDetailPage() {
 
   useEffect(() => {
     api.getPolicies().then(setPolicies).catch(console.error);
+  }, []);
+
+  // ?tab=tax (from a branch's products page) opens that tab.
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    if (TABS.some((t) => t.key === requested)) setTab(requested);
   }, []);
 
   const reloadTenant = async () => {
@@ -253,7 +260,10 @@ export default function TenantDetailPage() {
 
         <div className="card flush section">
           <div className="card-header" style={{ paddingBottom: 14 }}>
-            <div className="card-title">Branches</div>
+            <div>
+              <div className="card-title">Branches</div>
+              <div className="card-subtitle">Open a branch to see and change its products, prices and stock.</div>
+            </div>
             <span className="muted">{branches.filter((b) => b.is_active).length} open of {branches.length}</span>
           </div>
           <div className="table-wrapper">
@@ -267,14 +277,26 @@ export default function TenantDetailPage() {
                   <th className="num">Sales, all time</th>
                   <th>Last sync</th>
                   <th>Opened</th>
+                  <th aria-label="Open" />
                 </tr>
               </thead>
               <tbody>
                 {branches.map((b) => (
-                  <tr key={b.id}>
+                  <tr
+                    key={b.id}
+                    className="clickable"
+                    onClick={() => router.push(`/tenants/${tenant.id}/branches/${b.id}`)}
+                  >
                     <td>
                       <div className="cell-title">
-                        {b.name} {b.is_main && <span className="badge badge-gray" style={{ marginLeft: 6 }}>Main</span>}
+                        <Link
+                          href={`/tenants/${tenant.id}/branches/${b.id}`}
+                          className="cell-link"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {b.name}
+                        </Link>
+                        {b.is_main && <span className="badge badge-gray" style={{ marginLeft: 6 }}>Main</span>}
                       </div>
                       {b.address && <div className="cell-sub">{b.address}</div>}
                     </td>
@@ -288,6 +310,7 @@ export default function TenantDetailPage() {
                     <td className="num">{formatCurrency(b.total_revenue)}</td>
                     <td className="muted">{formatDateTime(b.last_sync_at)}</td>
                     <td className="muted">{formatDate(b.created_at)}</td>
+                    <td className="num"><Icon name="chevronRight" /></td>
                   </tr>
                 ))}
               </tbody>
