@@ -120,7 +120,8 @@ class OwnerDataService {
 
     Map<String, dynamic>? aiInsights;
     try {
-      final aiRes = await apiClient.get('/analytics/ai-insights');
+      // Same branch as the rest of the dashboard.
+      final aiRes = await apiClient.get('/analytics/ai-insights', queryParameters: scope);
       aiInsights = _asMap(aiRes.data);
     } catch (_) {}
 

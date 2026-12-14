@@ -232,6 +232,9 @@ function buildRevenueForecast(rows, label) {
       peakForecastRevenue: round(peakForecast.predictedRevenue),
       daysOfHistory: historicalSeries.length,
       populatedDays: historicalValues.filter((value) => value > 0).length,
+      // False when there were no sales in the last 90 days: the forecast is
+      // all zeros and the app says there is nothing to forecast yet.
+      hasHistory: historicalValues.some((value) => value > 0),
     },
   };
 }
@@ -432,6 +435,9 @@ async function loadSummaryRevenueRows(tenantId, branchId = null) {
 async function loadTenantRevenueRows(tenantId, branchId = null) {
   const summaryRows = await loadSummaryRevenueRows(tenantId, branchId);
   if (summaryRows.length > 0) return summaryRows;
+  // The old transactions table has no branches, so it can't stand in for
+  // one branch: a branch with no summaries has no sales history yet.
+  if (branchId) return [];
   return loadRevenueRows(tenantId);
 }
 
@@ -523,6 +529,8 @@ async function loadTenantInventorySignals(tenantId, branchId = null) {
     [tenantId]
   );
   if (live.rowCount > 0) return loadLiveInventorySignals(tenantId, branchId);
+  // The old products table has no branches either.
+  if (branchId) return [];
   return loadInventorySignals(tenantId);
 }
 
