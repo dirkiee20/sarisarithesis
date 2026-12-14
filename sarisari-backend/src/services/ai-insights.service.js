@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const { scoped } = require('./branch-scope');
 
 const FORECAST_HISTORY_DAYS = 90;
 const FORECAST_HORIZON_DAYS = 30;
@@ -407,6 +408,33 @@ function sortRecommendations(left, right) {
   return right.dailyDemand - left.dailyDemand;
 }
 
+// Stores send their sales as daily summaries (cashier_daily_summaries), so
+// those are the real revenue history. The old transactions table is only
+// filled by demo seed data, so it is used when a store has no summaries.
+async function loadSummaryRevenueRows(tenantId, branchId = null) {
+  const result = await pool.query(
+    ...scoped(
+      `SELECT summary_date::text AS date, COALESCE(SUM(net_revenue), 0) AS revenue
+       FROM cashier_daily_summaries
+       WHERE tenant_id = $1
+         AND summary_date >= CURRENT_DATE - INTERVAL '${FORECAST_HISTORY_DAYS} days'
+         {{branch}}
+       GROUP BY summary_date
+       ORDER BY summary_date ASC`,
+      [tenantId],
+      branchId
+    )
+  );
+
+  return result.rows;
+}
+
+async function loadTenantRevenueRows(tenantId, branchId = null) {
+  const summaryRows = await loadSummaryRevenueRows(tenantId, branchId);
+  if (summaryRows.length > 0) return summaryRows;
+  return loadRevenueRows(tenantId);
+}
+
 async function loadRevenueRows(tenantId) {
   const params = [];
   let filter = '';
@@ -427,6 +455,75 @@ async function loadRevenueRows(tenantId) {
   );
 
   return result.rows;
+}
+
+// Live products: stock is the sum of branch_stock, sales and restocks come
+// from stock_movements (sale deltas are negative). Same columns as the legacy
+// query so buildRestockRecommendation works unchanged.
+async function loadLiveInventorySignals(tenantId, branchId = null) {
+  const result = await pool.query(
+    ...scoped(
+      `WITH stock AS (
+         SELECT bs.product_id, COALESCE(SUM(bs.stock), 0) AS stock
+         FROM branch_stock bs
+         WHERE bs.tenant_id = $1 {{branch:bs}}
+         GROUP BY bs.product_id
+       ),
+       moves AS (
+         SELECT
+           m.product_id,
+           GREATEST(0, COALESCE(SUM(-m.delta) FILTER (WHERE m.reason = 'sale' AND m.occurred_at >= NOW() - INTERVAL '7 days'), 0)) AS sold_7d,
+           GREATEST(0, COALESCE(SUM(-m.delta) FILTER (WHERE m.reason = 'sale' AND m.occurred_at >= NOW() - INTERVAL '30 days'), 0)) AS sold_30d,
+           GREATEST(0, COALESCE(SUM(-m.delta) FILTER (WHERE m.reason = 'sale' AND m.occurred_at >= NOW() - INTERVAL '60 days'), 0)) AS sold_60d,
+           COUNT(DISTINCT DATE(m.occurred_at AT TIME ZONE 'Asia/Manila'))
+             FILTER (WHERE m.reason = 'sale' AND m.delta < 0 AND m.occurred_at >= NOW() - INTERVAL '30 days') AS active_sales_days_30d,
+           COALESCE(AVG(m.delta) FILTER (WHERE m.reason = 'restock' AND m.delta > 0), 0) AS avg_restock_qty,
+           COALESCE(SUM(m.delta) FILTER (WHERE m.reason = 'restock' AND m.delta > 0 AND m.occurred_at >= NOW() - INTERVAL '90 days'), 0) AS restocked_90d,
+           COUNT(*) FILTER (WHERE m.reason = 'restock' AND m.delta > 0) AS restock_events_180d,
+           MAX(m.occurred_at) FILTER (WHERE m.reason = 'restock' AND m.delta > 0) AS last_restocked_at
+         FROM stock_movements m
+         WHERE m.tenant_id = $1
+           AND m.occurred_at >= NOW() - INTERVAL '180 days'
+           {{branch:m}}
+         GROUP BY m.product_id
+       )
+       SELECT
+         p.id AS product_id,
+         p.tenant_id,
+         p.name AS product_name,
+         p.category,
+         COALESCE(st.stock, 0) AS stock,
+         t.business_name,
+         COALESCE(mv.sold_7d, 0) AS sold_7d,
+         COALESCE(mv.sold_30d, 0) AS sold_30d,
+         COALESCE(mv.sold_60d, 0) AS sold_60d,
+         COALESCE(mv.active_sales_days_30d, 0) AS active_sales_days_30d,
+         COALESCE(mv.avg_restock_qty, 0) AS avg_restock_qty,
+         COALESCE(mv.restocked_90d, 0) AS restocked_90d,
+         COALESCE(mv.restock_events_180d, 0) AS restock_events_180d,
+         mv.last_restocked_at
+       FROM live_products p
+       JOIN tenants t ON t.id = p.tenant_id
+       LEFT JOIN stock st ON st.product_id = p.id
+       LEFT JOIN moves mv ON mv.product_id = p.id
+       WHERE p.tenant_id = $1
+         AND NOT p.is_deleted
+       ORDER BY COALESCE(st.stock, 0) ASC, p.name ASC`,
+      [tenantId],
+      branchId
+    )
+  );
+
+  return result.rows;
+}
+
+async function loadTenantInventorySignals(tenantId, branchId = null) {
+  const live = await pool.query(
+    'SELECT 1 FROM live_products WHERE tenant_id = $1 AND NOT is_deleted LIMIT 1',
+    [tenantId]
+  );
+  if (live.rowCount > 0) return loadLiveInventorySignals(tenantId, branchId);
+  return loadInventorySignals(tenantId);
 }
 
 async function loadInventorySignals(tenantId) {
@@ -506,8 +603,10 @@ function summarizeRecommendations(recommendations, totalProducts) {
   };
 }
 
-async function getRestockInsights(tenantId, limit = 8) {
-  const rawSignals = await loadInventorySignals(tenantId);
+async function getRestockInsights(tenantId, limit = 8, branchId = null) {
+  const rawSignals = tenantId
+    ? await loadTenantInventorySignals(tenantId, branchId)
+    : await loadInventorySignals(null);
   const generated = rawSignals.map(buildRestockRecommendation);
   const actionable = generated
     .filter((entry) => entry.actionType !== 'healthy')
@@ -567,10 +666,10 @@ async function getTenantPerformanceSignals(limit = 6) {
     .slice(0, limit);
 }
 
-async function getTenantAiInsights(tenantId) {
+async function getTenantAiInsights(tenantId, branchId = null) {
   const [revenueRows, restockInsights] = await Promise.all([
-    loadRevenueRows(tenantId),
-    getRestockInsights(tenantId, 8),
+    loadTenantRevenueRows(tenantId, branchId),
+    getRestockInsights(tenantId, 8, branchId),
   ]);
 
   return {
