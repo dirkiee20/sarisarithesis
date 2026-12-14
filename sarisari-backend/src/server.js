@@ -16,6 +16,7 @@ const adminRoutes = require('./routes/admin.routes');
 const adminSystemRoutes = require('./routes/admin-system.routes');
 const monitor = require('./services/system-monitor.service');
 const ensureMonitorSchema = require('./database/ensure-monitor-schema');
+const adminProductsRoutes = require('./routes/admin-products.routes');
 const summariesRoutes = require('./routes/summaries.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
 const notificationsRoutes = require('./routes/notifications.routes');
@@ -152,6 +153,7 @@ if (SUMMARY_ONLY_MODE) {
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/assistant', assistantRoutes);
 app.use('/api/users', usersRoutes);
+app.use('/api/admin', adminProductsRoutes);
 app.use('/api/admin', adminRoutes, adminSystemRoutes);
 
 app.use((req, res) => {
