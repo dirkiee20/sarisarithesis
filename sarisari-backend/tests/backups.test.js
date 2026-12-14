@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
-const { startServer, client, unique, registerStore, adminToken } = require('./helpers');
+const { startServer, client, sql, unique, registerStore, adminToken } = require('./helpers');
 
 let server, api, admin, railway, railwayCalls;
 const backupAt = new Date(Date.now() - 2 * 3600000).toISOString();
@@ -40,6 +40,10 @@ test.before(async () => {
   });
   api = client(server.base);
   admin = await adminToken(api);
+  // The test database outlives a run: start without earlier restore tests
+  // and recovery requests so the checks below see a fresh platform.
+  await sql('DELETE FROM recovery_requests');
+  await sql('DELETE FROM backup_verifications');
 });
 test.after(async () => {
   await server.stop();

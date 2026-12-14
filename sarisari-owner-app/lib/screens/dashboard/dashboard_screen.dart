@@ -16,6 +16,8 @@ import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
 import '../../widgets/branch_switcher.dart';
 import '../../widgets/notification_bell.dart';
+import '../../widgets/platform_notices.dart';
+import '../../widgets/notice_style.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -30,6 +32,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   String? _error;
   BillingInfo? _billing;
   bool _suspended = false;
+  // Changes on every reload so the announcements and transfer card reload too.
+  int _noticesVersion = 0;
   Timer? _noticeTimer;
   bool _showingNotice = false;
 
@@ -88,6 +92,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     setState(() {
       _loading = true;
       _error = null;
+      _noticesVersion++;
     });
 
     // Billing status is reachable even when the store is suspended.
@@ -311,6 +316,14 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   ),
                 ],
               ),
+            ),
+          ),
+
+          // ── Announcements and ownership transfer ─────
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(4.w, 2.h, 4.w, 0),
+              child: PlatformNotices(key: ValueKey('platform-notices-$_noticesVersion')),
             ),
           ),
 
@@ -1305,6 +1318,11 @@ class _SuspendedView extends StatelessWidget {
                     icon: const Icon(Icons.notifications_none_rounded, size: 18),
                     label: const Text('Read the notice from the team'),
                   ),
+                TextButton.icon(
+                  onPressed: () => Navigator.pushNamed(context, AppRoutes.support),
+                  icon: const Icon(Icons.support_agent_rounded, size: 18),
+                  label: const Text('Contact support'),
+                ),
                 TextButton(onPressed: onRetry, child: const Text('Check again')),
               ],
             ),
@@ -1323,11 +1341,10 @@ class _NoticeAlert extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final violation = notice.isNewViolation;
-    final color = violation ? OwnerTheme.error : OwnerTheme.success;
+    final color = noticeColor(notice);
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      icon: Icon(violation ? Icons.gavel_rounded : Icons.verified_outlined, color: color, size: 32),
+      icon: Icon(noticeIcon(notice), color: color, size: 32),
       title: Text(notice.title,
           textAlign: TextAlign.center,
           style: GoogleFonts.inter(fontWeight: FontWeight.w800, fontSize: 17)),

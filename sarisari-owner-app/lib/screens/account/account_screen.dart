@@ -213,6 +213,11 @@ class _AccountScreenState extends State<AccountScreen> {
                           Navigator.pushNamed(context, AppRoutes.notifications)),
                 ),
                 _ActionRow(
+                    icon: Icons.support_agent_outlined,
+                    label: 'Help & support',
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.support)),
+                _ActionRow(
                     icon: Icons.storefront_outlined,
                     label: 'Branches',
                     onTap: () =>

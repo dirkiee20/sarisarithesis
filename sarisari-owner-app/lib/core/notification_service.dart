@@ -62,8 +62,9 @@ class NoticeViolation {
   }
 }
 
-/// One notice from the SariSari Pro team, such as a violation recorded
-/// against the store. The server writes the title and message.
+/// One notice from the SariSari Pro team: a violation, a support reply, an
+/// ownership transfer or an announcement. The server writes the title and
+/// message.
 class OwnerNotice {
   const OwnerNotice({
     required this.id,
@@ -73,11 +74,16 @@ class OwnerNotice {
     this.createdAt,
     this.read = false,
     this.violation,
+    this.ticketId,
+    this.transferId,
+    this.announcementType,
+    this.announcementPriority,
   });
 
   final String id;
 
-  /// violation_recorded or violation_resolved.
+  /// violation_recorded, violation_resolved, ticket_reply, ticket_resolved,
+  /// transfer_requested, transfer_completed, transfer_closed or announcement.
   final String kind;
   final String title;
   final String message;
@@ -85,7 +91,22 @@ class OwnerNotice {
   final bool read;
   final NoticeViolation? violation;
 
+  /// The support ticket a reply or resolution is about.
+  final String? ticketId;
+
+  /// The ownership transfer request a notice is about.
+  final String? transferId;
+
+  /// For announcements: general, maintenance, update, policy, interruption;
+  /// and normal, important or critical.
+  final String? announcementType;
+  final String? announcementPriority;
+
   bool get isNewViolation => kind == 'violation_recorded';
+  bool get isViolation => kind.startsWith('violation_');
+  bool get isTicket => kind.startsWith('ticket_');
+  bool get isTransfer => kind.startsWith('transfer_');
+  bool get isAnnouncement => kind == 'announcement';
 
   OwnerNotice markedRead() => OwnerNotice(
         id: id,
@@ -95,6 +116,10 @@ class OwnerNotice {
         createdAt: createdAt,
         read: true,
         violation: violation,
+        ticketId: ticketId,
+        transferId: transferId,
+        announcementType: announcementType,
+        announcementPriority: announcementPriority,
       );
 
   static OwnerNotice? fromJson(dynamic raw) {
@@ -107,6 +132,10 @@ class OwnerNotice {
       createdAt: _date(raw['createdAt']),
       read: raw['read'] == true || raw['readAt'] != null,
       violation: NoticeViolation.fromJson(raw['violation']),
+      ticketId: raw['ticket'] is Map ? _text((raw['ticket'] as Map)['id']) : null,
+      transferId: raw['transfer'] is Map ? _text((raw['transfer'] as Map)['id']) : null,
+      announcementType: raw['announcement'] is Map ? _text((raw['announcement'] as Map)['type']) : null,
+      announcementPriority: raw['announcement'] is Map ? _text((raw['announcement'] as Map)['priority']) : null,
     );
   }
 }
