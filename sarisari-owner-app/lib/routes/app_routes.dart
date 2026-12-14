@@ -21,6 +21,7 @@ import '../screens/utang/receivables_screen.dart';
 import '../screens/tax/tax_settings_screen.dart';
 import '../screens/tax/tax_estimate_screen.dart';
 import '../screens/notifications/notifications_screen.dart';
+import '../screens/support/support_screen.dart';
 
 class AppRoutes {
   static const String initial = '/';
@@ -44,6 +45,7 @@ class AppRoutes {
   static const String tax = '/tax';
   static const String taxEstimate = '/tax/estimate';
   static const String notifications = '/notifications';
+  static const String support = '/support';
 
   static Map<String, WidgetBuilder> routes = _framed({
     initial: (_) => const SplashScreen(),
@@ -69,6 +71,7 @@ class AppRoutes {
     tax: (_) => const TaxSettingsScreen(),
     taxEstimate: (_) => const TaxEstimateScreen(),
     notifications: (_) => const NotificationsScreen(),
+    support: (_) => const SupportScreen(),
   });
 
   // ── Wide screens (web) ───────────────────────────────
@@ -87,6 +90,7 @@ class AppRoutes {
     tax: 760,
     taxEstimate: 760,
     notifications: 760,
+    support: 860,
   };
 
   static Map<String, WidgetBuilder> _framed(Map<String, WidgetBuilder> builders) {
@@ -171,6 +175,12 @@ class AppRoutes {
         icon: Icons.notifications_none_rounded,
         activeIcon: Icons.notifications_rounded,
         route: notifications,
+        replace: false),
+    ShellDestination(
+        label: 'Help & support',
+        icon: Icons.support_agent_outlined,
+        activeIcon: Icons.support_agent_rounded,
+        route: support,
         replace: false),
     ShellDestination(
         label: 'Branches',

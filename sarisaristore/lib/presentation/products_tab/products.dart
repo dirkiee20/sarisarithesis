@@ -12,6 +12,7 @@ import '../../services/product_service.dart';
 import '../../services/barcode_scanner_service.dart';
 import '../../widgets/cashier_assistant_bubble.dart';
 import '../../widgets/custom_bottom_bar.dart';
+import '../../widgets/platform_notices_bar.dart';
 import './widgets/empty_state_widget.dart';
 import './widgets/filter_chips_widget.dart';
 import './widgets/product_card_widget.dart';
@@ -392,6 +393,9 @@ class _ProductsTabState extends State<ProductsTab>
                 ],
               ),
             ),
+
+            // Notices from the SariSari Pro team, such as maintenance.
+            const PlatformNoticesBar(),
 
             // Search Bar
             SearchBarWidget(

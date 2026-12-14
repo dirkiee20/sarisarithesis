@@ -25,4 +25,33 @@ function resetLink(rawToken) {
   return `${base}/reset-password?token=${rawToken}`;
 }
 
-module.exports = { createResetToken, resetLink };
+/**
+ * Emails a reset link to the account's own address when email is set up.
+ * Returns { sent: true } or { sent: false, reason }; the link itself is not
+ * kept anywhere.
+ */
+async function emailResetLink({ to, name, rawToken, validFor, requestedBy }) {
+  const email = require('./email.service');
+  const why =
+    requestedBy === 'admin'
+      ? 'The SariSari Pro support team created this link after checking your identity, at your request.'
+      : 'Someone, hopefully you, asked to reset the password for this SariSari Pro account.';
+  return email.send({
+    kind: 'password_reset',
+    to,
+    subject: 'Reset your SariSari Pro password',
+    text: [
+      `Hi ${name || 'there'},`,
+      '',
+      why,
+      '',
+      `Open this link to choose a new password. It works once, for ${validFor}:`,
+      resetLink(rawToken),
+      '',
+      'If you did not ask for this, ignore this email; your password stays the same.',
+      'The SariSari Pro team never asks for your password.',
+    ].join('\n'),
+  });
+}
+
+module.exports = { createResetToken, resetLink, emailResetLink };

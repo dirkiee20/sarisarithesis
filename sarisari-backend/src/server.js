@@ -13,9 +13,6 @@ const stockAdjustmentsRoutes = require('./routes/stock-adjustments.routes');
 const analyticsRoutes = require('./routes/analytics.routes');
 const usersRoutes = require('./routes/users.routes');
 const adminRoutes = require('./routes/admin.routes');
-const adminSystemRoutes = require('./routes/admin-system.routes');
-const monitor = require('./services/system-monitor.service');
-const ensureMonitorSchema = require('./database/ensure-monitor-schema');
 const adminProductsRoutes = require('./routes/admin-products.routes');
 const summariesRoutes = require('./routes/summaries.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
@@ -26,6 +23,12 @@ const stockRecognitionRoutes = require('./routes/stock-recognition.routes');
 const publicRoutes = require('./routes/public.routes');
 const checkoutRoutes = require('./routes/checkout.routes');
 const assistantRoutes = require('./routes/assistant.routes');
+const adminPlatformRoutes = require('./routes/admin-platform.routes');
+const { supportRouter, announcementsRouter, transfersRouter } = require('./routes/owner-platform.routes');
+const ensureAdminSchema = require('./database/ensure-admin-schema');
+const monitor = require('./services/system-monitor.service');
+const crashReports = require('./services/crash-reports.service');
+const { auditAdminChanges } = require('./services/audit.service');
 const ensureBaseSchema = require('./database/ensure-base-schema');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
 const ensurePlatformSchema = require('./database/ensure-platform-schema');
@@ -35,7 +38,7 @@ const { startEnforcementSchedule } = require('./services/enforcement.service');
 const { loadEditableSettings, startSettingsRefresh } = require('./services/plan-settings.service');
 const { PHOTO_RESTOCK_ENABLED } = require('./config/plans');
 
-const { errorHandler } = require('./middleware/error.middleware');
+const { errorHandler, asyncHandler } = require('./middleware/error.middleware');
 const { createOriginChecker } = require('./config/cors');
 
 const app = express();
@@ -109,6 +112,42 @@ app.get('/health', async (_req, res) => {
   });
 });
 
+// Crash reports from the phone apps. Works signed out too, so a crash on the
+// sign-in screen still reaches System Health; its own limit keeps one phone
+// in a crash loop from flooding it.
+const crashLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  skip: skipRateLimit,
+  message: { error: 'Too many crash reports from this device.' },
+});
+app.post(
+  '/api/crash-reports',
+  crashLimiter,
+  asyncHandler(async (req, res) => {
+    const result = await crashReports.record(req);
+    if (result.error) return res.status(400).json({ error: result.error });
+    res.status(201).json({ ok: true });
+  })
+);
+// Owner app phones sign up for push notifications after sign-in.
+const push = require('./services/push.service');
+const { authenticateForBilling: authForPush } = require('./middleware/auth.middleware');
+app.post(
+  '/api/push/devices',
+  authForPush,
+  asyncHandler(async (req, res) => {
+    if (req.user.role !== 'owner') return res.status(403).json({ error: 'Push notifications are for store owners.' });
+    const result = await push.registerDevice(req.user, req.body);
+    if (result.error) return res.status(400).json({ error: result.error });
+    res.status(201).json(result);
+  })
+);
+app.delete(
+  '/api/push/devices',
+  authForPush,
+  asyncHandler(async (req, res) => res.json(await push.unregisterDevice(req.user, req.body)))
+);
 app.use('/api/public', publicRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/checkout', checkoutRoutes);
@@ -154,8 +193,11 @@ if (SUMMARY_ONLY_MODE) {
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/assistant', assistantRoutes);
 app.use('/api/users', usersRoutes);
-app.use('/api/admin', adminProductsRoutes);
-app.use('/api/admin', adminRoutes, adminSystemRoutes);
+app.use('/api/support', supportRouter);
+app.use('/api/announcements', announcementsRouter);
+app.use('/api/ownership-transfers', transfersRouter);
+// Every change an admin makes is written to the audit log.
+app.use('/api/admin', auditAdminChanges, adminProductsRoutes, adminRoutes, adminPlatformRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
@@ -164,11 +206,14 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 /**
- * Background checks for System health: a sample every 5 minutes and
- * removing monitoring rows older than 30 days. Each cleanup run is recorded
- * in job_runs.
+ * Background checks for System health: a sample every 5 minutes, closing
+ * resolved support tickets nobody answered, expiring old transfer
+ * requests, and removing monitoring rows older than 30 days. Each run is
+ * recorded in job_runs.
  */
 function startMonitoring() {
+  const support = require('./services/support.service');
+  const transfers = require('./services/ownership-transfer.service');
   monitor.logEvent('server_start', 'info', 'The API server started.', {
     commit: process.env.RAILWAY_GIT_COMMIT_SHA || null,
   });
@@ -178,7 +223,31 @@ function startMonitoring() {
   };
   monitor.takeSample().catch(() => {});
   every(monitor.SAMPLE_EVERY_MS, () => monitor.takeSample().catch(() => {}));
+  every(60 * 60 * 1000, () => {
+    monitor.runJob('support_auto_close', () => support.autoCloseResolved()).catch(() => {});
+    monitor.runJob('transfer_expiry', () => transfers.expireOld()).catch(() => {});
+  });
   every(24 * 60 * 60 * 1000, () => monitor.runJob('monitoring_cleanup', () => monitor.pruneOld()).catch(() => {}));
+
+  // Push and email for new notices. Runs often, so only runs that sent
+  // something are kept in the job history.
+  const delivery = require('./services/notice-delivery.service');
+  let delivering = false;
+  every(delivery.DELIVERY_EVERY_MS, async () => {
+    if (delivering) return;
+    delivering = true;
+    try {
+      const result = await delivery.deliverAll();
+      if (result.notices || result.announcements) {
+        await monitor.runJob('notice_delivery', async () => result).catch(() => {});
+      }
+    } catch (err) {
+      await monitor.runJob('notice_delivery', async () => { throw err; }).catch(() => {});
+    } finally {
+      delivering = false;
+    }
+  });
+  every(60 * 60 * 1000, () => monitor.runJob('backup_alerts', () => delivery.alertAdmins()).catch(() => {}));
 }
 
 async function startServer() {
@@ -187,7 +256,7 @@ async function startServer() {
   await ensurePlatformSchema();
   await ensureBranchSchema();
   await ensureLiveSchema();
-  await ensureMonitorSchema();
+  await ensureAdminSchema();
   // Plans and rules as edited in the admin web, before anything uses them.
   await loadEditableSettings();
   startSettingsRefresh();

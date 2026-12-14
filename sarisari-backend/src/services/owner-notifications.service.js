@@ -1,5 +1,6 @@
 const pool = require('../config/database');
 const { PENALTY_ACTIONS, VIOLATION_POLICY, getViolationRule } = require('../config/policies');
+const announcements = require('./announcements.service');
 const { NOTICE_KIND, describeAdminProductNotice } = require('./admin-product-changes.service');
 
 function dateKey(value) {
@@ -73,9 +74,11 @@ function describeChangeNotice(row) {
 }
 
 function describeNotice(row) {
+  if (row.kind === 'announcement') return describeAnnouncement(row);
   // A product change made from the admin web: no violation, its own words.
   if (row.kind === NOTICE_KIND) return describeAdminProductNotice(row);
   if (/^(plan|rule)_change/.test(String(row.kind))) return describeChangeNotice(row);
+  if (!row.violation_id) return describeOtherNotice(row);
   const rule = getViolationRule(row.rule_code);
   const ruleTitle = rule ? rule.title : row.rule_code;
   const penalty = PENALTY_ACTIONS[row.action];
@@ -139,19 +142,89 @@ function describeNotice(row) {
   };
 }
 
+/** Support replies and ownership transfers. */
+function describeOtherNotice(row) {
+  const data = row.data || {};
+  const ticketNo = row.ticket_no || data.ticketNo;
+  let title = 'Notice';
+  let message = '';
+  if (row.kind === 'ticket_reply') {
+    title = `Support replied to ticket #${ticketNo}`;
+    message = `SariSari Pro Support replied to "${row.ticket_subject || 'your ticket'}". Open Help & support to read it and reply.`;
+  } else if (row.kind === 'ticket_resolved') {
+    title = `Ticket #${ticketNo} resolved`;
+    message = `Support marked "${row.ticket_subject || 'your ticket'}" as resolved.${
+      row.resolution_remarks ? `\nHow it was solved: ${row.resolution_remarks}` : ''
+    }\nIf the concern remains, reply on the ticket to reopen it.`;
+  } else if (row.kind === 'transfer_requested') {
+    title = 'Ownership transfer request';
+    message = `The SariSari Pro team opened a request to transfer ownership of this store to ${
+      data.toName || 'a staff member'
+    }. Nothing changes unless you approve it with your password, and ${data.toName || 'they'} accept it. Open the request to approve or decline.`;
+  } else if (row.kind === 'transfer_completed') {
+    title = 'Ownership transferred';
+    message = `Ownership of the store moved to ${data.toName || 'the new owner'}.`;
+  } else if (row.kind === 'transfer_closed') {
+    title = 'Ownership transfer request closed';
+    message = `The ownership transfer request was ${data.status || 'closed'}. Nothing changed.`;
+  }
+  return {
+    id: row.id,
+    kind: row.kind,
+    title,
+    message,
+    createdAt: row.created_at,
+    readAt: row.read_at,
+    read: row.read_at != null,
+    violation: null,
+    ticket: row.ticket_id ? { id: row.ticket_id, ticketNo: ticketNo ? Number(ticketNo) : null, status: row.ticket_status } : null,
+    transfer: row.transfer_id ? { id: row.transfer_id, status: row.transfer_status } : null,
+  };
+}
+
+function describeAnnouncement(a) {
+  return {
+    id: a.id,
+    kind: 'announcement',
+    title: a.title,
+    message: a.message,
+    createdAt: a.publishAt,
+    readAt: a.readAt,
+    read: a.read,
+    violation: null,
+    announcement: {
+      id: a.id,
+      type: a.type,
+      typeLabel: a.typeLabel,
+      priority: a.priority,
+      expiresAt: a.expiresAt,
+    },
+  };
+}
+
 const NOTICE_SELECT = `
-  SELECT n.id, n.kind, n.data, n.created_at, n.read_at, n.violation_id,
+  SELECT n.id, n.tenant_id, n.kind, n.data, n.created_at, n.read_at, n.violation_id,
          v.rule_code, v.offense_number, v.action, v.action_applied, v.action_ends_at,
          v.details, v.status, v.resolution_notes, v.resolved_at,
-         v.created_at AS violation_created_at
+         v.created_at AS violation_created_at,
+         n.ticket_id, s.ticket_no, s.subject AS ticket_subject, s.status AS ticket_status,
+         s.resolution_remarks,
+         n.transfer_id, o.status AS transfer_status
   FROM owner_notifications n
   LEFT JOIN tenant_violations v ON v.id = n.violation_id
+  LEFT JOIN support_requests s ON s.id = n.ticket_id
+  LEFT JOIN ownership_transfers o ON o.id = n.transfer_id
 `;
+
+/** Announcements that belong in the notification list (not banner-only). */
+async function listedAnnouncements(tenantId) {
+  return (await announcements.activeForTenant(tenantId)).filter((a) => a.display !== 'banner');
+}
 
 /** A store's notices, newest first, with how many are unread. */
 async function listNotifications(tenantId, { limit = 50 } = {}) {
   const max = Math.min(Math.max(Number(limit) || 50, 1), 200);
-  const [rows, unread] = await Promise.all([
+  const [rows, unread, posts] = await Promise.all([
     pool.query(
       `${NOTICE_SELECT}
        WHERE n.tenant_id = $1
@@ -160,17 +233,24 @@ async function listNotifications(tenantId, { limit = 50 } = {}) {
       [tenantId, max]
     ),
     unreadCount(tenantId),
+    listedAnnouncements(tenantId),
   ]);
-  return { notifications: rows.rows.map(describeNotice), unreadCount: unread };
+  const notices = [...rows.rows.map(describeNotice), ...posts.map(describeAnnouncement)]
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, max);
+  return { notifications: notices, unreadCount: unread };
 }
 
 async function unreadCount(tenantId) {
-  const result = await pool.query(
-    `SELECT COUNT(*)::int AS count FROM owner_notifications
-     WHERE tenant_id = $1 AND read_at IS NULL`,
-    [tenantId]
-  );
-  return result.rows[0].count;
+  const [result, posts] = await Promise.all([
+    pool.query(
+      `SELECT COUNT(*)::int AS count FROM owner_notifications
+       WHERE tenant_id = $1 AND read_at IS NULL`,
+      [tenantId]
+    ),
+    listedAnnouncements(tenantId),
+  ]);
+  return result.rows[0].count + posts.filter((a) => !a.read).length;
 }
 
 /** Marks one notice read. Returns it, or null when it isn't this store's. */
@@ -182,7 +262,12 @@ async function markRead(tenantId, notificationId, userId) {
      RETURNING id`,
     [notificationId, tenantId, userId]
   );
-  if (result.rows.length === 0) return null;
+  if (result.rows.length === 0) {
+    // Not a stored notice: it may be an announcement this store can see.
+    if (!(await announcements.markRead(tenantId, notificationId, userId))) return null;
+    const post = (await announcements.activeForTenant(tenantId)).find((a) => a.id === notificationId);
+    return post ? describeAnnouncement(post) : null;
+  }
   const notice = await pool.query(`${NOTICE_SELECT} WHERE n.id = $1`, [notificationId]);
   return describeNotice(notice.rows[0]);
 }
@@ -193,7 +278,18 @@ async function markAllRead(tenantId, userId) {
      WHERE tenant_id = $1 AND read_at IS NULL`,
     [tenantId, userId]
   );
-  return result.rowCount;
+  let marked = result.rowCount;
+  for (const post of await listedAnnouncements(tenantId)) {
+    if (!post.read && (await announcements.markRead(tenantId, post.id, userId))) marked += 1;
+  }
+  return marked;
 }
 
-module.exports = { describeNotice, listNotifications, unreadCount, markRead, markAllRead };
+/** Stored notices by id, described the same way the apps show them. */
+async function noticesByIds(ids) {
+  if (!ids.length) return [];
+  const rows = await pool.query(`${NOTICE_SELECT} WHERE n.id = ANY($1::uuid[])`, [ids]);
+  return rows.rows.map((row) => ({ ...describeNotice(row), tenantId: row.tenant_id, data: row.data || {} }));
+}
+
+module.exports = { describeNotice, listNotifications, unreadCount, markRead, markAllRead, noticesByIds };

@@ -6,27 +6,36 @@ import Icon from './Icon';
 
 const NAV = [
   {
-    section: null,
+    section: 'Overview',
     items: [
       { href: '/dashboard', icon: 'dashboard', label: 'Dashboard' },
       { href: '/analytics', icon: 'chart', label: 'Analytics' },
     ],
   },
   {
-    section: 'Manage',
+    section: 'Customer management',
     items: [
+      { href: '/subscribers', icon: 'user', label: 'Subscribers' },
       { href: '/tenants', icon: 'store', label: 'Stores' },
       { href: '/subscriptions', icon: 'card', label: 'Subscriptions' },
-      { href: '/users', icon: 'users', label: 'Users' },
-      { href: '/support', icon: 'inbox', label: 'Support' },
-      { href: '/reports', icon: 'file', label: 'Reports' },
+      { href: '/support', icon: 'inbox', label: 'Support Tickets' },
+      { href: '/announcements', icon: 'megaphone', label: 'Announcements' },
+    ],
+  },
+  {
+    section: 'Platform management',
+    items: [
       { href: '/policies', icon: 'shield', label: 'Rules & Plans' },
+      { href: '/reports', icon: 'file', label: 'Reports' },
     ],
   },
   {
     section: 'System',
     items: [
       { href: '/system-health', icon: 'activity', label: 'System Health' },
+      { href: '/backups', icon: 'database', label: 'Backup & Recovery' },
+      { href: '/admin-accounts', icon: 'key', label: 'Admin Accounts' },
+      { href: '/audit-log', icon: 'list', label: 'Audit Log' },
       { href: '/settings', icon: 'settings', label: 'Settings' },
     ],
   },
@@ -77,7 +86,7 @@ export default function Sidebar() {
           <div className="admin-avatar">{initials}</div>
           <div className="admin-info">
             <p>{admin?.fullName || 'Platform Admin'}</p>
-            <span>{admin?.email}</span>
+            <span>{admin?.role === 'support' ? 'Support' : 'Super admin'} · {admin?.email}</span>
           </div>
         </div>
         <button className="icon-btn" onClick={logout} title="Sign out" aria-label="Sign out">

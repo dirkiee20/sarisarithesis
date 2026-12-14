@@ -165,13 +165,27 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build the release APK
+        env:
+          # The Owner app's phone notifications. Set these as repository
+          # variables (Settings > Secrets and variables > Actions > Variables)
+          # from the Firebase console; left empty, pushes stay off.
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
           flutter --version
           flutter config --no-analytics
           flutter pub get
+          defines=(
+            "--dart-define=FIREBASE_API_KEY=$FIREBASE_API_KEY"
+            "--dart-define=FIREBASE_APP_ID=$FIREBASE_APP_ID"
+            "--dart-define=FIREBASE_SENDER_ID=$FIREBASE_SENDER_ID"
+            "--dart-define=FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID"
+          )
           # One more try after a pause if the first build fails, for when
           # Maven Central turns the runner away (HTTP 429, too many requests).
-          flutter build apk --release || { echo "Build failed; trying once more in 60 seconds."; sleep 60; flutter build apk --release; }
+          flutter build apk --release "${defines[@]}" || { echo "Build failed; trying once more in 60 seconds."; sleep 60; flutter build apk --release "${defines[@]}"; }
 
       - name: Check the signature
         env:

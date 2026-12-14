@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/push_service.dart';
 import '../../core/branch_scope.dart';
 import '../../core/notification_service.dart';
 import '../../core/tax_service.dart';
@@ -80,6 +81,7 @@ class _AccountScreenState extends State<AccountScreen> {
       ),
     );
     if (ok == true && mounted) {
+      await PushService.instance.signingOut();
       final prefs = await SharedPreferences.getInstance();
       await prefs.clear();
       await BranchScope.instance.reset();
@@ -212,6 +214,11 @@ class _AccountScreenState extends State<AccountScreen> {
                       onTap: () =>
                           Navigator.pushNamed(context, AppRoutes.notifications)),
                 ),
+                _ActionRow(
+                    icon: Icons.support_agent_outlined,
+                    label: 'Help & support',
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.support)),
                 _ActionRow(
                     icon: Icons.storefront_outlined,
                     label: 'Branches',

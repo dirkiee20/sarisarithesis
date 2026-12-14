@@ -2,14 +2,14 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/database');
-const { authenticateAdmin } = require('../middleware/auth.middleware');
+const { authenticateAdmin, limitSupportRole } = require('../middleware/auth.middleware');
+const { writeAudit } = require('../services/audit.service');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { latestInventoryAggregateSql, findBranch } = require('../services/branch-scope');
 const { getTenantSignals } = require('../services/summary-insights.service');
 const { runJob } = require('../services/system-monitor.service');
 const { getPlatformAiInsights, getTenantAiInsights } = require('../services/ai-insights.service');
 const { getPlan, planMatrix } = require('../config/plans');
-const { createResetToken, resetLink } = require('../services/password-reset');
 const {
   BILLING_POLICY,
   PENALTY_ACTIONS,
@@ -81,8 +81,32 @@ router.post(
     const admin = result.rows[0];
     const valid = await bcrypt.compare(password, admin.password_hash);
     if (!valid) {
+      writeAudit({
+        adminId: admin.id,
+        adminEmail: admin.email,
+        action: 'admin.sign_in_failed',
+        method: 'POST',
+        path: '/api/admin/auth/login',
+        statusCode: 401,
+        targetType: 'admin',
+        targetId: admin.id,
+        summary: 'Wrong password',
+        ip: req.ip,
+      });
       return res.status(401).json({ error: 'Invalid credentials' });
     }
+    await pool.query('UPDATE platform_admins SET last_login_at = NOW() WHERE id = $1', [admin.id]);
+    writeAudit({
+      adminId: admin.id,
+      adminEmail: admin.email,
+      action: 'admin.signed_in',
+      method: 'POST',
+      path: '/api/admin/auth/login',
+      statusCode: 200,
+      targetType: 'admin',
+      targetId: admin.id,
+      ip: req.ip,
+    });
 
     const token = jwt.sign(
       { adminId: admin.id, type: 'platform_admin' },
@@ -92,13 +116,15 @@ router.post(
 
     res.json({
       token,
-      admin: { id: admin.id, email: admin.email, fullName: admin.full_name },
+      admin: { id: admin.id, email: admin.email, fullName: admin.full_name, role: admin.role || 'super_admin' },
     });
   })
 );
 
-// All routes below require platform admin auth
+// All routes below require platform admin auth. Support admins can read
+// everything but change only support tickets (see limitSupportRole).
 router.use(authenticateAdmin);
+router.use(limitSupportRole);
 
 // ── GET /api/admin/tenants ─────────────────────────────────────────────────
 router.get(
@@ -856,80 +882,6 @@ router.get(
   })
 );
 
-// ── Support inbox ──────────────────────────────────────────────────────────
-// Requests from the website's Contact page, the customer portal, and the
-// Forgot password page (topic 'password_reset').
-const SUPPORT_STATUSES = ['open', 'in_progress', 'resolved'];
-
-router.get(
-  '/support',
-  asyncHandler(async (req, res) => {
-    const status = SUPPORT_STATUSES.includes(req.query.status) ? req.query.status : null;
-    const [list, counts] = await Promise.all([
-      pool.query(
-        `SELECT s.id, s.tenant_id, s.user_id, s.name, s.email, s.topic, s.subject,
-                s.message, s.status, s.created_at, t.business_name,
-                EXISTS (SELECT 1 FROM users u WHERE u.email = s.email AND u.is_active) AS has_account
-         FROM support_requests s
-         LEFT JOIN tenants t ON t.id = s.tenant_id
-         WHERE ($1::text IS NULL OR s.status = $1)
-         ORDER BY (s.status = 'resolved'), s.created_at DESC
-         LIMIT 200`,
-        [status]
-      ),
-      pool.query(`SELECT status, COUNT(*)::int AS count FROM support_requests GROUP BY status`),
-    ]);
-    const byStatus = Object.fromEntries(SUPPORT_STATUSES.map((st) => [st, 0]));
-    for (const row of counts.rows) byStatus[row.status] = row.count;
-    res.json({ requests: list.rows, counts: byStatus });
-  })
-);
-
-router.patch(
-  '/support/:id',
-  asyncHandler(async (req, res) => {
-    const { status } = req.body || {};
-    if (!SUPPORT_STATUSES.includes(status)) {
-      return res.status(400).json({ error: 'Status must be open, in_progress or resolved.' });
-    }
-    const result = await pool.query(
-      `UPDATE support_requests SET status = $1 WHERE id = $2
-       RETURNING id, status`,
-      [status, req.params.id]
-    );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Request not found' });
-    res.json({ request: result.rows[0] });
-  })
-);
-
-// Creates a one-time reset link for the account that sent the request.
-// The link lasts 24 hours; the admin sends it to the person (SMS, Messenger,
-// email). Creating a new link cancels any older one.
-router.post(
-  '/support/:id/reset-link',
-  asyncHandler(async (req, res) => {
-    const ticket = await pool.query('SELECT id, email FROM support_requests WHERE id = $1', [req.params.id]);
-    if (ticket.rows.length === 0) return res.status(404).json({ error: 'Request not found' });
-    const user = await pool.query(
-      'SELECT id, email, full_name FROM users WHERE email = $1 AND is_active = TRUE',
-      [ticket.rows[0].email]
-    );
-    if (user.rows.length === 0) {
-      return res.status(404).json({ error: 'No active account uses this email.' });
-    }
-    const { rawToken, expiresAt } = await createResetToken(user.rows[0].id, 24 * 60);
-    await pool.query(
-      `UPDATE support_requests SET status = 'in_progress' WHERE id = $1 AND status = 'open'`,
-      [req.params.id]
-    );
-    console.log(`[admin] ${req.admin?.email || 'admin'} created a reset link for user ${user.rows[0].id}`);
-    res.json({
-      url: resetLink(rawToken),
-      expiresAt: expiresAt.toISOString(),
-      email: user.rows[0].email,
-      name: user.rows[0].full_name,
-    });
-  })
-);
+// The support inbox moved to admin-platform.routes.js (ticket workflow).
 
 module.exports = router;

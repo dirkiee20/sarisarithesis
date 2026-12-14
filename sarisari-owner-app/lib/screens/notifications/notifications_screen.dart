@@ -5,13 +5,18 @@ import 'package:sizer/sizer.dart';
 
 import '../../core/notification_service.dart';
 import '../../core/owner_data_service.dart';
+import '../../core/support_service.dart';
+import '../../routes/app_routes.dart';
 import '../../theme/owner_theme.dart';
+import '../../widgets/notice_style.dart';
+import '../../widgets/platform_notices.dart';
+import '../support/ticket_screen.dart';
 
 final _when = DateFormat('MMM d, yyyy · h:mm a');
 final _day = DateFormat('MMM d, yyyy');
 
-/// Notices from the SariSari Pro team: violations recorded against the
-/// store and their resolution. Opening one marks it read.
+/// Notices from the SariSari Pro team: violations, support replies,
+/// ownership transfer requests and announcements. Opening one marks it read.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -59,7 +64,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       });
       _service.markRead(notice.id).catchError((_) {});
     }
-    await showModalBottomSheet<void>(
+    final next = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -67,6 +72,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (_) => _NoticeDetails(notice: notice),
     );
+    if (!mounted || next == null) return;
+    if (next == 'ticket' && notice.ticketId != null) {
+      await Navigator.push(
+          context, MaterialPageRoute(builder: (_) => TicketScreen(ticketId: notice.ticketId!)));
+    } else if (next == 'support') {
+      await Navigator.pushNamed(context, AppRoutes.support);
+    } else if (next == 'transfer') {
+      await _openTransfer();
+    }
+  }
+
+  Future<void> _openTransfer() async {
+    try {
+      final t = await const PlatformService().openTransfer();
+      if (!mounted) return;
+      if (t == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('This transfer request is no longer open.')));
+        return;
+      }
+      await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        builder: (_) => TransferSheet(transfer: t),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(OwnerDataService.errorMessage(e, fallback: 'Unable to open the request.'))));
+    }
   }
 
   Future<void> _markAll() async {
@@ -115,7 +153,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         icon: Icons.notifications_none_rounded,
                         title: 'No notifications',
                         body:
-                            'If the SariSari Pro team records a violation against your store, or resolves one, you will see it here.',
+                            'Announcements, replies to your support tickets and notices about your store from the SariSari Pro team show here.',
                       )
                     : ListView.separated(
                         padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
@@ -129,17 +167,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 }
 
-Color _colorFor(OwnerNotice notice) => notice.isPlanChange
-    ? OwnerTheme.warning
-    : notice.isNewViolation
-        ? OwnerTheme.error
-        : OwnerTheme.success;
+Color _colorFor(OwnerNotice notice) => noticeColor(notice);
 
-IconData _iconFor(OwnerNotice notice) => notice.isPlanChange
-    ? Icons.workspace_premium_outlined
-    : notice.isNewViolation
-        ? Icons.gavel_rounded
-        : Icons.verified_outlined;
+IconData _iconFor(OwnerNotice notice) => noticeIcon(notice);
 
 class _NoticeCard extends StatelessWidget {
   const _NoticeCard({required this.notice, required this.onTap});
@@ -322,24 +352,37 @@ class _NoticeDetails extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
-              Text(
-                'Questions about this? Contact the SariSari Pro team.',
-                style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary, height: 1.4),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 46,
-                child: OutlinedButton(
-                    onPressed: () => Navigator.pop(context), child: const Text('Close')),
-              ),
+              const SizedBox(height: 16),
+              if (notice.isTicket && notice.ticketId != null)
+                _SheetButton(label: 'Open the ticket', primary: true, onTap: () => Navigator.pop(context, 'ticket'))
+              else if (notice.kind == 'transfer_requested')
+                _SheetButton(label: 'Review the request', primary: true, onTap: () => Navigator.pop(context, 'transfer'))
+              else if (notice.isViolation)
+                _SheetButton(label: 'Ask the SariSari Pro team', onTap: () => Navigator.pop(context, 'support')),
+              const SizedBox(height: 8),
+              _SheetButton(label: 'Close', onTap: () => Navigator.pop(context)),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _SheetButton extends StatelessWidget {
+  const _SheetButton({required this.label, required this.onTap, this.primary = false});
+  final String label;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: double.infinity,
+        height: 46,
+        child: primary
+            ? ElevatedButton(onPressed: onTap, child: Text(label))
+            : OutlinedButton(onPressed: onTap, child: Text(label)),
+      );
 }
 
 class _Message extends StatelessWidget {

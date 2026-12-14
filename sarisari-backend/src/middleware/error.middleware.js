@@ -39,6 +39,8 @@ const errorHandler = (err, req, res, next) => {
     error: err.message || 'Internal server error',
     // e.g. a refused downgrade lists what to reduce.
     ...(Array.isArray(err.problems) ? { code: err.code, problems: err.problems } : {}),
+    // A short code the apps can act on, e.g. TICKET_CLOSED.
+    ...(status < 500 && typeof err.code === 'string' && /^[A-Z_]+$/.test(err.code) ? { code: err.code } : {}),
   });
 };
 

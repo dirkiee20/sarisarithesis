@@ -1,6 +1,6 @@
 const express = require('express');
 const { seatProblem } = require('../services/plan-seats');
-const { createResetToken, resetLink } = require('../services/password-reset');
+const { createResetToken, resetLink, emailResetLink } = require('../services/password-reset');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -382,19 +382,22 @@ router.post(
       const user = userResult.rows[0];
       const { rawToken } = await createResetToken(user.id);
 
-      // No email provider is set up, so the request also lands in the admin
-      // Support inbox. The admin can send the owner a fresh reset link from
-      // there. One open request per account is enough.
-      await pool.query(
-        `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, subject, message)
-         SELECT u.tenant_id, u.id, u.full_name, u.email, 'password_reset',
+      // With email set up, the link goes straight to the account's address.
+      const mailed = await emailResetLink({ to: user.email, name: user.full_name, rawToken, validFor: '30 minutes' });
+
+      // Without email (or if it failed), the request lands in the admin
+      // Support inbox, and the admin sends a fresh reset link from there.
+      // One open request per account is enough.
+      if (!mailed.sent) await pool.query(
+        `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, category, source, subject, message)
+         SELECT u.tenant_id, u.id, u.full_name, u.email, 'password_reset', 'account', 'forgot_password',
                 'Password reset requested',
                 'Requested from the Forgot password page. Send this person a reset link.'
          FROM users u
          WHERE u.id = $1
            AND NOT EXISTS (
              SELECT 1 FROM support_requests s
-             WHERE s.user_id = u.id AND s.topic = 'password_reset' AND s.status <> 'resolved'
+             WHERE s.user_id = u.id AND s.topic = 'password_reset' AND s.status NOT IN ('resolved', 'closed')
            )`,
         [user.id]
       );

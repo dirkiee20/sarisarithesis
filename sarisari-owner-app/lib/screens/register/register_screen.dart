@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/push_service.dart';
 import 'package:sizer/sizer.dart';
 
 import '../../core/api_client.dart';
@@ -232,6 +233,7 @@ class _RegisterScreenState extends State<RegisterScreen>
           data['tenant']['subscriptionTier'] ?? 'free',
         );
 
+        PushService.instance.signedIn();
         if (!mounted) return;
         final nav = Navigator.of(context);
         nav.pushReplacementNamed(AppRoutes.dashboard);

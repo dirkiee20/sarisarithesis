@@ -13,9 +13,12 @@ import '../services/demo_mode_service.dart';
 import '../core/staff_role.dart';
 import '../services/app_alerts.dart';
 import '../services/app_settings.dart';
+import '../services/crash_reporter.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Crashes go to System Health so the team can fix them.
+  CrashReporter.install();
 
   // The browser keeps no database between visits (it works online only),
   // so start the server sync from the beginning on every page load.

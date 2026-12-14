@@ -43,6 +43,8 @@ dependencies:
 
   # On-device product model (Android/iOS only; the web build uses the cloud)
   tflite_flutter: ^0.12.1
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
 
 dev_dependencies:
   flutter_test:
