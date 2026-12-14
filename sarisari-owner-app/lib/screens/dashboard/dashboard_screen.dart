@@ -903,6 +903,12 @@ class _AiInsightsCard extends StatelessWidget {
     final predicted30d = forecast?['predictedRevenue30d'] ?? 0;
     final delta30d = forecast?['deltaPercent30d'] ?? 0;
     final isUp = (delta30d as num) >= 0;
+    // Older servers don't send hasHistory; days with sales say the same.
+    final hasHistory = forecast?['hasHistory'] as bool? ??
+        (((forecast?['populatedDays'] as num?) ?? 1) > 0);
+    final branchName = BranchScope.instance.selectedId == null
+        ? null
+        : BranchScope.instance.selectedLabel;
 
     return Container(
       width: double.infinity,
@@ -921,6 +927,36 @@ class _AiInsightsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (!hasHistory)
+            Padding(
+              key: const Key('ai-forecast-empty'),
+              padding: EdgeInsets.all(4.w),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('30-Day Revenue Forecast',
+                      style: GoogleFonts.inter(
+                          fontSize: 11,
+                          color: const Color(0xFF6D28D9),
+                          fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text(
+                      branchName == null
+                          ? 'No sales yet'
+                          : 'No sales yet at $branchName',
+                      style: GoogleFonts.inter(
+                          fontSize: 16,
+                          color: const Color(0xFF4C1D95),
+                          fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text(
+                      'The forecast and restock tips start once sales come in.',
+                      style: GoogleFonts.inter(
+                          fontSize: 12, color: const Color(0xFF6D28D9))),
+                ],
+              ),
+            )
+          else
           Padding(
             padding: EdgeInsets.all(4.w),
             child: Row(

@@ -288,9 +288,10 @@ function withFirstMessage(ticket, thread) {
 async function getTicketForAdmin(id) {
   if (!isUuid(id)) return null;
   const result = await pool.query(
-    `SELECT s.*, t.business_name, t.subscription_tier, t.subscription_status,
+    `SELECT s.*, t.business_name, t.subscription_tier, t.subscription_status, t.phone AS store_phone,
             a.full_name AS assigned_admin_name,
-            EXISTS (SELECT 1 FROM users u WHERE u.email = s.email AND u.is_active) AS has_account
+            EXISTS (SELECT 1 FROM users u WHERE u.email = s.email AND u.is_active) AS has_account,
+            (SELECT u.role FROM users u WHERE u.email = s.email AND u.is_active LIMIT 1) AS account_role
      FROM support_requests s
      LEFT JOIN tenants t ON t.id = s.tenant_id
      LEFT JOIN platform_admins a ON a.id = s.assigned_admin_id

@@ -2,6 +2,8 @@ const pool = require('../config/database');
 const { PENALTY_ACTIONS, VIOLATION_POLICY, getViolationRule } = require('../config/policies');
 const announcements = require('./announcements.service');
 const { NOTICE_KIND, describeAdminProductNotice } = require('./admin-product-changes.service');
+const staffChanges = require('./admin-staff-changes.service');
+const { getPlan } = require('../config/plans');
 
 function dateKey(value) {
   return value ? new Date(value).toISOString().slice(0, 10) : null;
@@ -77,6 +79,7 @@ function describeNotice(row) {
   if (row.kind === 'announcement') return describeAnnouncement(row);
   // A product change made from the admin web: no violation, its own words.
   if (row.kind === NOTICE_KIND) return describeAdminProductNotice(row);
+  if (row.kind === staffChanges.NOTICE_KIND) return staffChanges.describeAdminStaffNotice(row);
   if (/^(plan|rule)_change/.test(String(row.kind))) return describeChangeNotice(row);
   if (!row.violation_id) return describeOtherNotice(row);
   const rule = getViolationRule(row.rule_code);
@@ -143,6 +146,35 @@ function describeNotice(row) {
 }
 
 /** Support replies and ownership transfers. */
+const STATUS_LABEL = { active: 'Active', inactive: 'Inactive', suspended: 'Paused', cancelled: 'Cancelled' };
+
+/** A change the RetailPro team made to this store's plan from the admin web. */
+function describeSubscriptionChange(data) {
+  const from = getPlan(data.fromTier).name;
+  const to = getPlan(data.toTier).name;
+  const day = data.effectiveOn ? prettyDay(data.effectiveOn) : 'today';
+  const lines = [];
+  let title;
+  if (data.fromTier !== data.toTier) {
+    title = `Your plan changed to ${to}`;
+    lines.push(`The RetailPro team moved your store from the ${from} plan to the ${to} plan, starting today, ${day}.`);
+    lines.push(`The ${to} plan's features and limits apply from now on.`);
+  } else if (data.fromStatus !== data.toStatus) {
+    title = `Your subscription is now ${(STATUS_LABEL[data.toStatus] || data.toStatus).toLowerCase()}`;
+    lines.push(`The RetailPro team changed your ${to} subscription, starting today, ${day}.`);
+  } else {
+    title = `Your ${to} plan dates changed`;
+    lines.push(`The RetailPro team updated your ${to} plan on ${day}.`);
+  }
+  if (data.fromStatus !== data.toStatus) {
+    lines.push(`Status: ${STATUS_LABEL[data.fromStatus] || data.fromStatus} → ${STATUS_LABEL[data.toStatus] || data.toStatus}.`);
+  }
+  if (data.paidUntil) lines.push(`Paid until ${prettyDay(data.paidUntil)}.`);
+  if (data.freeUntil) lines.push(`Free until ${prettyDay(data.freeUntil)}.`);
+  lines.push('Contact support if you did not expect this change.');
+  return { title, message: lines.join('\n') };
+}
+
 function describeOtherNotice(row) {
   const data = row.data || {};
   const ticketNo = row.ticket_no || data.ticketNo;
@@ -164,6 +196,8 @@ function describeOtherNotice(row) {
   } else if (row.kind === 'transfer_completed') {
     title = 'Ownership transferred';
     message = `Ownership of the store moved to ${data.toName || 'the new owner'}.`;
+  } else if (row.kind === 'subscription_changed') {
+    ({ title, message } = describeSubscriptionChange(data));
   } else if (row.kind === 'transfer_closed') {
     title = 'Ownership transfer request closed';
     message = `The ownership transfer request was ${data.status || 'closed'}. Nothing changed.`;

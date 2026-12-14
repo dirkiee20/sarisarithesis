@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/branch_scope.dart';
 import '../../core/live_service.dart';
+import '../../core/owner_data_service.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/branch_switcher.dart';
 
@@ -53,29 +54,64 @@ class _ShiftsScreenState extends State<ShiftsScreen> {
 
   Future<void> _forceClose(ShiftRecord s) async {
     final reason = TextEditingController();
+    // While the cashier's phone holds checkout, closing means going ahead
+    // without that phone: only for a phone that is lost or not working.
+    final phoneLost = s.selling;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Close ${s.cashierName}\'s shift?', style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 17)),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(
-            'Do this only if the cashier can\'t end it themselves, like a lost phone or they went home. '
-            'The cash won\'t be counted, and the next cashier at ${s.branchName} can start their shift.',
-            style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textSecondary, height: 1.4),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: reason,
-            maxLength: 120,
-            decoration: const InputDecoration(labelText: 'Reason (optional)', hintText: 'e.g. Phone battery died'),
-          ),
-        ]),
+        title: Text(
+          phoneLost ? 'Close ${s.cashierName}\'s shift without their phone?' : 'Close ${s.cashierName}\'s shift?',
+          style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 17),
+        ),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (phoneLost) ...[
+              Container(
+                key: const Key('lost-phone-warning'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: OwnerTheme.error.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: OwnerTheme.error.withValues(alpha: 0.3)),
+                ),
+                child: Text(
+                  '${s.cashierName}\'s phone still has checkout. Do this only if that phone is lost or not working. '
+                  'Sales it made offline and hasn\'t sent yet are missing from totals and stock until the phone '
+                  'goes online again, and then they are still added. If the phone never comes back, those sales are lost.',
+                  style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textPrimary, height: 1.4),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'The shift is recorded as closed by you without the selling phone, the cash won\'t be counted, '
+                'and the next cashier at ${s.branchName} can take checkout.',
+                style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textSecondary, height: 1.4),
+              ),
+            ] else
+              Text(
+                'Do this only if the cashier can\'t end it themselves, like they went home. '
+                'The cash won\'t be counted, and the next cashier at ${s.branchName} can start their shift.',
+                style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textSecondary, height: 1.4),
+              ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: reason,
+              maxLength: 120,
+              decoration: InputDecoration(
+                labelText: 'Reason (optional)',
+                hintText: phoneLost ? 'e.g. Phone was stolen' : 'e.g. Forgot to end the shift',
+              ),
+            ),
+          ]),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(
+            key: const Key('force-close-confirm'),
             style: FilledButton.styleFrom(backgroundColor: OwnerTheme.error),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Close shift'),
+            child: Text(phoneLost ? 'Close without phone' : 'Close shift'),
           ),
         ],
       ),
@@ -85,10 +121,16 @@ class _ShiftsScreenState extends State<ShiftsScreen> {
     if (ok != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      await _service.forceClose(s.id, text.isEmpty ? 'Closed by the owner' : text);
+      await _service.forceClose(
+        s.id,
+        text.isEmpty && !phoneLost ? 'Closed by the owner' : text,
+        phoneLost: phoneLost,
+      );
       messenger.showSnackBar(SnackBar(content: Text('${s.cashierName}\'s shift is closed.')));
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not close the shift. Try again.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(OwnerDataService.errorMessage(e, fallback: 'Could not close the shift. Try again.')),
+      ));
     }
     _load();
   }

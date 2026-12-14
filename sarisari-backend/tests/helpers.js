@@ -185,7 +185,8 @@ async function adminToken(api) {
 async function setPlan(api, adminTok, tenantId, tier, status = 'active') {
   const res = await api('PATCH', `/api/admin/tenants/${tenantId}/subscription`, {
     token: adminTok,
-    body: { tier, status, reason: 'test setup' },
+    // Setup changes don't leave a plan notice for the owner.
+    body: { tier, status, reason: 'test setup', notifyOwner: false },
   });
   if (res.status !== 200) throw new Error(`set plan failed: ${res.status} ${JSON.stringify(res.data)}`);
   return res.data;

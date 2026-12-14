@@ -93,3 +93,23 @@ test('a store with nothing sent yet still gets an answer', async () => {
   assert.equal(res.data.forecast.summary.predictedRevenue30d, 0);
   assert.equal(res.data.restock.recommendations.length, 0);
 });
+
+test('a chosen branch gets its own forecast, empty when it has no sales', async () => {
+  const owner = await proStore('ForecastBranches');
+  for (let d = 1; d <= 14; d++) await sendDay(owner, day(d), 800);
+  const added = await api('POST', '/api/branches', { token: owner.token, body: { name: 'Second branch' } });
+  assert.equal(added.status, 201, JSON.stringify(added.data));
+  const branchId = added.data.branch.id;
+
+  const all = await api('GET', '/api/analytics/ai-insights', { token: owner.token });
+  assert.equal(all.status, 200, JSON.stringify(all.data));
+  assert.equal(all.data.forecast.summary.hasHistory, true);
+  assert.ok(all.data.forecast.summary.predictedRevenue30d > 0);
+
+  const res = await api('GET', `/api/analytics/ai-insights?branchId=${branchId}`, { token: owner.token });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.forecast.summary.hasHistory, false);
+  assert.equal(res.data.forecast.summary.predictedRevenue30d, 0);
+  assert.equal(res.data.forecast.summary.populatedDays, 0);
+  assert.equal(res.data.restock.recommendations.length, 0);
+});

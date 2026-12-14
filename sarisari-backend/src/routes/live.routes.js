@@ -165,8 +165,10 @@ async function applyProduct(db, req, item) {
 async function requireSeller(db, req, item) {
   const match = await db.query(
     `SELECT id FROM shifts
-     WHERE id = $1 AND branch_id = $2 AND user_id = $3 AND status = 'open'
-       AND (selling_device = $4 OR (legacy_sales AND $4 IS NULL))
+     WHERE id = $1 AND branch_id = $2 AND user_id = $3
+       AND ((status = 'open' AND (selling_device = $4 OR (legacy_sales AND $4 IS NULL)))
+         -- A lost phone back online: its shift was closed without it.
+         OR (status = 'closed' AND lost_device IS NOT NULL AND lost_device = $4))
      FOR SHARE`,
     [isUuid(item.shiftId) ? item.shiftId : null, req.liveBranch.id, req.user.id,
       isUuid(item.deviceId) ? item.deviceId : null]
@@ -511,6 +513,7 @@ function shiftOut(row) {
   if (!row) return row;
   const out = { ...row };
   delete out.selling_device;
+  delete out.lost_device;
   for (const key of SHIFT_MONEY) if (out[key] !== null && out[key] !== undefined) out[key] = Number(out[key]);
   return out;
 }
@@ -683,7 +686,13 @@ router.post(
   })
 );
 
-/** Owner or manager closes a shift a cashier left open (lost phone, went home). */
+/**
+ * Owner or manager closes a shift a cashier left open (went home, forgot).
+ * While a phone still has checkout the shift must be ended on that phone,
+ * unless the owner says the phone is lost or not working (phoneLost: true):
+ * then the shift closes anyway and that phone's unsent sales are still taken
+ * if it comes back online.
+ */
 router.post(
   '/shifts/:id/force-close',
   requireRole('owner', 'manager'),
@@ -693,15 +702,29 @@ router.post(
     if (req.user.role === 'manager' && shift.shift_kind === 'manager' && shift.user_id !== req.user.id) {
       throw httpError(403, 'Only the owner can close another manager\'s shift.');
     }
-    const reason = text(req.body?.reason, 300)
-      || (req.user.role === 'owner' ? 'Closed by the owner' : `Closed by ${req.user.full_name || 'the manager'}`);
+    const phoneLost = req.body?.phoneLost === true;
+    if (phoneLost && req.user.role !== 'owner') {
+      throw httpError(403, 'Only the owner can close a shift without its selling phone.');
+    }
+    const given = text(req.body?.reason, 300);
+    const closer = req.user.role === 'owner' ? 'the owner' : (req.user.full_name || 'the manager');
+    const reason = phoneLost
+      ? `Closed by ${closer} without the selling phone (lost or not working)${given ? `: ${given}` : ''}`
+      : given || `Closed by ${closer}`;
     const result = await pool.query(
       `UPDATE shifts SET status = 'closed', ended_at = NOW(), closed_by = $2, close_reason = $3,
+              lost_device = CASE WHEN $4 THEN selling_device ELSE lost_device END,
+              selling_device = CASE WHEN $4 THEN NULL ELSE selling_device END,
               updated_at = NOW(), seq = nextval('live_change_seq')
-       WHERE id = $1 AND status = 'open' AND selling_device IS NULL RETURNING *`,
-      [shift.id, req.user.id, reason]
+       WHERE id = $1 AND status = 'open' AND ($4 OR selling_device IS NULL) RETURNING *`,
+      [shift.id, req.user.id, reason, phoneLost]
     );
-    if (!result.rowCount) throw httpError(409, 'Sync and end this shift on its selling device first.');
+    if (!result.rowCount) {
+      const error = httpError(409, `${shift.cashier_name || 'The cashier'}'s phone still has checkout. `
+        + 'End the shift on that phone, or hand over checkout there first.');
+      error.code = 'SELLING_PHONE';
+      throw error;
+    }
     res.json({ shift: shiftOut(result.rows[0]) });
   })
 );
@@ -730,7 +753,7 @@ router.get(
               s.sales_total::float, s.cash_sales::float, s.gcash_sales::float, s.credit_sales::float,
               s.credit_collected_cash::float, s.cash_expenses::float, s.expected_cash::float,
               s.counted_cash::float, s.cash_difference::float, s.notes, s.close_reason,
-              s.shift_kind, s.totals_updated_at,
+              s.shift_kind, s.totals_updated_at, s.selling_device IS NOT NULL AS selling,
               closer.full_name AS closed_by_name
        FROM shifts s
        JOIN branches b ON b.id = s.branch_id

@@ -203,7 +203,23 @@ class _LoginScreenState extends State<LoginScreen>
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () {},
+              key: const Key('forgot-password'),
+              // Staff accounts belong to the store: the owner resets them.
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('Forgot your password?'),
+                  content: const Text(
+                    'Ask your store owner to reset it. In the owner app they open Staff, tap your name, '
+                    'then Reset password, and tell you the new one.\n\n'
+                    'Store owners: open the owner app and tap Forgot password? there. The RetailPro team '
+                    'will call or text you to help.',
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+                  ],
+                ),
+              ),
               style: TextButton.styleFrom(
                 padding: EdgeInsets.zero,
                 minimumSize: Size.zero,

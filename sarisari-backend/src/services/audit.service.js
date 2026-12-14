@@ -57,6 +57,8 @@ function isUuid(value) {
 
 // Route patterns → action name and what the id in the path points to.
 const ACTIONS = [
+  [/^\/tenants\/([^/]+)\/staff\/[^/]+\/reset-link$/, 'store.staff_reset_link_created', 'tenant'],
+  [/^\/tenants\/([^/]+)\/staff\/[^/]+$/, 'store.staff_changed', 'tenant'],
   [/^\/tenants\/([^/]+)\/subscription$/, 'store.subscription_change', 'tenant'],
   [/^\/tenants\/([^/]+)\/payments$/, 'billing.payment_recorded', 'tenant'],
   [/^\/tenants\/([^/]+)\/violations$/, 'store.violation_recorded', 'tenant'],

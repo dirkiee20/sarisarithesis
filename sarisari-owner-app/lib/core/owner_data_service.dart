@@ -120,7 +120,8 @@ class OwnerDataService {
 
     Map<String, dynamic>? aiInsights;
     try {
-      final aiRes = await apiClient.get('/analytics/ai-insights');
+      // Same branch as the rest of the dashboard.
+      final aiRes = await apiClient.get('/analytics/ai-insights', queryParameters: scope);
       aiInsights = _asMap(aiRes.data);
     } catch (_) {}
 
@@ -404,6 +405,12 @@ class OwnerDataService {
       if (branchId != null) 'branchId': branchId,
       if (isActive != null) 'isActive': isActive,
     });
+  }
+
+  /// Sets a new password for a cashier or manager who forgot theirs. It
+  /// signs them out on every phone; the owner tells them the new password.
+  Future<void> resetStaffPassword(String userId, String password) async {
+    await apiClient.post('/users/$userId/password', data: {'password': password});
   }
 
   Future<void> createBranch({required String name, String? address, String? phone}) async {

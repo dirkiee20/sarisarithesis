@@ -167,6 +167,7 @@ class ShiftRecord {
         isManagerShift = j['shift_kind'] == 'manager',
         totalsUpdatedAt = _date(j['totals_updated_at']),
         isOpen = j['status'] == 'open',
+        selling = j['selling'] == true,
         openingCash = _num(j['opening_cash']),
         startedAt = _date(j['started_at']),
         endedAt = _date(j['ended_at']),
@@ -195,6 +196,9 @@ class ShiftRecord {
   /// When the phone on an open shift last sent its running totals.
   final DateTime? totalsUpdatedAt;
   final bool isOpen;
+
+  /// The cashier's phone on this open shift holds checkout for the branch.
+  final bool selling;
   final double openingCash;
   final DateTime? startedAt;
   final DateTime? endedAt;
@@ -476,7 +480,13 @@ class LiveService {
     return ShiftHistory(_map(r.data));
   }
 
-  Future<void> forceClose(String shiftId, String reason) async {
-    await apiClient.post('/live/shifts/$shiftId/force-close', data: {'reason': reason});
+  /// Closes a shift without the cash count. [phoneLost] closes it even while
+  /// the cashier's phone holds checkout (owner only); sales that phone made
+  /// offline are still taken when it comes back online.
+  Future<void> forceClose(String shiftId, String reason, {bool phoneLost = false}) async {
+    await apiClient.post('/live/shifts/$shiftId/force-close', data: {
+      'reason': reason,
+      if (phoneLost) 'phoneLost': true,
+    });
   }
 }

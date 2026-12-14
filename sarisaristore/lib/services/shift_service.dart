@@ -211,6 +211,26 @@ class ShiftService extends ChangeNotifier {
     }
   }
 
+  /// Hands checkout over by hand: sends every waiting sale, then frees
+  /// checkout so it can be taken on another phone. This phone stops selling
+  /// first; if the sync or the handover fails, it keeps checkout.
+  Future<void> handOverCheckout() async {
+    final shift = _mine;
+    if (shift == null) throw Exception('Start your shift first.');
+    if (!canSell) throw Exception('This device does not have checkout.');
+    try {
+      await _changeCheckout(shift, true);
+    } catch (e) {
+      // Nothing was released on the server, so this phone can keep selling.
+      if (_mine?.id == shift.id && _sellingShift == null) await _setSeller(shift.id);
+      if (e is DioException) {
+        final data = e.response?.data;
+        throw Exception(data is Map && data['error'] != null ? data['error'] : 'Connect to hand over checkout.');
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _yieldToCashier(ShiftInfo shift) async {
     try {
       await _changeCheckout(shift, true);
