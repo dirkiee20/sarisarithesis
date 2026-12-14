@@ -8,6 +8,7 @@ import AppShell from '@/components/AppShell';
 import AiForecastPanel from '@/components/AiForecastPanel';
 import RestockRecommendationsPanel from '@/components/RestockRecommendationsPanel';
 import api from '@/lib/api';
+import { usePlanTerms } from '@/lib/plans';
 import { formatCurrency, formatNumber } from '@/lib/format';
 import { COLORS, STATUS_COLORS, TIER_COLORS, baseOptions } from '@/lib/chart-theme';
 import { monthlySeries, percent } from '@/lib/series';
@@ -16,7 +17,8 @@ import { Bar } from 'react-chartjs-2';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
 
-const PLAN_PRICING = { free: 0, pro: 299, enterprise: 999 };
+// Shipped prices, used until the saved plan prices load.
+const FALLBACK_PRICING = { free: 0, pro: 299, enterprise: 999 };
 const TIERS = [
   { key: 'free', label: 'Free' },
   { key: 'pro', label: 'Pro' },
@@ -58,6 +60,10 @@ function ShareRows({ rows, total, colors, format = formatNumber, hrefFor }) {
 }
 
 export default function AnalyticsPage() {
+  const terms = usePlanTerms();
+  const PLAN_PRICING = terms
+    ? Object.fromEntries(Object.entries(terms.plans).map(([tier, plan]) => [tier, Number(plan.monthlyPrice) || 0]))
+    : FALLBACK_PRICING;
   const router = useRouter();
   const [stats, setStats] = useState(null);
   const [tenants, setTenants] = useState([]);
