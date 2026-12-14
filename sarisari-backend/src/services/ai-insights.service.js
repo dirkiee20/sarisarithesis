@@ -416,7 +416,7 @@ async function loadSummaryRevenueRows(tenantId, branchId = null) {
     ...scoped(
       `SELECT summary_date::text AS date, COALESCE(SUM(net_revenue), 0) AS revenue
        FROM cashier_daily_summaries
-       WHERE tenant_id = $1
+       WHERE ($1::uuid IS NULL OR tenant_id = $1)
          AND summary_date >= CURRENT_DATE - INTERVAL '${FORECAST_HISTORY_DAYS} days'
          {{branch}}
        GROUP BY summary_date
@@ -457,7 +457,7 @@ async function loadRevenueRows(tenantId) {
   return result.rows;
 }
 
-// Live products: stock is the sum of branch_stock, sales and restocks come
+// Live products (one store, or every store when tenantId is null): stock is the sum of branch_stock, sales and restocks come
 // from stock_movements (sale deltas are negative). Same columns as the legacy
 // query so buildRestockRecommendation works unchanged.
 async function loadLiveInventorySignals(tenantId, branchId = null) {
@@ -466,7 +466,7 @@ async function loadLiveInventorySignals(tenantId, branchId = null) {
       `WITH stock AS (
          SELECT bs.product_id, COALESCE(SUM(bs.stock), 0) AS stock
          FROM branch_stock bs
-         WHERE bs.tenant_id = $1 {{branch:bs}}
+         WHERE ($1::uuid IS NULL OR bs.tenant_id = $1) {{branch:bs}}
          GROUP BY bs.product_id
        ),
        moves AS (
@@ -482,7 +482,7 @@ async function loadLiveInventorySignals(tenantId, branchId = null) {
            COUNT(*) FILTER (WHERE m.reason = 'restock' AND m.delta > 0) AS restock_events_180d,
            MAX(m.occurred_at) FILTER (WHERE m.reason = 'restock' AND m.delta > 0) AS last_restocked_at
          FROM stock_movements m
-         WHERE m.tenant_id = $1
+         WHERE ($1::uuid IS NULL OR m.tenant_id = $1)
            AND m.occurred_at >= NOW() - INTERVAL '180 days'
            {{branch:m}}
          GROUP BY m.product_id
@@ -506,7 +506,7 @@ async function loadLiveInventorySignals(tenantId, branchId = null) {
        JOIN tenants t ON t.id = p.tenant_id
        LEFT JOIN stock st ON st.product_id = p.id
        LEFT JOIN moves mv ON mv.product_id = p.id
-       WHERE p.tenant_id = $1
+       WHERE ($1::uuid IS NULL OR p.tenant_id = $1)
          AND NOT p.is_deleted
        ORDER BY COALESCE(st.stock, 0) ASC, p.name ASC`,
       [tenantId],
@@ -603,10 +603,21 @@ function summarizeRecommendations(recommendations, totalProducts) {
   };
 }
 
+// Every store's products for the admin panel: live products where a store
+// has them, the old products table for stores (demo data) that don't.
+async function loadPlatformInventorySignals() {
+  const [liveRows, legacyRows] = await Promise.all([
+    loadLiveInventorySignals(null),
+    loadInventorySignals(null),
+  ]);
+  const liveTenants = new Set(liveRows.map((row) => row.tenant_id));
+  return [...liveRows, ...legacyRows.filter((row) => !liveTenants.has(row.tenant_id))];
+}
+
 async function getRestockInsights(tenantId, limit = 8, branchId = null) {
   const rawSignals = tenantId
     ? await loadTenantInventorySignals(tenantId, branchId)
-    : await loadInventorySignals(null);
+    : await loadPlatformInventorySignals();
   const generated = rawSignals.map(buildRestockRecommendation);
   const actionable = generated
     .filter((entry) => entry.actionType !== 'healthy')
@@ -679,6 +690,23 @@ async function getTenantAiInsights(tenantId, branchId = null) {
   };
 }
 
+// Platform-wide forecast and restock list for the admin panel: the same
+// 90-day Holt model with day-of-week pattern as the owner app, over every
+// store's daily summaries.
+async function getPlatformAiInsights(limit = 10) {
+  const [summaryRows, restockInsights] = await Promise.all([
+    loadSummaryRevenueRows(null),
+    getRestockInsights(null, limit),
+  ]);
+  const revenueRows = summaryRows.length > 0 ? summaryRows : await loadRevenueRows(null);
+
+  return {
+    generatedAt: new Date().toISOString(),
+    forecast: buildRevenueForecast(revenueRows, 'Platform revenue'),
+    restock: restockInsights,
+  };
+}
+
 async function getAdminAiOverview() {
   const [revenueRows, restockInsights, tenantSignals] = await Promise.all([
     loadRevenueRows(null),
@@ -696,5 +724,6 @@ async function getAdminAiOverview() {
 
 module.exports = {
   getAdminAiOverview,
+  getPlatformAiInsights,
   getTenantAiInsights,
 };

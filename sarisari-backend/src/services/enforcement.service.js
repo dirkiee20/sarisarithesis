@@ -568,8 +568,10 @@ async function resolveViolation(violationId, input) {
 let enforcementTimer = null;
 
 function startEnforcementSchedule(intervalMs = 60 * 60 * 1000) {
+  // Each run is recorded for the admin System health page.
+  const { runJob } = require('./system-monitor.service');
   const run = () =>
-    runEnforcement()
+    runJob('subscription_enforcement', runEnforcement)
       .then((r) => {
         const changed = r.suspended.length + r.downgraded.length + r.reactivated.length + r.freeEnded.length;
         if (changed > 0) console.log('Subscription rules applied:', JSON.stringify(r));

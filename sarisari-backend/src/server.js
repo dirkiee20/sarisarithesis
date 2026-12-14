@@ -13,6 +13,9 @@ const stockAdjustmentsRoutes = require('./routes/stock-adjustments.routes');
 const analyticsRoutes = require('./routes/analytics.routes');
 const usersRoutes = require('./routes/users.routes');
 const adminRoutes = require('./routes/admin.routes');
+const adminSystemRoutes = require('./routes/admin-system.routes');
+const monitor = require('./services/system-monitor.service');
+const ensureMonitorSchema = require('./database/ensure-monitor-schema');
 const summariesRoutes = require('./routes/summaries.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
 const notificationsRoutes = require('./routes/notifications.routes');
@@ -65,6 +68,10 @@ app.use(
 );
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));
+// Response times and server errors for the admin System health page, and
+// each sync call from the apps.
+app.use(monitor.requestTimer);
+app.use(monitor.syncTracker);
 
 // The automated tests sign in many times a minute; they set
 // DISABLE_RATE_LIMIT=true together with NODE_ENV=test. Never in production.
@@ -89,11 +96,13 @@ app.use('/api/', generalLimiter);
 app.use('/api/auth/', authLimiter);
 app.use('/api/admin/auth/', authLimiter);
 
-app.get('/health', (_req, res) => {
-  res.json({
-    status: 'ok',
+app.get('/health', async (_req, res) => {
+  const db = await monitor.checkDatabase();
+  res.status(db.ok ? 200 : 503).json({
+    status: db.ok ? 'ok' : 'degraded',
     app: 'Sarisari Pro API',
     version: '1.0.0',
+    database: db.ok ? 'ok' : 'unreachable',
     timestamp: new Date().toISOString(),
   });
 });
@@ -143,7 +152,7 @@ if (SUMMARY_ONLY_MODE) {
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/assistant', assistantRoutes);
 app.use('/api/users', usersRoutes);
-app.use('/api/admin', adminRoutes);
+app.use('/api/admin', adminRoutes, adminSystemRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
@@ -151,13 +160,33 @@ app.use((req, res) => {
 
 app.use(errorHandler);
 
+/**
+ * Background checks for System health: a sample every 5 minutes and
+ * removing monitoring rows older than 30 days. Each cleanup run is recorded
+ * in job_runs.
+ */
+function startMonitoring() {
+  monitor.logEvent('server_start', 'info', 'The API server started.', {
+    commit: process.env.RAILWAY_GIT_COMMIT_SHA || null,
+  });
+  const every = (ms, fn) => {
+    const timer = setInterval(fn, ms);
+    timer.unref();
+  };
+  monitor.takeSample().catch(() => {});
+  every(monitor.SAMPLE_EVERY_MS, () => monitor.takeSample().catch(() => {}));
+  every(24 * 60 * 60 * 1000, () => monitor.runJob('monitoring_cleanup', () => monitor.pruneOld()).catch(() => {}));
+}
+
 async function startServer() {
   await ensureBaseSchema();
   await ensureSummarySchema();
   await ensurePlatformSchema();
   await ensureBranchSchema();
   await ensureLiveSchema();
+  await ensureMonitorSchema();
   startEnforcementSchedule();
+  startMonitoring();
 
   app.listen(PORT, () => {
   console.log('');

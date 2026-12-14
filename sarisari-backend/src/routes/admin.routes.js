@@ -5,10 +5,9 @@ const pool = require('../config/database');
 const { authenticateAdmin } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { latestInventoryAggregateSql, findBranch } = require('../services/branch-scope');
-const {
-  getAdminSummaryInsights,
-  getTenantSummaryInsights,
-} = require('../services/summary-insights.service');
+const { getTenantSignals } = require('../services/summary-insights.service');
+const { runJob } = require('../services/system-monitor.service');
+const { getPlatformAiInsights, getTenantAiInsights } = require('../services/ai-insights.service');
 const { getPlan, planMatrix } = require('../config/plans');
 const { createResetToken, resetLink } = require('../services/password-reset');
 const {
@@ -374,7 +373,7 @@ router.get(
       return res.status(404).json({ error: 'Tenant not found' });
     }
 
-    const insights = await getTenantSummaryInsights(req.params.id);
+    const insights = await getTenantAiInsights(req.params.id);
 
     res.json({
       tenant: tenantResult.rows[0],
@@ -716,7 +715,8 @@ router.put(
 router.post(
   '/enforcement/run',
   asyncHandler(async (_req, res) => {
-    res.json(await runEnforcement());
+    // Recorded as a manual run for the System health page.
+    res.json(await runJob('subscription_enforcement', runEnforcement, 'manual'));
   })
 );
 
@@ -777,8 +777,8 @@ router.get(
 router.get(
   '/ai/overview',
   asyncHandler(async (_req, res) => {
-    const insights = await getAdminSummaryInsights();
-    res.json(insights);
+    const [insights, tenantSignals] = await Promise.all([getPlatformAiInsights(10), getTenantSignals(6)]);
+    res.json({ ...insights, tenantSignals });
   })
 );
 

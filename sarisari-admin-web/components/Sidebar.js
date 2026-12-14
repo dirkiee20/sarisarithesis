@@ -25,7 +25,10 @@ const NAV = [
   },
   {
     section: 'System',
-    items: [{ href: '/settings', icon: 'settings', label: 'Settings' }],
+    items: [
+      { href: '/system-health', icon: 'activity', label: 'System Health' },
+      { href: '/settings', icon: 'settings', label: 'Settings' },
+    ],
   },
 ];
 
