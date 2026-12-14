@@ -137,8 +137,8 @@ class ReportSection {
 }
 
 /// Shows a report before it is downloaded: its summary figures and tables,
-/// with Download (and Share, where the phone can) at the bottom. Pops true
-/// when the person downloads it.
+/// with Close and Download at the bottom and Share (where the phone can)
+/// at the top right. Pops true when the person downloads it.
 class ReportPreviewScreen extends StatefulWidget {
   const ReportPreviewScreen({
     super.key,
@@ -196,7 +196,23 @@ class _ReportPreviewScreenState extends State<ReportPreviewScreen> {
     final d = _data;
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(title: const Text('Report preview')),
+      appBar: AppBar(
+        title: const Text('Report preview'),
+        // Share sits up here so the bottom bar keeps room for Close and
+        // Download on a phone; three buttons there squeezed Share's label.
+        actions: [
+          if (widget.onShare != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                key: const Key('report-preview-share'),
+                onPressed: _saving ? null : () => widget.onShare!(),
+                icon: const Icon(Icons.ios_share_rounded, size: 18),
+                label: const Text('Share'),
+              ),
+            ),
+        ],
+      ),
       body: ListView(
         key: const Key('report-preview'),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -235,17 +251,6 @@ class _ReportPreviewScreenState extends State<ReportPreviewScreen> {
                 child: const Text('Close'),
               ),
             ),
-            if (widget.onShare != null) ...[
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('report-preview-share'),
-                  onPressed: _saving ? null : () => widget.onShare!(),
-                  icon: const Icon(Icons.ios_share_rounded, size: 18),
-                  label: const Text('Share'),
-                ),
-              ),
-            ],
             const SizedBox(width: 10),
             Expanded(
               flex: 2,
