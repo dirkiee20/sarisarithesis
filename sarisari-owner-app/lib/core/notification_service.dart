@@ -77,8 +77,8 @@ class OwnerNotice {
 
   final String id;
 
-  /// violation_recorded, violation_resolved, plan_change or
-  /// plan_change_cancelled.
+  /// violation_recorded, violation_resolved, or a plan or rule change:
+  /// plan_change, rule_change and their _reminder and _cancelled forms.
   final String kind;
   final String title;
   final String message;
@@ -87,7 +87,7 @@ class OwnerNotice {
   final NoticeViolation? violation;
 
   bool get isNewViolation => kind == 'violation_recorded';
-  bool get isPlanChange => kind.startsWith('plan_change');
+  bool get isPlanChange => kind.startsWith('plan_change') || kind.startsWith('rule_change');
 
   OwnerNotice markedRead() => OwnerNotice(
         id: id,

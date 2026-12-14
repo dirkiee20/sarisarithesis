@@ -99,7 +99,7 @@ export default function PoliciesPage() {
             scheduled={planSettings.scheduled}
             onEdit={() => { setSaved(''); setEditing('plans'); }}
             onCancel={async () => {
-              if (!window.confirm('Cancel the planned change? Owners who were told about it get a notice that it is off.')) return;
+              if (!window.confirm('Cancel the planned plan change? Owners who were told about it get a notice that it is off.')) return;
               try {
                 await api.cancelScheduledPlanChange();
                 setSaved('Planned change cancelled. Owners get a notice.');
@@ -157,6 +157,24 @@ export default function PoliciesPage() {
               {runResult.suspended.length} suspended · {runResult.downgraded.length} moved to Free ·{' '}
               {runResult.reactivated.length} reactivated
             </div>
+          )}
+          {ruleSettings?.scheduled && editing !== 'billing' && editing !== 'violations' && (
+            <ScheduledChange
+              scheduled={ruleSettings.scheduled}
+              what="rule change"
+              shownNow="The steps and rules below are what stores have now."
+              onEdit={() => { setSaved(''); setEditing('billing'); }}
+              onCancel={async () => {
+                if (!window.confirm('Cancel the planned rule change? Every store gets a notice that it is off.')) return;
+                try {
+                  await api.cancelScheduledRuleChange();
+                  setSaved('Planned rule change cancelled. Owners get a notice.');
+                  await load();
+                } catch (err) {
+                  setError(err.message);
+                }
+              }}
+            />
           )}
           {editing === 'billing' && ruleSettings ? (
             <RulesEditor part="billing" rules={ruleSettings} onSaved={afterSave} onCancel={() => setEditing(null)} />
@@ -224,7 +242,9 @@ export default function PoliciesPage() {
   );
 }
 
-function ScheduledChange({ scheduled, onEdit, onCancel }) {
+function ScheduledChange({
+  scheduled, onEdit, onCancel, what = 'change', shownNow = 'The table below shows what stores have now.',
+}) {
   const day = new Date(`${scheduled.effectiveOn}T00:00:00Z`).toLocaleDateString('en-US', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
   });
@@ -232,7 +252,7 @@ function ScheduledChange({ scheduled, onEdit, onCancel }) {
     <div className="warn-panel" style={{ marginBottom: 14 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <b style={{ flex: 1 }}>
-          Planned change starts {day}
+          Planned {what} starts {day}
           {scheduled.createdByName ? `, saved by ${scheduled.createdByName}` : ''}
         </b>
         <button className="btn btn-ghost btn-xs" onClick={onEdit}>Edit</button>
@@ -242,7 +262,9 @@ function ScheduledChange({ scheduled, onEdit, onCancel }) {
         {scheduled.changes.map((line) => <li key={line}>{line}</li>)}
       </ul>
       {scheduled.note && <div style={{ marginTop: 6 }}>Reason: {scheduled.note}</div>}
-      <div style={{ marginTop: 6 }}>The table below shows what stores have now.</div>
+      <div style={{ marginTop: 6 }}>
+        Owners were told when it was saved and get a reminder 3 days before. {shownNow}
+      </div>
     </div>
   );
 }

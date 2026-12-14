@@ -171,6 +171,7 @@ export const api = {
     request('/api/admin/settings/plans', { method: 'PUT', body: JSON.stringify(data) }),
   cancelScheduledPlanChange: () => request('/api/admin/settings/plans/scheduled', { method: 'DELETE' }),
   getRuleSettings: () => request('/api/admin/settings/rules'),
+  cancelScheduledRuleChange: () => request('/api/admin/settings/rules/scheduled', { method: 'DELETE' }),
   saveRuleSettings: (data) =>
     request('/api/admin/settings/rules', { method: 'PUT', body: JSON.stringify(data) }),
   getSettingsHistory: (key) =>

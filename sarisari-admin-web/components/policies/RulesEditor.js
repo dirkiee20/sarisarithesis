@@ -5,6 +5,30 @@ import api from '@/lib/api';
 import ConfirmChanges from '@/components/policies/EditModal';
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
+
+function addDays(key, days) {
+  const d = new Date(`${key}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const prettyDay = (key) =>
+  new Date(`${key}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/** The values to edit: the planned change if there is one, else the current rules. */
+function startingDraft(rules) {
+  const planned = rules.scheduled?.rules;
+  if (!planned) return clone(rules);
+  return {
+    ...clone(rules),
+    billing: { ...clone(rules.billing), ...clone(planned.billing) },
+    penalties: Object.fromEntries(
+      Object.entries(rules.penalties).map(([key, p]) => [key, { ...p, ...(planned.penalties?.[key] || {}) }])
+    ),
+    violations: clone(planned.violations),
+    windowMonths: planned.windowMonths,
+  };
+}
 const ordinal = (n) => ['1st', '2nd', '3rd'][n - 1] || `${n}th`;
 
 /**
@@ -12,13 +36,18 @@ const ordinal = (n) => ['1st', '2nd', '3rd'][n - 1] || `${n}th`;
  * 'violations'; both save through the same rules endpoint.
  */
 export default function RulesEditor({ part, rules, onSaved, onCancel }) {
-  const [draft, setDraft] = useState(() => clone(rules));
+  // With a change already planned, editing continues from it.
+  const [draft, setDraft] = useState(() => startingDraft(rules));
+  const [effectiveOn, setEffectiveOn] = useState(
+    () => rules.scheduled?.effectiveOn || addDays(rules.today, 30)
+  );
   const [confirm, setConfirm] = useState(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const body = () => ({
+    effectiveOn,
     billing: {
       graceDays: Number(draft.billing.graceDays),
       downgradeAfterDays: Number(draft.billing.downgradeAfterDays),
@@ -44,7 +73,7 @@ export default function RulesEditor({ part, rules, onSaved, onCancel }) {
     try {
       const result = await api.saveRuleSettings({ ...body(), dryRun: true });
       if (!result.changes.length) setError('Nothing has changed yet.');
-      else setConfirm({ changes: result.changes });
+      else setConfirm(result);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -202,7 +231,24 @@ export default function RulesEditor({ part, rules, onSaved, onCancel }) {
       )}
 
       <div className="editor-actions">
-        <span className="muted">Rule changes apply as soon as you save. Violations already recorded keep their penalty.</span>
+        <label className="inline-number" htmlFor="rules-effective-on">
+          Starts on
+          <input
+            id="rules-effective-on"
+            type="date"
+            className="form-input"
+            style={{ width: 160 }}
+            min={rules.today}
+            value={effectiveOn}
+            onChange={(e) => setEffectiveOn(e.target.value)}
+          />
+        </label>
+        <span className="muted">
+          {effectiveOn === rules.today
+            ? 'Today: the new rules apply as soon as you save.'
+            : 'The current rules apply until then.'}{' '}
+          Violations already recorded keep their penalty.
+        </span>
         <div style={{ flex: 1 }} />
         <button className="btn btn-ghost" onClick={onCancel}>Cancel</button>
         <button className="btn btn-primary" disabled={saving} onClick={review}>
@@ -215,12 +261,30 @@ export default function RulesEditor({ part, rules, onSaved, onCancel }) {
           changes={confirm.changes}
           note={note}
           onNote={setNote}
+          warning={<RuleConfirmNotes confirm={confirm} />}
           saving={saving}
           error={error}
           onClose={() => setConfirm(null)}
           onSave={save}
         />
       )}
+    </>
+  );
+}
+
+function RuleConfirmNotes({ confirm }) {
+  const day = prettyDay(confirm.effectiveOn);
+  return (
+    <>
+      <div>
+        {confirm.startsNow ? <b>Starts today, as soon as you save.</b> : <b>Starts {day}. Until then the current rules apply.</b>}
+      </div>
+      <div style={{ marginTop: 6 }}>
+        All {confirm.storesNotified} open store{confirm.storesNotified === 1 ? '' : 's'} get a notice in the Owner app with the date and what changes
+        {confirm.startsNow ? '.' : ', and a reminder 3 days before.'}
+        {confirm.replacesScheduled ? ' This replaces the change already planned.' : ''}
+      </div>
+      <div style={{ marginTop: 6 }}>Violations already recorded keep the penalty they were given.</div>
     </>
   );
 }

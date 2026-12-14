@@ -47,6 +47,7 @@ const {
   listSettingsHistory,
   savePlanSettings,
   saveRuleSettings,
+  cancelScheduledRuleChange,
   storeCounts,
   cancelScheduledPlanChange,
 } = require('../services/plan-settings.service');
@@ -653,7 +654,8 @@ router.delete(
 );
 
 // ── GET/PUT /api/admin/settings/rules ──────────────────────────────────────
-// Late-payment steps, penalties and violation rules.
+// Late-payment steps, penalties and violation rules. Like plans, a save starts
+// on the date the admin picks, and every open store's owner gets a notice.
 router.get(
   '/settings/rules',
   asyncHandler(async (_req, res) => {
@@ -665,6 +667,14 @@ router.put(
   '/settings/rules',
   asyncHandler(async (req, res) => {
     res.json(await saveRuleSettings(req.body || {}, req.admin));
+  })
+);
+
+// ── DELETE /api/admin/settings/rules/scheduled ─────────────────────────────
+router.delete(
+  '/settings/rules/scheduled',
+  asyncHandler(async (req, res) => {
+    res.json(await cancelScheduledRuleChange(req.admin));
   })
 );
 

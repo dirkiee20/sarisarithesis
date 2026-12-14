@@ -166,6 +166,7 @@ test('rule edits change the late-payment steps and violation rules', async () =>
       penalties: { suspend_7: { label: '10-day suspension', suspendDays: 10 } },
       violations,
       windowMonths: 6,
+      effectiveOn: today,
     },
   });
   assert.equal(saved.status, 200, JSON.stringify(saved.data));
@@ -207,7 +208,7 @@ test('rules on record cannot be deleted, only retired', async () => {
   assert.match(removed.data.error, /Retire it instead/);
 
   const retired = current.data.violations.map((rule) => (rule.code === 'V2' ? { ...rule, active: false } : rule));
-  const saved = await api('PUT', '/api/admin/settings/rules', { token: admin, body: { violations: retired } });
+  const saved = await api('PUT', '/api/admin/settings/rules', { token: admin, body: { violations: retired, effectiveOn: today } });
   assert.equal(saved.status, 200);
   assert.ok(saved.data.changes.includes('V2 retired'));
 
@@ -243,7 +244,8 @@ test('an immediate change tells the owners on that plan', async () => {
   assert.equal(res.data.startsNow, true);
   const [notice] = await noticesOf(owner);
   assert.equal(notice.kind, 'plan_change');
-  assert.equal(notice.title, 'Your Enterprise plan has changed');
+  assert.match(notice.title, /^Your Enterprise plan changed on [A-Z][a-z]{2} \d{1,2}, \d{4}$/);
+  assert.match(notice.message, /^Starting today, /);
   assert.match(notice.message, /Price: ₱999 → ₱1,099 a month \(plus VAT\)/);
   assert.match(notice.message, /Months you already paid for keep the price you paid/);
   assert.equal(notice.violation, null);
@@ -354,3 +356,127 @@ test('a start date in the past is refused', async () => {
   });
   assert.equal(missing.status, 400);
 });
+
+test('a rule change starts on its date and every store is told', async () => {
+  const proOwner = await registerStore(api, 'RulesPro');
+  await setPlan(api, admin, proOwner.tenantId, 'pro');
+  const freeOwner = await registerStore(api, 'RulesFree');
+  const startDay = manilaDay(14);
+  const current = await api('GET', '/api/admin/settings/rules', { token: admin });
+  const months = current.data.windowMonths;
+
+  const missing = await api('PUT', '/api/admin/settings/rules', { token: admin, body: { windowMonths: months + 3 } });
+  assert.equal(missing.status, 400, 'a rule change needs a start date');
+
+  const preview = await api('PUT', '/api/admin/settings/rules', {
+    token: admin,
+    body: { windowMonths: months + 3, effectiveOn: startDay, dryRun: true },
+  });
+  assert.equal(preview.data.dryRun, true);
+  assert.equal(preview.data.startsNow, false);
+  assert.ok(preview.data.storesNotified >= 2);
+
+  const res = await api('PUT', '/api/admin/settings/rules', {
+    token: admin,
+    body: { windowMonths: months + 3, effectiveOn: startDay, note: 'Longer window' },
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.startsNow, false);
+  assert.equal(res.data.windowMonths, months, 'the current rules stay until the start date');
+  assert.equal(res.data.scheduled.effectiveOn, startDay);
+  assert.equal(res.data.scheduled.rules.windowMonths, months + 3);
+
+  for (const owner of [proOwner, freeOwner]) {
+    const notice = (await noticesOf(owner)).find((n) => n.kind === 'rule_change');
+    assert.ok(notice, 'every open store is told');
+    assert.match(notice.title, /^Store rules change on /);
+    assert.match(notice.message, new RegExp(`Repeat violations now count over ${months + 3} months \\(was ${months}\\)`));
+    assert.match(notice.message, /keep the penalty they were given/);
+  }
+  const policies = await api('GET', '/api/subscription/policies', { token: proOwner.token });
+  assert.equal(policies.data.upcomingRuleChange.effectiveOn, startDay);
+
+  await sql(
+    `UPDATE platform_settings SET value = jsonb_set(value, '{scheduled,effectiveOn}', to_jsonb($1::text)) WHERE key = 'rules'`,
+    [today]
+  );
+  const later = await startServer();
+  try {
+    const laterApi = client(later.base);
+    const laterAdmin = await adminToken(laterApi);
+    const settings = await laterApi('GET', '/api/admin/settings/rules', { token: laterAdmin });
+    assert.equal(settings.data.windowMonths, months + 3);
+    assert.equal(settings.data.scheduled, null);
+    const log = await laterApi('GET', '/api/admin/settings/history?key=rules', { token: laterAdmin });
+    assert.equal(log.data.history[0].event, 'took_effect');
+    assert.equal(log.data.history[0].note, 'Longer window');
+  } finally {
+    await later.stop();
+  }
+});
+
+test('a scheduled rule change can be cancelled, and every store is told', async () => {
+  await server.stop();
+  server = await startServer();
+  api = client(server.base);
+  admin = await adminToken(api);
+
+  const owner = await registerStore(api, 'RulesCancel');
+  const current = await api('GET', '/api/admin/settings/rules', { token: admin });
+  const res = await api('PUT', '/api/admin/settings/rules', {
+    token: admin,
+    body: { billing: { graceDays: current.data.billing.graceDays + 1 }, effectiveOn: manilaDay(20) },
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  const [announced] = await noticesOf(owner);
+  assert.match(announced.message, /days of grace after the due date/);
+
+  const cancelled = await api('DELETE', '/api/admin/settings/rules/scheduled', { token: admin });
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.data.scheduled, null);
+  const [notice] = await noticesOf(owner);
+  assert.equal(notice.kind, 'rule_change_cancelled');
+  assert.match(notice.message, /will not happen/);
+  assert.equal((await api('DELETE', '/api/admin/settings/rules/scheduled', { token: admin })).status, 404);
+});
+
+test('owners get one reminder a few days before a change starts', async () => {
+  const owner = await registerStore(api, 'Reminder');
+  await setPlan(api, admin, owner.tenantId, 'pro');
+  const first = await api('PUT', '/api/admin/settings/plans', {
+    token: admin,
+    body: { plans: [{ tier: 'pro', monthlyPrice: 449 }], effectiveOn: manilaDay(40) },
+  });
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+
+  // A second edit replaces the first; the notice says so.
+  const second = await api('PUT', '/api/admin/settings/plans', {
+    token: admin,
+    body: { plans: [{ tier: 'pro', monthlyPrice: 459 }], effectiveOn: manilaDay(30) },
+  });
+  assert.equal(second.status, 200, JSON.stringify(second.data));
+  const [replacing] = await noticesOf(owner);
+  assert.match(replacing.message, /This replaces the change announced earlier for /);
+
+  // Nothing is sent while the start date is still far off.
+  const quiet = await startServer();
+  await quiet.stop();
+  assert.equal((await noticesOf(owner)).filter((n) => n.kind === 'plan_change_reminder').length, 0);
+
+  // Two days before the start date, a server sends the reminder once.
+  await sql(
+    `UPDATE platform_settings
+     SET value = jsonb_set(jsonb_set(value, '{scheduled,effectiveOn}', to_jsonb($1::text)), '{scheduled,announcedOn}', to_jsonb($2::text))
+     WHERE key = 'plans'`,
+    [manilaDay(2), manilaDay(-20)]
+  );
+  for (let i = 0; i < 2; i += 1) {
+    const later = await startServer();
+    await later.stop();
+  }
+  const reminders = (await noticesOf(owner)).filter((n) => n.kind === 'plan_change_reminder');
+  assert.equal(reminders.length, 1);
+  assert.match(reminders[0].title, /^Reminder: Your Pro plan changes on /);
+  assert.match(reminders[0].message, /Price: ₱\d[\d,]* → ₱459 a month/);
+});
+

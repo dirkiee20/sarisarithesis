@@ -204,7 +204,8 @@ function ConfirmNotes({ confirm, removed }) {
         </div>
       )}
       <div style={{ marginTop: 6 }}>
-        {confirm.storesNotified} store{confirm.storesNotified === 1 ? '' : 's'} on the changed plans get a notice in the Owner app.
+        {confirm.storesNotified} store{confirm.storesNotified === 1 ? '' : 's'} on the changed plans get a notice in the Owner app with the date and what changes
+        {confirm.startsNow ? '.' : ', and a reminder 3 days before.'}
         {confirm.replacesScheduled ? ' This replaces the change already planned.' : ''}
       </div>
     </>

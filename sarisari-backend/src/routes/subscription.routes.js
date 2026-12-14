@@ -3,7 +3,7 @@ const pool = require('../config/database');
 const { authenticateForBilling, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { getPlan, planMatrix } = require('../config/plans');
-const { upcomingPlanChange } = require('../services/plan-settings.service');
+const { upcomingPlanChange, upcomingRuleChange } = require('../services/plan-settings.service');
 const {
   BILLING_POLICY,
   PENALTY_ACTIONS,
@@ -193,6 +193,8 @@ router.get('/policies', (_req, res) => {
       ...rule,
       penalties: rule.penalties.map((key) => PENALTY_ACTIONS[key].label),
     })),
+    // A rule change that has been announced but hasn't started yet.
+    upcomingRuleChange: upcomingRuleChange(),
   });
 });
 

@@ -47,6 +47,12 @@ let storedRules = {};
 // A plan edit waiting for its start date:
 // { effectiveOn: 'YYYY-MM-DD', plans, changes, note, createdBy, createdByName, createdAt }
 let scheduledChange = null;
+// A rule edit waiting for its start date, shaped the same way with `rules`.
+let scheduledRules = null;
+
+// Owners get a reminder this many days before a scheduled change starts,
+// unless it was announced inside that window.
+const REMINDER_DAYS = 3;
 
 const TIME_ZONE = process.env.STORE_TIMEZONE || 'Asia/Manila';
 
@@ -70,43 +76,74 @@ function prettyDay(key) {
   });
 }
 
+/** Splits a stored settings row into its current values and any scheduled change. */
+function unwrapSetting(key, value) {
+  const v = value || {};
+  if (key === 'plans') return { current: v.plans || {}, scheduled: v.scheduled || null };
+  // Rules saved before start dates existed were stored bare.
+  if ('rules' in v || 'scheduled' in v) return { current: v.rules || {}, scheduled: v.scheduled || null };
+  return { current: v, scheduled: null };
+}
+const wrapSetting = (key, current, scheduled) => ({ [key]: current, scheduled: scheduled || null });
+
 /**
- * When a scheduled plan edit's start date has come, makes it the current
- * plans and logs it. Runs in a transaction with a row lock so two server
- * processes can't apply it twice.
+ * For one setting (plans or rules): when a scheduled change's start date has
+ * come, makes it current and logs it; a few days before, sends owners a
+ * reminder once. Runs in a transaction with a row lock so two server
+ * processes can't do either twice.
  */
-async function applyDueChange(db = pool) {
+async function processScheduled(db, key) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
-    const row = await client.query(
-      "SELECT value FROM platform_settings WHERE key = 'plans' FOR UPDATE"
-    );
-    const value = row.rows[0]?.value || {};
-    const due = value.scheduled;
-    if (!due || !due.effectiveOn || due.effectiveOn > todayKey()) {
+    const row = await client.query('SELECT value FROM platform_settings WHERE key = $1 FOR UPDATE', [key]);
+    const { current, scheduled } = unwrapSetting(key, row.rows[0]?.value);
+    const today = todayKey();
+    if (!scheduled?.effectiveOn) {
       await client.query('ROLLBACK');
-      return false;
+      return null;
     }
-    await client.query(
-      `UPDATE platform_settings SET value = $1, updated_at = NOW() WHERE key = 'plans'`,
-      [{ plans: due.plans, scheduled: null }]
-    );
-    await client.query(
-      `INSERT INTO platform_settings_history
-         (key, event, effective_on, before_value, after_value, changes, note, changed_by, changed_by_name)
-       VALUES ('plans', 'took_effect', $1, $2, $3, $4, $5, $6, $7)`,
-      [due.effectiveOn, value.plans || null, due.plans, JSON.stringify(due.changes || []),
-        due.note || null, due.createdBy || null, due.createdByName || null]
-    );
-    await client.query('COMMIT');
-    return true;
+    if (scheduled.effectiveOn <= today) {
+      await client.query(
+        'UPDATE platform_settings SET value = $1, updated_at = NOW() WHERE key = $2',
+        [wrapSetting(key, scheduled[key], null), key]
+      );
+      await client.query(
+        `INSERT INTO platform_settings_history
+           (key, event, effective_on, before_value, after_value, changes, note, changed_by, changed_by_name)
+         VALUES ($1, 'took_effect', $2, $3, $4, $5, $6, $7, $8)`,
+        [key, scheduled.effectiveOn, current || null, scheduled[key], JSON.stringify(scheduled.changes || []),
+          scheduled.note || null, scheduled.createdBy || null, scheduled.createdByName || null]
+      );
+      await client.query('COMMIT');
+      return 'took_effect';
+    }
+    const remindFrom = addDays(scheduled.effectiveOn, -REMINDER_DAYS);
+    const announcedEarlier = scheduled.announcedOn && scheduled.announcedOn < remindFrom;
+    if (!scheduled.reminderSentOn && announcedEarlier && today >= remindFrom && scheduled.ownerChanges) {
+      await sendChangeNotices(client, key, 'reminder', scheduled.ownerChanges, scheduled.effectiveOn);
+      await client.query(
+        'UPDATE platform_settings SET value = $1, updated_at = NOW() WHERE key = $2',
+        [wrapSetting(key, current, { ...scheduled, reminderSentOn: today }), key]
+      );
+      await client.query('COMMIT');
+      return 'reminded';
+    }
+    await client.query('ROLLBACK');
+    return null;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();
   }
+}
+
+/** Starts scheduled plan and rule changes that are due, and sends due reminders. */
+async function applyDueChange(db = pool) {
+  const results = [];
+  for (const key of ['plans', 'rules']) results.push(await processScheduled(db, key));
+  return results.includes('took_effect');
 }
 
 /** Reads the saved plans and rules and applies them. Safe to call often. */
@@ -118,7 +155,9 @@ async function loadEditableSettings(db = pool) {
   const byKey = Object.fromEntries(result.rows.map((row) => [row.key, row.value || {}]));
   storedPlans = byKey.plans?.plans || {};
   scheduledChange = byKey.plans?.scheduled || null;
-  storedRules = byKey.rules || {};
+  const rules = unwrapSetting('rules', byKey.rules);
+  storedRules = rules.current;
+  scheduledRules = rules.scheduled;
   applyPlanValues(storedPlans);
   applyRuleValues(storedRules);
 }
@@ -376,17 +415,36 @@ function cleanEffectiveOn(value) {
  * Notices for the owners of every store on a changed plan. `perTier` maps a
  * tier to its owner-worded change lines; tiers with none get no notice.
  */
-async function noticeOwners(db, kind, perTier, effectiveOn) {
+async function noticeOwners(db, kind, perTier, effectiveOn, extraFor = () => ({})) {
   const vatMode = subscriptionVat(await getTaxSettings(db)).mode;
   for (const [tier, changes] of Object.entries(perTier)) {
-    if (!changes.length) continue;
+    if (!changes?.length) continue;
     await db.query(
       `INSERT INTO owner_notifications (tenant_id, kind, data)
        SELECT id, $1, $2 FROM tenants
        WHERE subscription_tier = $3 AND subscription_status <> 'cancelled'`,
-      [kind, { tier, planName: PLANS[tier].name, effectiveOn, changes, vatMode, announcedOn: todayKey() }, tier]
+      [kind, {
+        tier, planName: PLANS[tier].name, effectiveOn, changes, vatMode, announcedOn: todayKey(), ...extraFor(tier),
+      }, tier]
     );
   }
+}
+
+/** Rules apply to every store, so a rule notice goes to every open store. */
+async function noticeAllOwners(db, kind, changes, effectiveOn, extra = {}) {
+  if (!changes?.length) return;
+  await db.query(
+    `INSERT INTO owner_notifications (tenant_id, kind, data)
+     SELECT id, $1, $2 FROM tenants WHERE subscription_status <> 'cancelled'`,
+    [kind, { effectiveOn, changes, announcedOn: todayKey(), ...extra }]
+  );
+}
+
+/** stage: '' (announced), 'reminder' or 'cancelled'. */
+function sendChangeNotices(db, key, stage, ownerChanges, effectiveOn, extra) {
+  const kind = `${key === 'plans' ? 'plan' : 'rule'}_change${stage ? `_${stage}` : ''}`;
+  if (key === 'plans') return noticeOwners(db, kind, ownerChanges, effectiveOn, extra);
+  return noticeAllOwners(db, kind, ownerChanges, effectiveOn, extra);
 }
 
 const ownerLines = (before, after) =>
@@ -444,10 +502,12 @@ async function savePlanSettings(input, admin, db = pool) {
       effectiveOn,
       plans: after,
       changes,
+      ownerChanges: perTier,
       note: note || null,
       createdBy: admin?.id || null,
       createdByName: adminName(admin),
       createdAt: new Date().toISOString(),
+      announcedOn: todayKey(),
     };
     value = { plans: before, scheduled: nextScheduled };
   }
@@ -456,7 +516,11 @@ async function savePlanSettings(input, admin, db = pool) {
     event: startsNow ? 'saved' : 'scheduled',
     effectiveOn,
     notify: async (client) => {
-      await noticeOwners(client, 'plan_change', perTier, effectiveOn);
+      // Owners who were told about the replaced change read that this one replaces it.
+      const replacedLines = replaced ? (replaced.ownerChanges || ownerLines(before, replaced.plans)) : {};
+      await noticeOwners(client, 'plan_change', perTier, effectiveOn, (tier) => (
+        replacedLines[tier]?.length ? { replacesOn: replaced.effectiveOn } : {}
+      ));
       if (replaced) await noticeOwners(client, 'plan_change_cancelled', dropped, replaced.effectiveOn);
     },
   });
@@ -505,7 +569,24 @@ function getRuleSettings() {
     windowMonths: VIOLATION_POLICY.windowMonths,
     severities: VIOLATION_SEVERITIES,
     defaults: clone(DEFAULT_RULES),
+    today: todayKey(),
+    scheduled: scheduledRules
+      ? {
+        effectiveOn: scheduledRules.effectiveOn,
+        changes: scheduledRules.changes || [],
+        note: scheduledRules.note || null,
+        createdByName: scheduledRules.createdByName || null,
+        createdAt: scheduledRules.createdAt || null,
+        rules: clone(scheduledRules.rules),
+      }
+      : null,
   };
+}
+
+/** The scheduled rule change as store owners read it. */
+function upcomingRuleChange() {
+  if (!scheduledRules?.ownerChanges?.length) return null;
+  return { effectiveOn: scheduledRules.effectiveOn, changes: scheduledRules.ownerChanges };
 }
 
 function wholeNumber(value, label, min, max) {
@@ -566,8 +647,12 @@ function cleanRules(input = {}) {
   }
 
   const violationsIn = Array.isArray(input.violations) ? input.violations : current.violations;
-  const known = new Set(current.violations.map((rule) => rule.code));
-  let nextNumber = Math.max(0, ...current.violations.map((rule) => Number(rule.code.replace(/\D/g, '')) || 0)) + 1;
+  const live = new Set(current.violations.map((rule) => rule.code));
+  // Rules added by a change that hasn't started yet keep their codes when
+  // that change is edited again.
+  const planned = scheduledRules?.rules?.violations || [];
+  const known = new Set([...live, ...planned.map((rule) => rule.code)]);
+  let nextNumber = Math.max(0, ...[...known].map((code) => Number(code.replace(/\D/g, '')) || 0)) + 1;
   const seen = new Set();
   const violations = [];
   for (const rule of violationsIn) {
@@ -587,7 +672,7 @@ function cleanRules(input = {}) {
     }
     violations.push({ code, title, description, severity: rule.severity, penalties: [...ladder], active: rule.active !== false });
   }
-  for (const code of known) {
+  for (const code of live) {
     if (!seen.has(code)) {
       throw httpError(400, `Rule ${code} can't be removed because stores may have it on record. Retire it instead.`);
     }
@@ -621,59 +706,171 @@ function currentStoredRules() {
   };
 }
 
-function describeRuleChanges(before, after) {
+/**
+ * Plain-language lines for what changed between two sets of rules. With
+ * ownerWording the lines are written for store owners.
+ */
+function describeRuleChanges(before, after, { ownerWording = false } = {}) {
   const lines = [];
-  if (before.billing.graceDays !== after.billing.graceDays) {
-    lines.push(`Grace period: ${before.billing.graceDays} → ${after.billing.graceDays} days (suspension from day ${after.billing.graceDays + 1})`);
+  const add = (adminLine, ownerLine) => lines.push(ownerWording ? ownerLine : adminLine);
+  const g0 = before.billing.graceDays;
+  const g1 = after.billing.graceDays;
+  if (g0 !== g1) {
+    add(
+      `Grace period: ${g0} → ${g1} days (suspension from day ${g1 + 1})`,
+      `Late payments: ${g1} days of grace after the due date (was ${g0}). A store that hasn't paid is suspended from day ${g1 + 1}.`
+    );
   }
-  if (before.billing.downgradeAfterDays !== after.billing.downgradeAfterDays) {
-    lines.push(`Move to Free: day ${before.billing.downgradeAfterDays} → day ${after.billing.downgradeAfterDays} after the due date`);
+  const d0 = before.billing.downgradeAfterDays;
+  const d1 = after.billing.downgradeAfterDays;
+  if (d0 !== d1) {
+    add(
+      `Move to Free: day ${d0} → day ${d1} after the due date`,
+      `Late payments: a store that still hasn't paid moves to the Free plan on day ${d1} after the due date (was day ${d0}).`
+    );
   }
   for (const step of after.billing.steps) {
     const old = before.billing.steps.find((s) => s.code === step.code);
     for (const [field, label] of [['title', 'title'], ['rule', 'wording'], ['action', 'result']]) {
-      if (old && old[field] !== step[field]) lines.push(`${step.code} ${label} changed`);
+      if (old && old[field] !== step[field]) {
+        add(`${step.code} ${label} changed`, `Late-payment step "${step.title}": ${label} updated.`);
+      }
     }
   }
   for (const [key, action] of Object.entries(after.penalties)) {
     const old = before.penalties[key];
-    if (old.label !== action.label) lines.push(`Penalty "${old.label}" renamed "${action.label}"`);
+    if (old.label !== action.label) {
+      add(`Penalty "${old.label}" renamed "${action.label}"`, `The penalty "${old.label}" is now called "${action.label}".`);
+    }
     if (old.suspendDays !== action.suspendDays) {
-      lines.push(`Penalty "${action.label}": ${old.suspendDays} → ${action.suspendDays} days`);
+      add(
+        `Penalty "${action.label}": ${old.suspendDays} → ${action.suspendDays} days`,
+        `Penalty "${action.label}": ${action.suspendDays} days (was ${old.suspendDays}).`
+      );
     }
   }
+  const names = (list) => list.map((key) => after.penalties[key]?.label || key).join(', ');
   for (const rule of after.violations) {
     const old = before.violations.find((r) => r.code === rule.code);
+    const named = `Rule ${rule.code} (${rule.title})`;
     if (!old) {
-      lines.push(`Added rule ${rule.code}: ${rule.title}`);
+      add(`Added rule ${rule.code}: ${rule.title}`, `New rule ${rule.code}: ${rule.title}. ${rule.description}`);
       continue;
     }
-    if (old.title !== rule.title) lines.push(`${rule.code} renamed "${rule.title}"`);
-    if (old.description !== rule.description) lines.push(`${rule.code} description changed`);
-    if (old.severity !== rule.severity) lines.push(`${rule.code} severity: ${old.severity} → ${rule.severity}`);
-    if (old.penalties.join() !== rule.penalties.join()) {
-      const names = (list) => list.map((key) => after.penalties[key]?.label || key).join(', ');
-      lines.push(`${rule.code} penalties: ${names(old.penalties)} → ${names(rule.penalties)}`);
+    if (old.title !== rule.title) add(`${rule.code} renamed "${rule.title}"`, `Rule ${rule.code} is now called "${rule.title}".`);
+    if (old.description !== rule.description) add(`${rule.code} description changed`, `${named}: ${rule.description}`);
+    if (old.severity !== rule.severity) {
+      add(`${rule.code} severity: ${old.severity} → ${rule.severity}`, `${named} is now ${rule.severity} (was ${old.severity}).`);
     }
-    if (old.active !== rule.active) lines.push(`${rule.code} ${rule.active ? 'brought back' : 'retired'}`);
+    if (old.penalties.join() !== rule.penalties.join()) {
+      add(
+        `${rule.code} penalties: ${names(old.penalties)} → ${names(rule.penalties)}`,
+        `${named}: penalties are now ${names(rule.penalties)} (were ${names(old.penalties)}).`
+      );
+    }
+    if (old.active !== rule.active) {
+      add(`${rule.code} ${rule.active ? 'brought back' : 'retired'}`, `${named} ${rule.active ? 'applies again' : 'no longer applies'}.`);
+    }
   }
   if (before.windowMonths !== after.windowMonths) {
-    lines.push(`Repeat window: ${before.windowMonths} → ${after.windowMonths} months`);
+    add(
+      `Repeat window: ${before.windowMonths} → ${after.windowMonths} months`,
+      `Repeat violations now count over ${after.windowMonths} months (was ${before.windowMonths}).`
+    );
   }
   return lines;
 }
 
+async function openStoreCount(db) {
+  const counts = await storeCounts(db);
+  return TIERS.reduce((sum, tier) => sum + counts[tier], 0);
+}
+
+/**
+ * Saves edited rules to start on `effectiveOn`, the same way as plans: today
+ * applies at once, a later date waits as the scheduled change. Every open
+ * store's owner gets a notice. Violations already recorded keep the penalty
+ * they were given.
+ */
 async function saveRuleSettings(input, admin, db = pool) {
   const before = currentStoredRules();
   const after = cleanRules(input || {});
   const changes = describeRuleChanges(before, after);
-  if (!changes.length) return { ...getRuleSettings(), changes: [], entry: null, message: 'Nothing changed' };
-  if (input?.dryRun) return { changes, dryRun: true };
+  if (!changes.length) {
+    return {
+      ...getRuleSettings(),
+      changes: [],
+      entry: null,
+      message: scheduledRules
+        ? 'These are the current rules. To drop the planned change, cancel it instead.'
+        : 'Nothing changed',
+    };
+  }
+  const effectiveOn = cleanEffectiveOn(input?.effectiveOn);
+  const startsNow = effectiveOn <= todayKey();
+  const ownerChanges = describeRuleChanges(before, after, { ownerWording: true });
+  const storesNotified = await openStoreCount(db);
+
+  if (input?.dryRun) {
+    return { changes, dryRun: true, effectiveOn, startsNow, storesNotified, replacesScheduled: Boolean(scheduledRules) };
+  }
+
   const note = typeof input?.note === 'string' ? input.note.trim().slice(0, 300) : '';
-  const entry = await saveSetting(db, 'rules', after, before, after, changes, admin, note);
-  storedRules = after;
-  applyRuleValues(storedRules);
-  return { ...getRuleSettings(), changes, entry, message: 'Rules saved' };
+  const replaced = scheduledRules;
+  const nextScheduled = startsNow
+    ? null
+    : {
+      effectiveOn,
+      rules: after,
+      changes,
+      ownerChanges,
+      note: note || null,
+      createdBy: admin?.id || null,
+      createdByName: adminName(admin),
+      createdAt: new Date().toISOString(),
+      announcedOn: todayKey(),
+    };
+  const value = wrapSetting('rules', startsNow ? after : before, nextScheduled);
+  const entry = await saveSetting(db, 'rules', value, before, after, changes, admin, note, {
+    event: startsNow ? 'saved' : 'scheduled',
+    effectiveOn,
+    notify: (client) => noticeAllOwners(
+      client, 'rule_change', ownerChanges, effectiveOn,
+      replaced ? { replacesOn: replaced.effectiveOn } : {}
+    ),
+  });
+  if (startsNow) {
+    storedRules = after;
+    applyRuleValues(storedRules);
+  }
+  scheduledRules = nextScheduled;
+  return {
+    ...getRuleSettings(),
+    changes,
+    entry,
+    effectiveOn,
+    startsNow,
+    storesNotified,
+    message: startsNow ? 'Rules saved. They apply now.' : `Rule change scheduled for ${prettyDay(effectiveOn)}`,
+  };
+}
+
+/** Drops the scheduled rule change and tells every store's owner. */
+async function cancelScheduledRuleChange(admin, db = pool) {
+  if (!scheduledRules) throw httpError(404, 'There is no planned rule change to cancel.');
+  const before = currentStoredRules();
+  const cancelled = scheduledRules;
+  const entry = await saveSetting(
+    db, 'rules', wrapSetting('rules', before, null), cancelled.rules, before,
+    [`Cancelled the change planned for ${prettyDay(cancelled.effectiveOn)}`], admin, '',
+    {
+      event: 'cancelled',
+      effectiveOn: cancelled.effectiveOn,
+      notify: (client) => noticeAllOwners(client, 'rule_change_cancelled', ['cancelled'], cancelled.effectiveOn),
+    }
+  );
+  scheduledRules = null;
+  return { ...getRuleSettings(), entry, message: 'Planned rule change cancelled' };
 }
 
 // ── History ─────────────────────────────────────────────────────────────────
@@ -703,6 +900,9 @@ module.exports = {
   prettyDay,
   getRuleSettings,
   saveRuleSettings,
+  cancelScheduledRuleChange,
+  upcomingRuleChange,
+  REMINDER_DAYS,
   listSettingsHistory,
   storeCounts,
   describePlanChanges,

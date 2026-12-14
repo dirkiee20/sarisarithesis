@@ -16,28 +16,46 @@ function prettyDay(key) {
   });
 }
 
-/** A change to the store's plan that an admin saved or scheduled. */
-function describePlanNotice(row) {
+const REMINDER_LEAD = 'Reminder: ';
+
+/**
+ * A change to the store's plan, or to the rules every store follows, that an
+ * admin saved or scheduled. Every notice names the day the change starts.
+ */
+function describeChangeNotice(row) {
   const data = row.data || {};
+  const isPlan = String(row.kind).startsWith('plan_change');
+  const stage = String(row.kind).replace(/^(plan|rule)_change_?/, '');
   const plan = data.planName || 'store';
   const day = data.effectiveOn ? prettyDay(data.effectiveOn) : '';
+  const what = isPlan ? `the ${plan} plan` : 'the store rules';
   const lines = [];
   let title;
-  if (row.kind === 'plan_change_cancelled') {
-    title = `Planned ${plan} plan change cancelled`;
-    lines.push(`The change to the ${plan} plan announced for ${day} will not happen. Your plan stays as it is.`);
+  if (stage === 'cancelled') {
+    title = isPlan ? `Planned ${plan} plan change cancelled` : 'Planned rule change cancelled';
+    lines.push(`The change to ${what} announced for ${day} will not happen. ${isPlan ? 'Your plan stays as it is.' : 'The current rules stay as they are.'}`);
   } else {
-    const startsNow = !data.announcedOn || data.effectiveOn <= data.announcedOn;
-    title = startsNow ? `Your ${plan} plan has changed` : `Your ${plan} plan changes on ${day}`;
-    lines.push(startsNow ? `The SariSari Pro team changed the ${plan} plan:` : `Starting ${day}, the ${plan} plan changes:`);
+    const startsNow = stage !== 'reminder' && (!data.announcedOn || data.effectiveOn <= data.announcedOn);
+    const subject = isPlan ? `Your ${plan} plan` : 'Store rules';
+    title = startsNow ? `${subject} changed on ${day}` : `${stage === 'reminder' ? REMINDER_LEAD : ''}${subject} ${isPlan ? 'changes' : 'change'} on ${day}`;
+    lines.push(startsNow ? `Starting today, ${day}, ${what} changed:` : `Starting ${day}, ${what} ${isPlan ? 'changes' : 'change'}:`);
     const vatNote = data.vatMode === 'added' ? ' (plus VAT)' : data.vatMode === 'included' ? ' (VAT included)' : '';
-    for (const change of data.changes || []) {
+    const changes = data.changes || [];
+    for (const change of changes) {
       lines.push(`• ${change}${change.startsWith('Price:') ? vatNote : ''}`);
     }
-    if ((data.changes || []).some((change) => change.startsWith('Price:'))) {
+    if (changes.some((change) => change.startsWith('Price:'))) {
       lines.push(
         `The new price applies from your first payment ${startsNow ? 'from now on' : `on or after ${day}`}. Months you already paid for keep the price you paid.`
       );
+    }
+    if (!isPlan && changes.some((change) => /^(Rule|New rule|Penalty|The penalty|Repeat)/.test(change))) {
+      lines.push('Violations already on your record keep the penalty they were given.');
+    }
+    if (data.replacesOn && data.replacesOn !== data.effectiveOn) {
+      lines.push(`This replaces the change announced earlier for ${prettyDay(data.replacesOn)}.`);
+    } else if (data.replacesOn) {
+      lines.push('This replaces the change announced earlier for the same day.');
     }
   }
   return {
@@ -49,14 +67,15 @@ function describePlanNotice(row) {
     readAt: row.read_at,
     read: row.read_at != null,
     violation: null,
-    planChange: { tier: data.tier || null, effectiveOn: data.effectiveOn || null, changes: data.changes || [] },
+    planChange: isPlan ? { tier: data.tier || null, effectiveOn: data.effectiveOn || null, changes: data.changes || [] } : null,
+    ruleChange: isPlan ? null : { effectiveOn: data.effectiveOn || null, changes: data.changes || [] },
   };
 }
 
 function describeNotice(row) {
   // A product change made from the admin web: no violation, its own words.
   if (row.kind === NOTICE_KIND) return describeAdminProductNotice(row);
-  if (String(row.kind).startsWith('plan_change')) return describePlanNotice(row);
+  if (/^(plan|rule)_change/.test(String(row.kind))) return describeChangeNotice(row);
   const rule = getViolationRule(row.rule_code);
   const ruleTitle = rule ? rule.title : row.rule_code;
   const penalty = PENALTY_ACTIONS[row.action];
