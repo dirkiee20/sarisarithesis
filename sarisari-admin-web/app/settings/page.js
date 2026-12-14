@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import { useAuth } from '@/lib/auth-context';
 import api from '@/lib/api';
+import { usePlanTerms } from '@/lib/plans';
 
 export default function SettingsPage() {
   const { admin } = useAuth();
@@ -59,21 +60,24 @@ export default function SettingsPage() {
 }
 
 /** One line showing what a store pays for Pro under these settings. */
-function vatExample(settings) {
+function vatExample(settings, proPrice) {
   const rate = Number(settings.vatRate) || 0;
   const peso = (n) => `₱${n.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const price = Number(proPrice) || 0;
+  if (!price) return '';
   if (settings.platformTaxType === 'non_vat' || rate <= 0) {
-    return 'Stores pay the plan price with no VAT: Pro is ₱299.00 a month. Invoices say the platform is Non-VAT.';
+    return `Stores pay the plan price with no VAT: Pro is ${peso(price)} a month. Invoices say the platform is Non-VAT.`;
   }
   if (settings.subscriptionVatMode === 'included') {
-    const vat = Math.round((299 * rate * 100) / (100 + rate)) / 100;
-    return `Stores pay the plan price, with VAT inside it: Pro is ₱299.00, of which ${peso(vat)} is VAT.`;
+    const vat = Math.round((price * rate * 100) / (100 + rate)) / 100;
+    return `Stores pay the plan price, with VAT inside it: Pro is ${peso(price)}, of which ${peso(vat)} is VAT.`;
   }
-  const vat = Math.round(299 * rate) / 100;
-  return `Stores pay the plan price plus ${rate}% VAT: Pro is ₱299.00 + ${peso(vat)} VAT = ${peso(299 + vat)} a month.`;
+  const vat = Math.round(price * rate) / 100;
+  return `Stores pay the plan price plus ${rate}% VAT: Pro is ${peso(price)} + ${peso(vat)} VAT = ${peso(price + vat)} a month.`;
 }
 
 function TaxSettingsCard() {
+  const terms = usePlanTerms();
   const [settings, setSettings] = useState(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
@@ -168,7 +172,7 @@ function TaxSettingsCard() {
         </div>
       </div>
       <div className="note-panel" style={{ marginBottom: 12 }}>
-        {vatExample(settings)}
+        {vatExample(settings, terms?.plans?.pro?.monthlyPrice)}
       </div>
       <button className="btn btn-primary" disabled={saving} onClick={save}>
         {saving ? 'Saving' : 'Save'}

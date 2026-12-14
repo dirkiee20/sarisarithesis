@@ -3,7 +3,7 @@ const { getPlan } = require('../config/plans');
 const {
   BILLING_POLICY,
   PENALTY_ACTIONS,
-  VIOLATION_WINDOW_MONTHS,
+  VIOLATION_POLICY,
   getViolationRule,
   penaltyForOffense,
 } = require('../config/policies');
@@ -400,6 +400,7 @@ async function recordPayment(tenantId, input, adminId) {
 async function recordViolation(tenantId, input, adminId) {
   const rule = getViolationRule(input.ruleCode);
   if (!rule) throw httpError(400, 'Unknown rule code.');
+  if (rule.active === false) throw httpError(400, 'This rule is retired and can no longer be recorded.');
   if (input.action && !PENALTY_ACTIONS[input.action]) {
     throw httpError(400, 'Unknown penalty action.');
   }
@@ -419,7 +420,7 @@ async function recordViolation(tenantId, input, adminId) {
       `SELECT COUNT(*)::int AS count FROM tenant_violations
        WHERE tenant_id = $1 AND rule_code = $2
          AND created_at >= NOW() - make_interval(months => $3)`,
-      [tenantId, rule.code, VIOLATION_WINDOW_MONTHS]
+      [tenantId, rule.code, VIOLATION_POLICY.windowMonths]
     );
     const offenseNumber = priorResult.rows[0].count + 1;
     const recommendedAction = penaltyForOffense(rule, offenseNumber);

@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
 import { SEVERITY_BADGES, formatCurrency } from '@/lib/format';
+import { refreshPlanTerms } from '@/lib/plans';
+import PlanEditor from '@/components/policies/PlanEditor';
+import RulesEditor from '@/components/policies/RulesEditor';
+import SettingsHistory from '@/components/policies/SettingsHistory';
 
 function MatrixValue({ action, value }) {
   if (action.type === 'feature') {
@@ -22,10 +26,39 @@ export default function PoliciesPage() {
   const [error, setError] = useState('');
   const [running, setRunning] = useState(false);
   const [runResult, setRunResult] = useState(null);
+  const [editing, setEditing] = useState(null); // 'plans' | 'billing' | 'violations'
+  const [planSettings, setPlanSettings] = useState(null);
+  const [ruleSettings, setRuleSettings] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [saved, setSaved] = useState('');
+
+  const load = () =>
+    Promise.all([api.getPolicies(), api.getPlanSettings(), api.getRuleSettings(), api.getSettingsHistory()])
+      .then(([policies, plans, rules, log]) => {
+        setData(policies);
+        setPlanSettings(plans);
+        setRuleSettings(rules);
+        setHistory(log.history || []);
+      })
+      .catch((err) => setError(err.message));
 
   useEffect(() => {
-    api.getPolicies().then(setData).catch((err) => setError(err.message));
+    load();
   }, []);
+
+  const afterSave = async (result) => {
+    setEditing(null);
+    setSaved(result.message || '');
+    await load();
+    refreshPlanTerms().catch(() => {});
+  };
+
+  const editButton = (key) =>
+    editing === key ? null : (
+      <button className="btn btn-ghost btn-sm" disabled={Boolean(editing)} onClick={() => { setSaved(''); setEditing(key); }}>
+        Edit
+      </button>
+    );
 
   const runNow = async () => {
     setRunning(true);
@@ -51,11 +84,35 @@ export default function PoliciesPage() {
   return (
     <AppShell title="Rules & Plans">
       {error && <div className="error-banner" style={{ marginBottom: 16 }}>{error}</div>}
+      {saved && <div className="note-panel" style={{ marginBottom: 16 }}>{saved}</div>}
 
       <div className="card section">
         <div className="card-header">
-          <div className="card-title">Plan limits</div>
+          <div>
+            <div className="card-title">Plan limits</div>
+            <div className="card-subtitle">Prices, limits and features for each plan</div>
+          </div>
+          {editButton('plans')}
         </div>
+        {planSettings?.scheduled && editing !== 'plans' && (
+          <ScheduledChange
+            scheduled={planSettings.scheduled}
+            onEdit={() => { setSaved(''); setEditing('plans'); }}
+            onCancel={async () => {
+              if (!window.confirm('Cancel the planned change? Owners who were told about it get a notice that it is off.')) return;
+              try {
+                await api.cancelScheduledPlanChange();
+                setSaved('Planned change cancelled. Owners get a notice.');
+                await load();
+              } catch (err) {
+                setError(err.message);
+              }
+            }}
+          />
+        )}
+        {editing === 'plans' && planSettings ? (
+          <PlanEditor settings={planSettings} onSaved={afterSave} onCancel={() => setEditing(null)} />
+        ) : (
         <div className="table-wrapper">
           <table className="matrix">
             <thead>
@@ -78,6 +135,7 @@ export default function PoliciesPage() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       <div className="grid-2" style={{ alignItems: 'start' }}>
@@ -87,9 +145,12 @@ export default function PoliciesPage() {
               <div className="card-title">Late payments</div>
               <div className="card-subtitle">Checked automatically every hour</div>
             </div>
-            <button className="btn btn-ghost btn-sm" disabled={running} onClick={runNow}>
-              {running ? 'Running' : 'Run now'}
-            </button>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {editButton('billing')}
+              <button className="btn btn-ghost btn-sm" disabled={running} onClick={runNow}>
+                {running ? 'Running' : 'Run now'}
+              </button>
+            </div>
           </div>
           {runResult && (
             <div className="note-panel" style={{ marginBottom: 12 }}>
@@ -97,6 +158,9 @@ export default function PoliciesPage() {
               {runResult.reactivated.length} reactivated
             </div>
           )}
+          {editing === 'billing' && ruleSettings ? (
+            <RulesEditor part="billing" rules={ruleSettings} onSaved={afterSave} onCancel={() => setEditing(null)} />
+          ) : (
           <div className="timeline">
             {billing.steps.map((step) => (
               <div key={step.code} className="timeline-step">
@@ -110,28 +174,36 @@ export default function PoliciesPage() {
               </div>
             ))}
           </div>
+          )}
         </div>
 
         <div className="card">
           <div className="card-header">
             <div>
               <div className="card-title">Violations</div>
-              <div className="card-subtitle">Penalty steps up with each repeat within 12 months</div>
+              <div className="card-subtitle">
+                Penalty steps up with each repeat within {data.violationWindowMonths || 12} months
+              </div>
             </div>
+            {editButton('violations')}
           </div>
+          {editing === 'violations' && ruleSettings ? (
+            <RulesEditor part="violations" rules={ruleSettings} onSaved={afterSave} onCancel={() => setEditing(null)} />
+          ) : (
           <div className="timeline">
             {violations.map((rule) => (
-              <div key={rule.code} className="timeline-step">
+              <div key={rule.code} className={`timeline-step${rule.active === false ? ' retired' : ''}`}>
                 <div className="timeline-code danger">{rule.code}</div>
                 <div>
                   <h4>
                     {rule.title}
                     <span className={`badge ${SEVERITY_BADGES[rule.severity]}`}>{rule.severity}</span>
+                    {rule.active === false && <span className="badge badge-gray">retired</span>}
                   </h4>
                   <p>{rule.description}</p>
                   <div className="penalty-ladder">
                     {rule.penalties.map((key, i) => (
-                      <span key={key} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                      <span key={`${key}-${i}`} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                         {i > 0 && <span className="arrow">→</span>}
                         <span className="badge badge-gray plain">
                           {ordinal(i + 1)}: {penalties[key]?.label || key}
@@ -143,9 +215,35 @@ export default function PoliciesPage() {
               </div>
             ))}
           </div>
+          )}
         </div>
       </div>
+
+      <SettingsHistory history={history} />
     </AppShell>
+  );
+}
+
+function ScheduledChange({ scheduled, onEdit, onCancel }) {
+  const day = new Date(`${scheduled.effectiveOn}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  });
+  return (
+    <div className="warn-panel" style={{ marginBottom: 14 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <b style={{ flex: 1 }}>
+          Planned change starts {day}
+          {scheduled.createdByName ? `, saved by ${scheduled.createdByName}` : ''}
+        </b>
+        <button className="btn btn-ghost btn-xs" onClick={onEdit}>Edit</button>
+        <button className="btn btn-ghost btn-xs" onClick={onCancel}>Cancel change</button>
+      </div>
+      <ul className="change-list">
+        {scheduled.changes.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+      {scheduled.note && <div style={{ marginTop: 6 }}>Reason: {scheduled.note}</div>}
+      <div style={{ marginTop: 6 }}>The table below shows what stores have now.</div>
+    </div>
   );
 }
 

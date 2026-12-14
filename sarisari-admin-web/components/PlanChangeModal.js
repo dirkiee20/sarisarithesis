@@ -4,12 +4,9 @@ import { useState } from 'react';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import { formatDate } from '@/lib/format';
+import { lateSteps, planPriceLabel, planSummary, usePlanTerms } from '@/lib/plans';
 
-const PLANS = {
-  free: { name: 'Free', price: 0, limits: 'owner only (no staff), 50 products, 30 days of reports' },
-  pro: { name: 'Pro', price: 299, limits: 'up to 5 users, 3 branches, unlimited products, 1 year of reports, AI insights' },
-  enterprise: { name: 'Enterprise', price: 999, limits: 'unlimited users, branches and reports, priority support' },
-};
+const PLAN_NAMES = { free: 'Free', pro: 'Pro', enterprise: 'Enterprise' };
 const STATUSES = {
   active: 'Active',
   inactive: 'Inactive',
@@ -56,7 +53,13 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
     if (next !== 'free' && pausedFreeEnded && status === 'suspended') setStatus('active');
   };
 
-  const plan = PLANS[tier];
+  const terms = usePlanTerms();
+  const livePlan = (key) => terms?.plans?.[key];
+  const plan = {
+    name: livePlan(tier)?.name || PLAN_NAMES[tier] || tier,
+    price: livePlan(tier)?.monthlyPrice ?? 0,
+    limits: planSummary(livePlan(tier)) || 'its plan limits',
+  };
   const tierChanged = tier !== fromTier;
   const statusChanged = status !== fromStatus;
   const freeDateChanged = tier === 'free' && freeUntil !== toKey(tenant.free_ends_on);
@@ -67,9 +70,9 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
   const effects = [];
   if (tierChanged && tier !== 'free') {
     effects.push(`The store moves to ${plan.name} right away: ${plan.limits}.`);
-    effects.push(`No payment is recorded. The next ₱${plan.price} bill is due on ${formatDate(paidUntil)}.`);
-    effects.push('If that bill is not paid: 7-day grace, paused on day 8, moved to Free on day 31.');
-    if (fromTier !== 'free' && plan.price < PLANS[fromTier].price) {
+    effects.push(`No payment is recorded. The next ₱${Number(plan.price).toLocaleString('en-PH')} bill is due on ${formatDate(paidUntil)}.`);
+    if (terms?.billing) effects.push(`If that bill is not paid: ${lateSteps(terms.billing)}.`);
+    if (fromTier !== 'free' && plan.price < (livePlan(fromTier)?.monthlyPrice ?? 0)) {
       effects.push(`Staff accounts above the ${plan.name} limit are paused (newest first). They come back if the plan goes up again.`);
     }
   } else if (tierChanged && tier === 'free') {
@@ -120,7 +123,7 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
         <div style={{ marginBottom: 16 }}>
           <div className="cell-title">{tenant.business_name}</div>
           <div className="cell-sub">
-            Now: {PLANS[fromTier]?.name || fromTier} · {STATUSES[fromStatus] || fromStatus}
+            Now: {livePlan(fromTier)?.name || PLAN_NAMES[fromTier] || fromTier} · {STATUSES[fromStatus] || fromStatus}
             {pausedFreeEnded ? ' (free month ended)' : ''}
             {fromTier === 'free' && tenant.free_ends_on ? ` · free until ${formatDate(tenant.free_ends_on)}` : ''}
             {fromTier !== 'free' && tenant.next_due_date ? ` · due ${formatDate(tenant.next_due_date)}` : ''}
@@ -134,8 +137,8 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
             <label className="form-label" htmlFor="pc-tier">Plan</label>
             <select id="pc-tier" className="form-select" value={tier} onChange={(e) => changeTier(e.target.value)}>
               <option value="free">Free · 1 month</option>
-              <option value="pro">Pro · ₱299/month</option>
-              <option value="enterprise">Enterprise · ₱999/month</option>
+              <option value="pro">Pro · {planPriceLabel(livePlan('pro'))}</option>
+              <option value="enterprise">Enterprise · {planPriceLabel(livePlan('enterprise'))}</option>
             </select>
           </div>
           <div className="form-group">

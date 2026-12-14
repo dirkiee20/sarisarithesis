@@ -1,5 +1,5 @@
 const pool = require('../config/database');
-const { PENALTY_ACTIONS, getViolationRule } = require('../config/policies');
+const { PENALTY_ACTIONS, VIOLATION_POLICY, getViolationRule } = require('../config/policies');
 const { NOTICE_KIND, describeAdminProductNotice } = require('./admin-product-changes.service');
 
 function dateKey(value) {
@@ -10,9 +10,53 @@ function dateKey(value) {
  * What the owner reads for one notice. The words are built here, from the
  * violation and its rule, so every app shows the same thing.
  */
+function prettyDay(key) {
+  return new Date(`${String(key).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+/** A change to the store's plan that an admin saved or scheduled. */
+function describePlanNotice(row) {
+  const data = row.data || {};
+  const plan = data.planName || 'store';
+  const day = data.effectiveOn ? prettyDay(data.effectiveOn) : '';
+  const lines = [];
+  let title;
+  if (row.kind === 'plan_change_cancelled') {
+    title = `Planned ${plan} plan change cancelled`;
+    lines.push(`The change to the ${plan} plan announced for ${day} will not happen. Your plan stays as it is.`);
+  } else {
+    const startsNow = !data.announcedOn || data.effectiveOn <= data.announcedOn;
+    title = startsNow ? `Your ${plan} plan has changed` : `Your ${plan} plan changes on ${day}`;
+    lines.push(startsNow ? `The SariSari Pro team changed the ${plan} plan:` : `Starting ${day}, the ${plan} plan changes:`);
+    const vatNote = data.vatMode === 'added' ? ' (plus VAT)' : data.vatMode === 'included' ? ' (VAT included)' : '';
+    for (const change of data.changes || []) {
+      lines.push(`• ${change}${change.startsWith('Price:') ? vatNote : ''}`);
+    }
+    if ((data.changes || []).some((change) => change.startsWith('Price:'))) {
+      lines.push(
+        `The new price applies from your first payment ${startsNow ? 'from now on' : `on or after ${day}`}. Months you already paid for keep the price you paid.`
+      );
+    }
+  }
+  return {
+    id: row.id,
+    kind: row.kind,
+    title,
+    message: lines.join('\n'),
+    createdAt: row.created_at,
+    readAt: row.read_at,
+    read: row.read_at != null,
+    violation: null,
+    planChange: { tier: data.tier || null, effectiveOn: data.effectiveOn || null, changes: data.changes || [] },
+  };
+}
+
 function describeNotice(row) {
   // A product change made from the admin web: no violation, its own words.
   if (row.kind === NOTICE_KIND) return describeAdminProductNotice(row);
+  if (String(row.kind).startsWith('plan_change')) return describePlanNotice(row);
   const rule = getViolationRule(row.rule_code);
   const ruleTitle = rule ? rule.title : row.rule_code;
   const penalty = PENALTY_ACTIONS[row.action];
@@ -48,7 +92,7 @@ function describeNotice(row) {
   } else {
     title = `Violation recorded: ${ruleTitle}`;
     lines.push(
-      `The SariSari Pro team recorded a violation of rule ${row.rule_code}, ${ruleTitle}. This is offense #${row.offense_number} in the last 12 months.`
+      `The SariSari Pro team recorded a violation of rule ${row.rule_code}, ${ruleTitle}. This is offense #${row.offense_number} in the last ${VIOLATION_POLICY.windowMonths} months.`
     );
     if (!row.action_applied) {
       lines.push(`Penalty: ${penaltyLabel}, not applied for now.`);

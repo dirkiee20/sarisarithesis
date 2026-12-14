@@ -166,6 +166,15 @@ export const api = {
 
   // Billing and rules
   getPolicies: () => request('/api/admin/policies'),
+  getPlanSettings: () => request('/api/admin/settings/plans'),
+  savePlanSettings: (data) =>
+    request('/api/admin/settings/plans', { method: 'PUT', body: JSON.stringify(data) }),
+  cancelScheduledPlanChange: () => request('/api/admin/settings/plans/scheduled', { method: 'DELETE' }),
+  getRuleSettings: () => request('/api/admin/settings/rules'),
+  saveRuleSettings: (data) =>
+    request('/api/admin/settings/rules', { method: 'PUT', body: JSON.stringify(data) }),
+  getSettingsHistory: (key) =>
+    request(`/api/admin/settings/history${key ? `?key=${encodeURIComponent(key)}` : ''}`),
   recordPayment: (id, data) =>
     request(`/api/admin/tenants/${id}/payments`, {
       method: 'POST',
