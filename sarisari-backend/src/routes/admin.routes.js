@@ -60,6 +60,11 @@ const {
 
 const router = express.Router();
 
+// Today's date in the Philippines, where the stores are (YYYY-MM-DD).
+const manilaDateKey = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date());
+
 // ── POST /api/admin/auth/login ─────────────────────────────────────────────
 router.post(
   '/auth/login',
@@ -450,6 +455,8 @@ router.patch(
   '/tenants/:id/subscription',
   asyncHandler(async (req, res) => {
     const { tier, status, reason, nextDueDate, freeEndsOn } = req.body;
+    // The owner hears about the change unless the admin says not to.
+    const notifyOwner = req.body.notifyOwner !== false;
 
     const allowed_tiers = ['free', 'pro', 'enterprise'];
     const allowed_statuses = ['active', 'inactive', 'suspended', 'cancelled'];
@@ -548,6 +555,28 @@ router.patch(
         reason: (reason ? String(reason).slice(0, 400) : 'Changed by platform admin.') + dates,
         actor: req.admin.email,
       });
+
+      // Tell the owner app (notifications screen, and push where it is set
+      // up) when the plan, status or paid-until/free-until date changed.
+      const changed =
+        before.subscription_tier !== after.subscription_tier ||
+        before.subscription_status !== after.subscription_status ||
+        dateKey(before.next_due_date) !== dateKey(after.next_due_date) ||
+        dateKey(before.free_ends_on) !== dateKey(after.free_ends_on);
+      if (notifyOwner && changed) {
+        await client.query(
+          `INSERT INTO owner_notifications (tenant_id, kind, data) VALUES ($1, 'subscription_changed', $2)`,
+          [req.params.id, JSON.stringify({
+            fromTier: before.subscription_tier,
+            toTier: after.subscription_tier,
+            fromStatus: before.subscription_status,
+            toStatus: after.subscription_status,
+            effectiveOn: manilaDateKey(),
+            paidUntil: after.subscription_tier === 'free' ? null : dateKey(after.next_due_date),
+            freeUntil: after.subscription_tier === 'free' ? dateKey(after.free_ends_on) : null,
+          })]
+        );
+      }
 
       await client.query('COMMIT');
       res.json({ tenant: result.rows[0], message: 'Subscription updated' });

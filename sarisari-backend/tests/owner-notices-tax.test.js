@@ -200,3 +200,32 @@ test('the tax estimate defaults to this month and checks its dates', async () =>
     assert.equal((await api('GET', `/api/users/me/tax-summary?${q}`, { token: owner.token })).status, 400, q);
   }
 });
+
+test('an admin plan change reaches the owner as a notice', async () => {
+  const owner = await registerStore(api, 'PlanNotice');
+  await setPlan(api, admin, owner.tenantId, 'enterprise');
+  owner.token = (await login(api, owner.email, owner.password)).data.accessToken;
+  const none = await api('GET', '/api/notifications', { token: owner.token });
+  assert.equal(none.data.notifications.length, 0, 'a change marked notifyOwner: false leaves no notice');
+
+  const changed = await api('PATCH', `/api/admin/tenants/${owner.tenantId}/subscription`, {
+    token: admin,
+    body: { tier: 'pro' },
+  });
+  assert.equal(changed.status, 200, JSON.stringify(changed.data));
+
+  const res = await api('GET', '/api/notifications', { token: owner.token });
+  assert.equal(res.data.notifications.length, 1, JSON.stringify(res.data));
+  const notice = res.data.notifications[0];
+  assert.equal(notice.kind, 'subscription_changed');
+  assert.equal(notice.title, 'Your plan changed to Pro');
+  assert.match(notice.message, /from the Enterprise plan to the Pro plan, starting today/);
+  assert.match(notice.message, /Paid until /);
+  assert.equal(notice.read, false);
+  assert.equal((await api('GET', '/api/notifications/unread-count', { token: owner.token })).data.unreadCount, 1);
+
+  // Saving again with nothing changed sends nothing new.
+  await api('PATCH', `/api/admin/tenants/${owner.tenantId}/subscription`, { token: admin, body: { tier: 'pro' } });
+  const again = await api('GET', '/api/notifications', { token: owner.token });
+  assert.equal(again.data.notifications.length, 1);
+});
