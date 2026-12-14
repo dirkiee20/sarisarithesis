@@ -13,6 +13,7 @@ const stockAdjustmentsRoutes = require('./routes/stock-adjustments.routes');
 const analyticsRoutes = require('./routes/analytics.routes');
 const usersRoutes = require('./routes/users.routes');
 const adminRoutes = require('./routes/admin.routes');
+const adminProductsRoutes = require('./routes/admin-products.routes');
 const summariesRoutes = require('./routes/summaries.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
 const notificationsRoutes = require('./routes/notifications.routes');
@@ -34,6 +35,7 @@ const ensurePlatformSchema = require('./database/ensure-platform-schema');
 const ensureBranchSchema = require('./database/ensure-branch-schema');
 const ensureLiveSchema = require('./database/ensure-live-schema');
 const { startEnforcementSchedule } = require('./services/enforcement.service');
+const { loadEditableSettings, startSettingsRefresh } = require('./services/plan-settings.service');
 const { PHOTO_RESTOCK_ENABLED } = require('./config/plans');
 
 const { errorHandler, asyncHandler } = require('./middleware/error.middleware');
@@ -195,7 +197,7 @@ app.use('/api/support', supportRouter);
 app.use('/api/announcements', announcementsRouter);
 app.use('/api/ownership-transfers', transfersRouter);
 // Every change an admin makes is written to the audit log.
-app.use('/api/admin', auditAdminChanges, adminRoutes, adminPlatformRoutes);
+app.use('/api/admin', auditAdminChanges, adminProductsRoutes, adminRoutes, adminPlatformRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
@@ -255,6 +257,9 @@ async function startServer() {
   await ensureBranchSchema();
   await ensureLiveSchema();
   await ensureAdminSchema();
+  // Plans and rules as edited in the admin web, before anything uses them.
+  await loadEditableSettings();
+  startSettingsRefresh();
   startEnforcementSchedule();
   startMonitoring();
 

@@ -9,6 +9,7 @@ import PaymentSubmissions from '@/components/PaymentSubmissions';
 import Icon from '@/components/Icon';
 import Pagination from '@/components/Pagination';
 import PlanChangeModal from '@/components/PlanChangeModal';
+import { planPriceLabel, usePlanTerms } from '@/lib/plans';
 
 const TIER_COLORS   = { free: 'badge-gray', pro: 'badge-purple', enterprise: 'badge-green' };
 const STATUS_COLORS = { active: 'badge-green', inactive: 'badge-gray', suspended: 'badge-red', cancelled: 'badge-amber' };
@@ -22,6 +23,7 @@ export default function SubscriptionsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [change, setChange] = useState(null); // { tenant, tier }
+  const terms = usePlanTerms();
 
   const load = () =>
     Promise.all([
@@ -41,14 +43,15 @@ export default function SubscriptionsPage() {
     load();
   }, []);
 
+  const priceOf = (tier) => terms?.plans?.[tier]?.monthlyPrice || 0;
   const estimatedMRR =
-    (stats?.pro_tenants || 0) * 299 +
-    (stats?.enterprise_tenants || 0) * 999;
+    (stats?.pro_tenants || 0) * priceOf('pro') +
+    (stats?.enterprise_tenants || 0) * priceOf('enterprise');
 
   const kpis = [
     { label: 'Monthly recurring revenue', value: formatCurrency(estimatedMRR, { decimals: 0 }), note: 'Estimated from paid plans' },
-    { label: 'Pro', value: formatNumber(stats?.pro_tenants), note: '₱299 / month', href: '/tenants?tier=pro' },
-    { label: 'Enterprise', value: formatNumber(stats?.enterprise_tenants), note: '₱999 / month', href: '/tenants?tier=enterprise' },
+    { label: 'Pro', value: formatNumber(stats?.pro_tenants), note: planPriceLabel(terms?.plans?.pro), href: '/tenants?tier=pro' },
+    { label: 'Enterprise', value: formatNumber(stats?.enterprise_tenants), note: planPriceLabel(terms?.plans?.enterprise), href: '/tenants?tier=enterprise' },
     { label: 'Free', value: formatNumber(stats?.free_tenants), note: 'One free month per store', href: '/tenants?tier=free' },
     { label: 'Suspended', value: formatNumber(stats?.suspended_tenants), alert: Number(stats?.suspended_tenants) > 0, href: '/tenants?status=suspended' },
   ];
@@ -105,8 +108,7 @@ export default function SubscriptionsPage() {
                 </tr>
               ) : (
                 visible.map((t) => {
-                  const price = t.subscription_tier === 'pro' ? 299
-                    : t.subscription_tier === 'enterprise' ? 999 : 0;
+                  const price = priceOf(t.subscription_tier);
                   return (
                     <tr key={t.id}>
                       <td>

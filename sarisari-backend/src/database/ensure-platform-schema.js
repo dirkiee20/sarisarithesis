@@ -108,6 +108,30 @@ async function ensurePlatformSchema() {
     )
   `);
 
+  // Every edit an admin makes to the plans or the rules: who, when, what.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS platform_settings_history (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      key TEXT NOT NULL,
+      before_value JSONB,
+      after_value JSONB NOT NULL,
+      changes JSONB NOT NULL DEFAULT '[]',
+      note TEXT,
+      changed_by UUID REFERENCES platform_admins(id) ON DELETE SET NULL,
+      changed_by_name TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(`
+    ALTER TABLE platform_settings_history
+      ADD COLUMN IF NOT EXISTS event TEXT NOT NULL DEFAULT 'saved',
+      ADD COLUMN IF NOT EXISTS effective_on DATE
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_platform_settings_history_key
+    ON platform_settings_history(key, created_at DESC)
+  `);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS ai_usage_events (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

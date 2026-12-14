@@ -151,6 +151,30 @@ async function ensureLiveSchema() {
     )
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(branch_id, product_id, occurred_at DESC)');
+  // A stock change a platform admin made from the admin web (user_id is null).
+  await pool.query(
+    'ALTER TABLE stock_movements ADD COLUMN IF NOT EXISTS admin_id UUID REFERENCES platform_admins(id) ON DELETE SET NULL'
+  );
+
+  // Every product change a platform admin made, with what changed, so the
+  // admin web can show who changed what and the owner gets a notice.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_product_changes (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      product_id UUID REFERENCES live_products(id) ON DELETE CASCADE,
+      branch_id UUID REFERENCES branches(id) ON DELETE SET NULL,
+      admin_id UUID REFERENCES platform_admins(id) ON DELETE SET NULL,
+      admin_name TEXT,
+      product_name TEXT NOT NULL,
+      action TEXT NOT NULL,
+      changes JSONB NOT NULL DEFAULT '[]',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(
+    'CREATE INDEX IF NOT EXISTS idx_admin_product_changes_product ON admin_product_changes(tenant_id, product_id, created_at DESC)'
+  );
 
   // Utang: customers who buy on credit, per branch.
   await pool.query(`

@@ -529,6 +529,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/help') {
+      const plansData = await fetchPublicPlans();
       return sendHtml(
         res,
         200,
@@ -538,12 +539,13 @@ const server = http.createServer(async (req, res) => {
           canonicalPath: '/help',
           currentPath: pathname,
           user,
-          bodyHtml: publicPages.renderHelpPage(),
+          bodyHtml: publicPages.renderHelpPage({ plansData }),
         })
       );
     }
 
     if (pathname === '/faq') {
+      const plansData = await fetchPublicPlans();
       return sendHtml(
         res,
         200,
@@ -553,7 +555,7 @@ const server = http.createServer(async (req, res) => {
           canonicalPath: '/faq',
           currentPath: pathname,
           user,
-          bodyHtml: publicPages.renderFaqPage(),
+          bodyHtml: publicPages.renderFaqPage({ plansData }),
         })
       );
     }

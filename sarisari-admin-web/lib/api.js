@@ -133,6 +133,47 @@ export const api = {
     return request(`/api/admin/tenants/${id}/products${qs ? `?${qs}` : ''}`);
   },
 
+  // A branch's products, editable like in the owner app. Prices, names and
+  // pictures are shared by the store's branches; stock is per branch.
+  getBranchProducts: (tenantId, branchId) =>
+    request(`/api/admin/tenants/${tenantId}/branches/${branchId}/products`),
+  addBranchProduct: (tenantId, branchId, data) =>
+    request(`/api/admin/tenants/${tenantId}/branches/${branchId}/products`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  getStoreProduct: (tenantId, productId, branchId) =>
+    request(`/api/admin/tenants/${tenantId}/products/${productId}${branchId ? `?branchId=${branchId}` : ''}`),
+  updateStoreProduct: (tenantId, productId, data) =>
+    request(`/api/admin/tenants/${tenantId}/products/${productId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  deleteStoreProduct: (tenantId, productId) =>
+    request(`/api/admin/tenants/${tenantId}/products/${productId}`, { method: 'DELETE' }),
+  changeProductStock: (tenantId, productId, data) =>
+    request(`/api/admin/tenants/${tenantId}/products/${productId}/stock`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  setProductImage: (tenantId, productId, image) =>
+    request(`/api/admin/tenants/${tenantId}/products/${productId}/image`, {
+      method: 'PUT',
+      body: JSON.stringify({ image }),
+    }),
+  removeProductImage: (tenantId, productId) =>
+    request(`/api/admin/tenants/${tenantId}/products/${productId}/image`, { method: 'DELETE' }),
+  /** The product's picture as an object URL for an <img>, or null when it has none. */
+  getProductImageUrl: async (tenantId, productId) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/api/admin/tenants/${tenantId}/products/${productId}/image`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return URL.createObjectURL(await response.blob());
+  },
+
   // Tax
   updateTenantTax: (id, data) =>
     request(`/api/admin/tenants/${id}/tax`, {
@@ -150,6 +191,16 @@ export const api = {
 
   // Billing and rules
   getPolicies: () => request('/api/admin/policies'),
+  getPlanSettings: () => request('/api/admin/settings/plans'),
+  savePlanSettings: (data) =>
+    request('/api/admin/settings/plans', { method: 'PUT', body: JSON.stringify(data) }),
+  cancelScheduledPlanChange: () => request('/api/admin/settings/plans/scheduled', { method: 'DELETE' }),
+  getRuleSettings: () => request('/api/admin/settings/rules'),
+  cancelScheduledRuleChange: () => request('/api/admin/settings/rules/scheduled', { method: 'DELETE' }),
+  saveRuleSettings: (data) =>
+    request('/api/admin/settings/rules', { method: 'PUT', body: JSON.stringify(data) }),
+  getSettingsHistory: (key) =>
+    request(`/api/admin/settings/history${key ? `?key=${encodeURIComponent(key)}` : ''}`),
   recordPayment: (id, data) =>
     request(`/api/admin/tenants/${id}/payments`, {
       method: 'POST',

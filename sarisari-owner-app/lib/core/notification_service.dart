@@ -83,7 +83,9 @@ class OwnerNotice {
   final String id;
 
   /// violation_recorded, violation_resolved, ticket_reply, ticket_resolved,
-  /// transfer_requested, transfer_completed, transfer_closed or announcement.
+  /// transfer_requested, transfer_completed, transfer_closed, announcement,
+  /// or a plan or rule change: plan_change, rule_change and their _reminder
+  /// and _cancelled forms.
   final String kind;
   final String title;
   final String message;
@@ -107,6 +109,7 @@ class OwnerNotice {
   bool get isTicket => kind.startsWith('ticket_');
   bool get isTransfer => kind.startsWith('transfer_');
   bool get isAnnouncement => kind == 'announcement';
+  bool get isPlanChange => kind.startsWith('plan_change') || kind.startsWith('rule_change');
 
   OwnerNotice markedRead() => OwnerNotice(
         id: id,

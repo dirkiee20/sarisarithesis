@@ -47,7 +47,9 @@ class _RegisterScreenState extends State<RegisterScreen>
   late Animation<double> _fade;
   late Animation<Offset> _slide;
 
-  static const List<_PlanOption> _plans = [
+  /// Shown until the live plans load, or when the phone is offline. The
+  /// server always charges the live price, which admins can change.
+  static const List<_PlanOption> _fallbackPlans = [
     _PlanOption(
       tier: 'free',
       title: 'Free',
@@ -87,6 +89,28 @@ class _RegisterScreenState extends State<RegisterScreen>
     ),
   ];
 
+  List<_PlanOption> _plans = _fallbackPlans;
+
+  /// Prices, descriptions and limits as the admins last set them.
+  Future<void> _loadPlans() async {
+    try {
+      final res = await ApiClient().dio.get('/public/plans');
+      final list = res.data is Map ? res.data['plans'] : null;
+      if (list is! List) return;
+      final byTier = {
+        for (final p in list)
+          if (p is Map && p['tier'] != null) '${p['tier']}': p,
+      };
+      final next = _fallbackPlans.map((plan) {
+        final live = byTier[plan.tier];
+        return live == null ? plan : plan.withLive(live);
+      }).toList();
+      if (mounted) setState(() => _plans = next);
+    } catch (_) {
+      // Keep the built-in plans; registration still works.
+    }
+  }
+
   _PlanOption get _selectedPlan =>
       _plans.firstWhere((plan) => plan.tier == _selectedTier);
 
@@ -109,6 +133,7 @@ class _RegisterScreenState extends State<RegisterScreen>
       CurvedAnimation(parent: _animCtrl, curve: Curves.easeOutCubic),
     );
     _animCtrl.forward();
+    _loadPlans();
   }
 
   @override
@@ -462,15 +487,59 @@ class _PlanOption {
 
   final String tier;
   final String title;
-  final int monthlyPrice;
+  final num monthlyPrice;
   final String description;
   final List<String> features;
   final IconData icon;
   final bool highlighted;
 
-  String get priceLabel => monthlyPrice == 0
-      ? 'Free'
-      : '${String.fromCharCode(0x20B1)}$monthlyPrice/month + VAT';
+  String get priceLabel {
+    if (monthlyPrice == 0) return 'Free';
+    final amount = monthlyPrice == monthlyPrice.roundToDouble()
+        ? monthlyPrice.round().toString()
+        : monthlyPrice.toStringAsFixed(2);
+    return '${String.fromCharCode(0x20B1)}$amount/month + VAT';
+  }
+
+  /// This plan with the price, description and limits from the server.
+  _PlanOption withLive(Map live) {
+    final price = live['monthlyPrice'];
+    final text = live['description']?.toString().trim() ?? '';
+    final limits = live['limits'] is Map ? live['limits'] as Map : const {};
+    final flags = live['features'] is Map ? live['features'] as Map : const {};
+    return _PlanOption(
+      tier: tier,
+      title: title,
+      monthlyPrice: price is num ? price : (num.tryParse('$price') ?? monthlyPrice),
+      description: text.isEmpty ? description : text,
+      features: limits.isEmpty ? features : _bullets(limits, flags),
+      icon: icon,
+      highlighted: highlighted,
+    );
+  }
+
+  static List<String> _bullets(Map limits, Map flags) {
+    String count(dynamic v) => '$v';
+    final products = limits['maxProducts'];
+    final users = limits['maxUsers'];
+    final days = limits['reportHistoryDays'];
+    final lines = <String>[
+      products == null ? 'Unlimited products' : '${count(products)} products',
+      users == null
+          ? 'Unlimited users'
+          : users == 1
+              ? '1 owner account'
+              : 'Up to ${count(users)} users',
+      if (flags['ai_insights'] == true)
+        'AI sales insights'
+      else if (days == null)
+        'Unlimited reports'
+      else
+        '${days == 365 ? '1-year' : '${count(days)}-day'} reports',
+      if (flags['priority_support'] == true) 'Priority support',
+    ];
+    return lines.take(3).toList();
+  }
 }
 
 class _Header extends StatelessWidget {

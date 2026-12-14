@@ -3,6 +3,7 @@ const pool = require('../config/database');
 const { authenticateForBilling, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { getPlan, planMatrix } = require('../config/plans');
+const { upcomingPlanChange, upcomingRuleChange } = require('../services/plan-settings.service');
 const {
   BILLING_POLICY,
   PENALTY_ACTIONS,
@@ -88,6 +89,9 @@ router.get(
         features: plan.features,
       },
       pricing,
+      // An edit an admin scheduled for this plan, if any: { effectiveOn,
+      // monthlyPrice, changes }. The owner also gets a notice about it.
+      upcomingPlanChange: upcomingPlanChange(tenant.subscription_tier),
       status: tenant.subscription_status,
       autoRenew: Boolean(tenant.auto_renew),
       startedAt: tenant.subscription_started_at,
@@ -185,10 +189,13 @@ router.get(
 router.get('/policies', (_req, res) => {
   res.json({
     billing: BILLING_POLICY,
-    violations: VIOLATION_RULES.map((rule) => ({
+    // Retired rules stay on old records but no longer apply.
+    violations: VIOLATION_RULES.filter((rule) => rule.active !== false).map((rule) => ({
       ...rule,
       penalties: rule.penalties.map((key) => PENALTY_ACTIONS[key].label),
     })),
+    // A rule change that has been announced but hasn't started yet.
+    upcomingRuleChange: upcomingRuleChange(),
   });
 });
 

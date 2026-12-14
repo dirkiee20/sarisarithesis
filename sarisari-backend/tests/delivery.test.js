@@ -248,3 +248,16 @@ test('System Health reports push and email from what was sent', async () => {
   assert.equal(byKey.push.metrics.configured, true);
   assert.ok(byKey.push.metrics.sent24h >= 1);
 });
+
+test('a plan or rule change notice is pushed with its own title', async () => {
+  const owner = await registerStore(api, 'PlanPush');
+  const deviceToken = `fcm-plan-${unique()}-${'p'.repeat(30)}`;
+  await api('POST', '/api/push/devices', { token: owner.token, body: { token: deviceToken } });
+  await sql(
+    `INSERT INTO owner_notifications (tenant_id, kind, data) VALUES ($1, 'rule_change', $2)`,
+    [owner.tenantId, { effectiveOn: '2027-01-15', announcedOn: '2026-12-14', changes: ['Repeat offenses: 3 strikes'] }]
+  );
+  const push = await waitFor(() => pushes.find((p) => p.token === deviceToken), 'the rule change push');
+  assert.match(push.notification.title, /Store rules change on Jan 15, 2027/);
+  assert.equal(push.data.kind, 'rule_change');
+});

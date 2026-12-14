@@ -14,6 +14,7 @@ const {
   BILLING_POLICY,
   PENALTY_ACTIONS,
   VIOLATION_RULES,
+  VIOLATION_POLICY,
   TAX_TYPES,
 } = require('../config/policies');
 const {
@@ -40,6 +41,16 @@ const {
   describeTaxProfile,
 } = require('../services/tax.service');
 const { buildInvoice } = require('../services/invoice.service');
+const {
+  getPlanSettings,
+  getRuleSettings,
+  listSettingsHistory,
+  savePlanSettings,
+  saveRuleSettings,
+  cancelScheduledRuleChange,
+  storeCounts,
+  cancelScheduledPlanChange,
+} = require('../services/plan-settings.service');
 const {
   buildReport,
   getTenantProducts,
@@ -632,9 +643,72 @@ router.get(
       billing: BILLING_POLICY,
       penalties: PENALTY_ACTIONS,
       violations: VIOLATION_RULES,
+      violationWindowMonths: VIOLATION_POLICY.windowMonths,
       plans: planMatrix(),
       taxTypes: TAX_TYPES,
     });
+  })
+);
+
+// ── GET/PUT /api/admin/settings/plans ──────────────────────────────────────
+// Plan prices, descriptions, limits and features. A save starts on the date
+// the admin picks (effectiveOn): today applies at once, a later date waits as
+// the scheduled change. Owners of affected stores get a notice, and every
+// save is kept in the edit history.
+router.get(
+  '/settings/plans',
+  asyncHandler(async (_req, res) => {
+    res.json({ ...getPlanSettings(), storeCounts: await storeCounts(pool) });
+  })
+);
+
+router.put(
+  '/settings/plans',
+  asyncHandler(async (req, res) => {
+    const saved = await savePlanSettings(req.body || {}, req.admin);
+    res.json({ ...saved, storeCounts: await storeCounts(pool) });
+  })
+);
+
+// ── DELETE /api/admin/settings/plans/scheduled ─────────────────────────────
+router.delete(
+  '/settings/plans/scheduled',
+  asyncHandler(async (req, res) => {
+    const result = await cancelScheduledPlanChange(req.admin);
+    res.json({ ...result, storeCounts: await storeCounts(pool) });
+  })
+);
+
+// ── GET/PUT /api/admin/settings/rules ──────────────────────────────────────
+// Late-payment steps, penalties and violation rules. Like plans, a save starts
+// on the date the admin picks, and every open store's owner gets a notice.
+router.get(
+  '/settings/rules',
+  asyncHandler(async (_req, res) => {
+    res.json(getRuleSettings());
+  })
+);
+
+router.put(
+  '/settings/rules',
+  asyncHandler(async (req, res) => {
+    res.json(await saveRuleSettings(req.body || {}, req.admin));
+  })
+);
+
+// ── DELETE /api/admin/settings/rules/scheduled ─────────────────────────────
+router.delete(
+  '/settings/rules/scheduled',
+  asyncHandler(async (req, res) => {
+    res.json(await cancelScheduledRuleChange(req.admin));
+  })
+);
+
+// ── GET /api/admin/settings/history?key=plans|rules ────────────────────────
+router.get(
+  '/settings/history',
+  asyncHandler(async (req, res) => {
+    res.json({ history: await listSettingsHistory({ key: req.query.key, limit: req.query.limit }) });
   })
 );
 
