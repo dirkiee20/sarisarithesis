@@ -107,14 +107,14 @@ function describeNotice(row) {
     const lifted = row.data?.penaltyLifted === true;
     title = `Violation resolved: ${ruleTitle}`;
     lines.push(
-      `The SariSari Pro team marked the ${row.rule_code} violation recorded on ${dateKey(row.violation_created_at)} as resolved.`
+      `The RetailPro team marked the ${row.rule_code} violation recorded on ${dateKey(row.violation_created_at)} as resolved.`
     );
     if (lifted) lines.push('The penalty was lifted and your store is active again.');
     if (row.resolution_notes) lines.push(`Note: ${row.resolution_notes}`);
   } else {
     title = `Violation recorded: ${ruleTitle}`;
     lines.push(
-      `The SariSari Pro team recorded a violation of rule ${row.rule_code}, ${ruleTitle}. This is offense #${row.offense_number} in the last ${VIOLATION_POLICY.windowMonths} months.`
+      `The RetailPro team recorded a violation of rule ${row.rule_code}, ${ruleTitle}. This is offense #${row.offense_number} in the last ${VIOLATION_POLICY.windowMonths} months.`
     );
     if (!row.action_applied) {
       lines.push(`Penalty: ${penaltyLabel}, not applied for now.`);
@@ -150,7 +150,7 @@ function describeOtherNotice(row) {
   let message = '';
   if (row.kind === 'ticket_reply') {
     title = `Support replied to ticket #${ticketNo}`;
-    message = `SariSari Pro Support replied to "${row.ticket_subject || 'your ticket'}". Open Help & support to read it and reply.`;
+    message = `RetailPro Support replied to "${row.ticket_subject || 'your ticket'}". Open Help & support to read it and reply.`;
   } else if (row.kind === 'ticket_resolved') {
     title = `Ticket #${ticketNo} resolved`;
     message = `Support marked "${row.ticket_subject || 'your ticket'}" as resolved.${
@@ -158,7 +158,7 @@ function describeOtherNotice(row) {
     }\nIf the concern remains, reply on the ticket to reopen it.`;
   } else if (row.kind === 'transfer_requested') {
     title = 'Ownership transfer request';
-    message = `The SariSari Pro team opened a request to transfer ownership of this store to ${
+    message = `The RetailPro team opened a request to transfer ownership of this store to ${
       data.toName || 'a staff member'
     }. Nothing changes unless you approve it with your password, and ${data.toName || 'they'} accept it. Open the request to approve or decline.`;
   } else if (row.kind === 'transfer_completed') {

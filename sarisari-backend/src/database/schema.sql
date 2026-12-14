@@ -1,5 +1,5 @@
 -- ============================================================
--- Sarisari Pro SaaS - Complete Database Schema
+-- RetailPro SaaS - Complete Database Schema
 -- Run this script to initialize the database
 -- PostgreSQL 18 compatible
 -- ============================================================

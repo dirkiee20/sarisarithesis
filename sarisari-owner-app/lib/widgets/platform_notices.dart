@@ -22,7 +22,7 @@ IconData announcementIcon(String type) => switch (type) {
       _ => Icons.campaign_outlined,
     };
 
-/// On the dashboard: banner announcements from the SariSari Pro team, and
+/// On the dashboard: banner announcements from the RetailPro team, and
 /// an ownership transfer request waiting for the owner. Shows nothing when
 /// there is nothing, or when it can't load (offline).
 class PlatformNotices extends StatefulWidget {
@@ -90,7 +90,7 @@ class _PlatformNoticesState extends State<PlatformNotices> {
               ? 'Ownership transfer request'
               : 'Waiting for ${transfer.toName} to accept',
           body: transfer.ownerApprovedAt == null
-              ? 'The SariSari Pro team asked to make ${transfer.toName} the owner of this store. Nothing changes unless you approve with your password.'
+              ? 'The RetailPro team asked to make ${transfer.toName} the owner of this store. Nothing changes unless you approve with your password.'
               : 'You approved the transfer. It completes when ${transfer.toName} accepts it.',
           action: TextButton(onPressed: () => _openTransfer(transfer), child: const Text('Review')),
         ),
@@ -203,7 +203,7 @@ class _TransferSheetState extends State<TransferSheet> {
                 style: GoogleFonts.inter(fontSize: 17, fontWeight: FontWeight.w800, color: OwnerTheme.textPrimary)),
             const SizedBox(height: 10),
             Text(
-              'The SariSari Pro team opened this request${t.reason != null ? ': ${t.reason}' : '.'}\n\n'
+              'The RetailPro team opened this request${t.reason != null ? ': ${t.reason}' : '.'}\n\n'
               'If you approve and ${t.toName} accepts, ${t.toName} becomes the owner of '
               '${t.businessName ?? 'this store'}: the subscription, billing, staff and all records. '
               'Your account becomes a manager account.'
@@ -269,7 +269,7 @@ class _TransferSheetState extends State<TransferSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'If you did not ask for this, decline it and contact support. The SariSari Pro team will never ask for your password.',
+              'If you did not ask for this, decline it and contact support. The RetailPro team will never ask for your password.',
               style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
             ),
           ]),

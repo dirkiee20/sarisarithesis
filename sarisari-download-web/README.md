@@ -1,6 +1,6 @@
-# SariSari Pro — Website, Checkout & Download Center
+# RetailPro — Website, Checkout & Download Center
 
-Public storefront for **SariSari Pro — Cashier** and **SariSari Pro — Owner**: product pages, plan checkout and free APK downloads. There is no sign-in on the website. Customers manage their plan inside the Owner app.
+Public storefront for **RetailPro — Cashier** and **RetailPro — Owner**: product pages, plan checkout and free APK downloads. There is no sign-in on the website. Customers manage their plan inside the Owner app.
 
 ## How buying works
 

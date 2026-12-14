@@ -5,7 +5,7 @@ import '../../core/app_export.dart';
 import '../../core/app_info.dart';
 import 'settings_widgets.dart';
 
-/// Account > About SariSari Pro.
+/// Account > About RetailPro.
 class AboutScreen extends StatefulWidget {
   const AboutScreen({super.key});
 
@@ -47,7 +47,7 @@ class _AboutScreenState extends State<AboutScreen> {
   @override
   Widget build(BuildContext context) {
     return SettingsPage(
-      title: 'About SariSari Pro',
+      title: 'About RetailPro',
       children: [
         Container(
           margin: const EdgeInsets.only(bottom: 18),
@@ -94,7 +94,7 @@ class _AboutScreenState extends State<AboutScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 18),
           child: Text(
-            'SariSari Pro is a point-of-sale app for sari-sari stores. The cashier app records '
+            'RetailPro is a point-of-sale app for sari-sari stores. The cashier app records '
             'sales and utang, keeps count of stock, and keeps working when the internet is down. '
             'The store owner follows the business in the owner app.',
             style: GoogleFonts.inter(fontSize: 13.5, color: const Color(0xFF475569), height: 1.5),

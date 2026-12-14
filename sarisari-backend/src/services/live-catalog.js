@@ -17,7 +17,7 @@ const LOW_STOCK = 10;
 // Reasons an owner, manager or admin can give for changing stock by hand.
 const OWNER_STOCK_REASONS = ['restock', 'adjustment', 'damaged', 'expired', 'return'];
 // How the owner app names a stock change or product edit an admin made.
-const ADMIN_ACTOR_LABEL = 'SariSari Pro team';
+const ADMIN_ACTOR_LABEL = 'RetailPro team';
 const duplicateMessage = 'Another product already uses that name (in this category) or barcode.';
 
 const money = (value) => Math.round(Number(value || 0) * 100) / 100;

@@ -177,7 +177,7 @@
       const data = await res.json();
       box.className = `alert ${res.ok ? 'alert-success' : 'alert-error'}`;
       box.textContent = res.ok
-        ? 'Request received. If this email has a SariSari Pro account, our team will send you a reset link by text or email, usually within one business day.'
+        ? 'Request received. If this email has a RetailPro account, our team will send you a reset link by text or email, usually within one business day.'
         : data?.error || data?.errors?.[0]?.msg || 'Could not send the request.';
       box.hidden = false;
     });
@@ -200,7 +200,7 @@
       const data = await res.json();
       box.className = `alert ${res.ok ? 'alert-success' : 'alert-error'}`;
       box.textContent = res.ok
-        ? 'Your password has been changed. Sign in to the SariSari Pro app with your new password.'
+        ? 'Your password has been changed. Sign in to the RetailPro app with your new password.'
         : data?.error || data?.errors?.[0]?.msg || 'Could not reset the password.';
       box.hidden = false;
       if (res.ok) resetForm.querySelector('button[type=submit]').disabled = true;

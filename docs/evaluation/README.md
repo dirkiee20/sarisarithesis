@@ -1,6 +1,6 @@
 # Evaluation kit
 
-Material for testing and evaluating SariSari Pro with real users and for the
+Material for testing and evaluating RetailPro with real users and for the
 defense panel. Everything here matches the system as built; the rules are
 enforced by the server and checked by the automated tests.
 

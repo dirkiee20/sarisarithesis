@@ -23,7 +23,7 @@ void main() {
         {'id': 'm1', 'author_type': 'customer', 'author_name': 'Ana', 'body': 'It stopped', 'attachments': [
           {'id': 'a1', 'filename': 'shot.png', 'mime': 'image/png', 'size_bytes': 2048},
         ]},
-        {'id': 'm2', 'author_type': 'admin', 'author_name': 'SariSari Pro Support', 'body': 'Fixed'},
+        {'id': 'm2', 'author_type': 'admin', 'author_name': 'RetailPro Support', 'body': 'Fixed'},
         {'id': 'm3', 'author_type': 'system', 'body': 'Ticket resolved'},
       ],
     });

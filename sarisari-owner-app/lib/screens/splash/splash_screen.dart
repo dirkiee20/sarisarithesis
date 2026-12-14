@@ -95,7 +95,7 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                       SizedBox(height: 3.h),
                       Text(
-                        'SariSari Pro',
+                        'RetailPro',
                         style: GoogleFonts.inter(
                           color: Colors.white,
                           fontSize: 30,

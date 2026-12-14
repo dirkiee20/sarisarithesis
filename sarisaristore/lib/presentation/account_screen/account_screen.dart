@@ -155,7 +155,7 @@ class _AccountScreenState extends State<AccountScreen> {
           style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 18),
         ),
         content: Text(
-          'Are you sure you want to sign out of SariSari Pro?',
+          'Are you sure you want to sign out of RetailPro?',
           style:
               GoogleFonts.inter(fontSize: 14, color: const Color(0xFF64748B)),
         ),
@@ -571,7 +571,7 @@ class _AccountScreenState extends State<AccountScreen> {
                           ),
                           _ActionTile(
                             icon: Icons.info_outline_rounded,
-                            label: 'About SariSari Pro',
+                            label: 'About RetailPro',
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [

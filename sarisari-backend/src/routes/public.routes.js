@@ -39,7 +39,7 @@ const CHANGELOG_RELEASES = [
     apps: [
       {
         id: 'cashier',
-        name: 'SariSari Pro — Cashier',
+        name: 'RetailPro — Cashier',
         packageId: 'com.sarisari_pro.app',
         platform: 'Android APK',
         minAndroid: 'Android 7.0+ (API 24+)',
@@ -53,7 +53,7 @@ const CHANGELOG_RELEASES = [
       },
       {
         id: 'owner',
-        name: 'SariSari Pro — Owner',
+        name: 'RetailPro — Owner',
         packageId: 'com.sarisaripro.sarisari_owner',
         platform: 'Android APK',
         minAndroid: 'Android 7.0+ (API 24+)',

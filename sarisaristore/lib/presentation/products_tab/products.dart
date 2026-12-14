@@ -394,7 +394,7 @@ class _ProductsTabState extends State<ProductsTab>
               ),
             ),
 
-            // Notices from the SariSari Pro team, such as maintenance.
+            // Notices from the RetailPro team, such as maintenance.
             const PlatformNoticesBar(),
 
             // Search Bar

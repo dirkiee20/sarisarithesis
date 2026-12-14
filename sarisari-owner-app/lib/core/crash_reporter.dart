@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 
-/// Sends crashes in this app to the SariSari Pro server, where admins see
+/// Sends crashes in this app to the RetailPro server, where admins see
 /// them under System Health > Phone crashes.
 ///
 /// It is best effort: a report that can't be sent is dropped, and nothing
@@ -24,7 +24,7 @@ class CrashReporter {
 
   /// Built into the app. Pass --dart-define=APP_VERSION=… to override; keep
   /// the default the same as the version in pubspec.yaml.
-  static const String appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.1+2');
+  static const String appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.2+3');
 
   final String app;
   final String tokenKey;

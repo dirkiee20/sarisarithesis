@@ -38,9 +38,9 @@ function renderHeader({ currentPath, user }) {
   <a href="#main-content" class="skip-link">Skip to main content</a>
   <header class="site-header" id="site-header">
     <div class="container nav-inner">
-      <a href="/" class="brand-link" aria-label="SariSari Pro home">
+      <a href="/" class="brand-link" aria-label="RetailPro home">
         ${LOGO_SVG}
-        <span>SariSari Pro</span>
+        <span>RetailPro</span>
       </a>
       <nav class="nav-links" aria-label="Main navigation">
         ${navLinks}
@@ -74,7 +74,7 @@ function renderFooter() {
         <div>
           <a href="/" class="brand-link">
             ${LOGO_SVG}
-            <span>SariSari Pro</span>
+            <span>RetailPro</span>
           </a>
           <p class="footer-about">A counter app and an owner app for sari-sari stores in the Philippines.</p>
         </div>
@@ -106,7 +106,7 @@ function renderFooter() {
         </div>
       </div>
       <div class="footer-bottom">
-        <span>&copy; ${new Date().getFullYear()} SariSari Pro</span>
+        <span>&copy; ${new Date().getFullYear()} RetailPro</span>
         <span>Prices in Philippine pesos, plus 12% VAT</span>
       </div>
     </div>
@@ -142,7 +142,7 @@ function renderDocument({
   ${robotsMeta}
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="SariSari Pro">
+  <meta property="og:site_name" content="RetailPro">
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">

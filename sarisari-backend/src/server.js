@@ -105,7 +105,7 @@ app.get('/health', async (_req, res) => {
   const db = await monitor.checkDatabase();
   res.status(db.ok ? 200 : 503).json({
     status: db.ok ? 'ok' : 'degraded',
-    app: 'Sarisari Pro API',
+    app: 'RetailPro API',
     version: '1.0.0',
     database: db.ok ? 'ok' : 'unreachable',
     timestamp: new Date().toISOString(),
@@ -266,7 +266,7 @@ async function startServer() {
   app.listen(PORT, () => {
   console.log('');
   console.log('==========================================');
-  console.log('      SARISARI PRO API SERVER');
+  console.log('      RETAILPRO API SERVER');
   console.log('==========================================');
   console.log(`Running at: http://localhost:${PORT}`);
   console.log(`Health:     http://localhost:${PORT}/health`);

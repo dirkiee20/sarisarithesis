@@ -305,7 +305,7 @@ class _RegisterScreenState extends State<RegisterScreen>
     if (useDesktopSignIn(context)) {
       return DesktopSignInLayout(
         logo: const OwnerLogoMark(),
-        title: 'SariSari Pro',
+        title: 'RetailPro',
         subtitle: 'Owner Dashboard',
         headline: 'Set up your store and start selling today.',
         features: const [
@@ -317,7 +317,7 @@ class _RegisterScreenState extends State<RegisterScreen>
               'Start free, or pay by GCash, Maya or bank'),
         ],
         panelColors: const [Color(0xFF4F46E5), Color(0xFF312E81)],
-        footer: 'SariSari Pro • Owner v1.0',
+        footer: 'RetailPro • Owner v1.0',
         formMaxWidth: 560,
         form: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

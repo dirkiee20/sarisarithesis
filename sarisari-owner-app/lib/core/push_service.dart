@@ -35,7 +35,7 @@ String? ticketToOpen(Map<String, dynamic> data) {
   return id.isEmpty ? null : id;
 }
 
-/// Puts SariSari Pro notices on the owner's phone: support replies,
+/// Puts RetailPro notices on the owner's phone: support replies,
 /// ownership transfers, account warnings and announcements. Does nothing
 /// until the Firebase settings are built in.
 class PushService {

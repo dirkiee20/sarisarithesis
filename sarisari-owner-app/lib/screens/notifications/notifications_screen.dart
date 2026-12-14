@@ -15,7 +15,7 @@ import '../support/ticket_screen.dart';
 final _when = DateFormat('MMM d, yyyy · h:mm a');
 final _day = DateFormat('MMM d, yyyy');
 
-/// Notices from the SariSari Pro team: violations, support replies,
+/// Notices from the RetailPro team: violations, support replies,
 /// ownership transfer requests and announcements. Opening one marks it read.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -153,7 +153,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         icon: Icons.notifications_none_rounded,
                         title: 'No notifications',
                         body:
-                            'Announcements, replies to your support tickets and notices about your store from the SariSari Pro team show here.',
+                            'Announcements, replies to your support tickets and notices about your store from the RetailPro team show here.',
                       )
                     : ListView.separated(
                         padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 2.h),
@@ -358,7 +358,7 @@ class _NoticeDetails extends StatelessWidget {
               else if (notice.kind == 'transfer_requested')
                 _SheetButton(label: 'Review the request', primary: true, onTap: () => Navigator.pop(context, 'transfer'))
               else if (notice.isViolation)
-                _SheetButton(label: 'Ask the SariSari Pro team', onTap: () => Navigator.pop(context, 'support')),
+                _SheetButton(label: 'Ask the RetailPro team', onTap: () => Navigator.pop(context, 'support')),
               const SizedBox(height: 8),
               _SheetButton(label: 'Close', onTap: () => Navigator.pop(context)),
             ],

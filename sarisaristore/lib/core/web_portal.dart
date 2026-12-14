@@ -19,7 +19,7 @@ class WebPortal {
     return uri.replace(queryParameters: query);
   }
 
-  /// Opens the official SariSari Pro website in the device browser without
+  /// Opens the official RetailPro website in the device browser without
   /// placing any authentication tokens in the URL.
   static Future<void> openPath(
     BuildContext context,

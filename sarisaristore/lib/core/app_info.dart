@@ -3,11 +3,11 @@ import 'package:flutter/services.dart';
 
 import 'app_version.dart';
 
-/// The app's name and version, for About SariSari Pro.
+/// The app's name and version, for About RetailPro.
 class AppInfo {
   AppInfo._();
 
-  static const String name = 'SariSari Pro';
+  static const String name = 'RetailPro';
   static const String edition = 'Cashier';
 
   /// The version in pubspec.yaml (test/app_settings_test.dart checks both).

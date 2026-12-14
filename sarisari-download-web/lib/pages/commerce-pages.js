@@ -11,9 +11,9 @@ function renderRegisterPage({ query, plansData }) {
   <section class="auth-shell">
     <div class="auth-card" style="max-width:520px;" data-reveal>
       <span class="pill pill-brand">Step 1 of 2 &bull; Create Store Account</span>
-      <h1 style="font-size:1.65rem;margin-top:12px;">Create your SariSari Pro account</h1>
+      <h1 style="font-size:1.65rem;margin-top:12px;">Create your RetailPro account</h1>
       <p class="form-hint" style="margin-top:6px;">
-        You will sign in to the SariSari Pro Owner app with this email and password.
+        You will sign in to the RetailPro Owner app with this email and password.
         Your first month is free and starts right away; a paid plan unlocks once your payment is confirmed.
       </p>
 
@@ -81,7 +81,7 @@ function renderForgotPasswordPage() {
   <section class="auth-shell">
     <div class="auth-card" data-reveal>
       <h1 style="font-size:1.55rem;">Reset your password</h1>
-      <p class="form-hint" style="margin-top:6px;">Enter the email you use to sign in to the SariSari Pro apps. Our team will send you a reset link.</p>
+      <p class="form-hint" style="margin-top:6px;">Enter the email you use to sign in to the RetailPro apps. Our team will send you a reset link.</p>
       <form id="forgot-form" class="form-stack" style="margin-top:20px;">
         <div id="auth-feedback" class="alert" hidden></div>
         <div class="form-field">
@@ -133,7 +133,7 @@ function renderCheckoutPage({ query, user, plansData }) {
           <span class="pill pill-brand">${escapeHtml(planTier.toUpperCase())} plan</span>
           <h1 style="font-size:1.75rem;margin-top:12px;">Create your store account to continue</h1>
           <p class="lead" style="margin-top:10px;">
-            New to SariSari Pro? Create your account, then pay for your plan on the next step.
+            New to RetailPro? Create your account, then pay for your plan on the next step.
           </p>
           <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:24px;">
             <a href="/register?plan=${encodeURIComponent(planTier)}&months=${encodeURIComponent(String(months))}" class="btn btn-primary btn-lg">Create Store Account</a>
@@ -246,7 +246,7 @@ function renderCheckoutPage({ query, user, plansData }) {
                      <div id="co-success-desc" style="margin-top:4px;"></div>
                    </div>
                    <ol class="form-hint" style="margin:0;padding-left:20px;line-height:1.8;">
-                     <li>Download the SariSari Pro Owner app (and the Cashier app for your counter).</li>
+                     <li>Download the RetailPro Owner app (and the Cashier app for your counter).</li>
                      <li>Sign in with <strong>${escapeHtml(user.email)}</strong> and the password you just created.</li>
                      <li>Your plan and payment status show in the app under Account &rarr; Plan &amp; Upgrade.</li>
                    </ol>
@@ -295,7 +295,7 @@ function renderWelcomePage() {
       <span class="pill pill-success">Account created</span>
       <h1 style="font-size:1.65rem;margin-top:12px;">Your store is ready: your first month is free</h1>
       <ol class="form-hint" style="margin:18px 0 0;padding-left:20px;line-height:1.9;">
-        <li>Download the SariSari Pro Owner app, and the Cashier app for your counter phone.</li>
+        <li>Download the RetailPro Owner app, and the Cashier app for your counter phone.</li>
         <li>Sign in with the email and password you just created.</li>
         <li>Before the month ends, choose Pro or Enterprise in the Owner app: Account &rarr; Plan &amp; Upgrade. Otherwise the store pauses until it pays.</li>
       </ol>

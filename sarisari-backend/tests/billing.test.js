@@ -12,8 +12,8 @@ test.before(async () => {
   admin = await adminToken(api);
   const saved = await api('PUT', '/api/admin/settings/billing', {
     token: admin,
-    body: { gcashName: 'Sarisari Pro Inc.', gcashNumber: '0917 123 4567', bankName: 'BPI',
-      bankAccountName: 'Sarisari Pro Inc.', bankAccountNumber: '1234-5678-90' },
+    body: { gcashName: 'RetailPro Inc.', gcashNumber: '0917 123 4567', bankName: 'BPI',
+      bankAccountName: 'RetailPro Inc.', bankAccountNumber: '1234-5678-90' },
   });
   assert.equal(saved.status, 200);
 });

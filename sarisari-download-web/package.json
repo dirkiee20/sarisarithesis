@@ -1,7 +1,7 @@
 {
   "name": "sarisari-download-web",
   "version": "1.0.0",
-  "description": "SariSari Pro commercial software website, subscription platform, customer portal, and APK download center",
+  "description": "RetailPro commercial software website, subscription platform, customer portal, and APK download center",
   "main": "server.js",
   "scripts": {
     "dev": "node --watch server.js",

@@ -215,7 +215,7 @@ class BillingInfo {
       case 'suspended':
         return 'Your store is suspended for non-payment. Pay now to reactivate it right away.';
       case 'free_ended':
-        return 'Your free month has ended. Choose Pro or Enterprise to keep using SariSari Pro.';
+        return 'Your free month has ended. Choose Pro or Enterprise to keep using RetailPro.';
       case 'free':
         if (freeDaysLeft == null) return stateLabel;
         return freeDaysLeft == 0
@@ -395,7 +395,7 @@ class Invoice {
 
   String get number => _str(raw['invoiceNumber']);
   String get issuedOn => prettyDate(raw['issuedAt']);
-  String get issuerName => _str(_issuer['name'], 'Sarisari Pro');
+  String get issuerName => _str(_issuer['name'], 'RetailPro');
   String get issuerTin => _str(_issuer['tin'], 'not set');
   String get issuerAddress => _str(_issuer['address']);
   String get issuerTaxType => _str(_issuer['taxTypeLabel']);

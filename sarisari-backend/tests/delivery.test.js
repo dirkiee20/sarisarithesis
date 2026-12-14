@@ -55,7 +55,7 @@ test.before(async () => {
   const base = `http://127.0.0.1:${stub.address().port}`;
   server = await startServer({
     RESEND_API_KEY: 're_test_key',
-    EMAIL_FROM: 'SariSari Pro <support@sarisari.test>',
+    EMAIL_FROM: 'RetailPro <support@sarisari.test>',
     EMAIL_API_URL: `${base}/emails`,
     FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
       project_id: 'sarisari-test',

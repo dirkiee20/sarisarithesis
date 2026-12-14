@@ -17,7 +17,7 @@ String _niceDate(String key) {
 }
 
 /// The store's estimated tax for a period, from the sales the cashiers have
-/// synced. Same figures the SariSari Pro team sees for this store.
+/// synced. Same figures the RetailPro team sees for this store.
 class TaxEstimateScreen extends StatefulWidget {
   const TaxEstimateScreen({super.key});
 

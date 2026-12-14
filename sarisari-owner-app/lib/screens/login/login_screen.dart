@@ -243,7 +243,7 @@ class _LoginScreenState extends State<LoginScreen>
     if (useDesktopSignIn(context)) {
       return DesktopSignInLayout(
         logo: const OwnerLogoMark(),
-        title: 'SariSari Pro',
+        title: 'RetailPro',
         subtitle: 'Owner Dashboard',
         headline: 'All your branches, sales and staff in one place.',
         features: const [
@@ -255,7 +255,7 @@ class _LoginScreenState extends State<LoginScreen>
               'Keep track of expenses, utang and shifts'),
         ],
         panelColors: const [Color(0xFF4F46E5), Color(0xFF312E81)],
-        footer: 'SariSari Pro • Owner v1.0',
+        footer: 'RetailPro • Owner v1.0',
         form: form,
       );
     }
@@ -295,7 +295,7 @@ class _LoginScreenState extends State<LoginScreen>
                           color: Colors.white, size: 32),
                     ),
                     SizedBox(height: 2.h),
-                    Text('SariSari Pro',
+                    Text('RetailPro',
                         style: GoogleFonts.inter(
                             color: Colors.white,
                             fontSize: 26,
@@ -325,7 +325,7 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
 
                     SizedBox(height: 4.h),
-                    Text('SariSari Pro • Owner v1.0',
+                    Text('RetailPro • Owner v1.0',
                         style: GoogleFonts.inter(
                             fontSize: 11,
                             color: Colors.white.withValues(alpha: 0.3))),

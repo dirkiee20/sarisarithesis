@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api_client.dart';
 
-/// An operational notice from the SariSari Pro team for the counter, such
+/// An operational notice from the RetailPro team for the counter, such
 /// as planned maintenance or a service interruption.
 class CounterNotice {
   const CounterNotice({
@@ -41,7 +41,7 @@ class CounterNotice {
   }
 }
 
-/// A request from the SariSari Pro team to make this staff member the
+/// A request from the RetailPro team to make this staff member the
 /// store's owner. The current owner approves in the Owner app, and this
 /// person accepts here; both use their own password.
 class StaffTransfer {

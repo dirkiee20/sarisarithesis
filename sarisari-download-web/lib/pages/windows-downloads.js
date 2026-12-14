@@ -48,7 +48,7 @@ function renderWindowsDownloads(releases = {}) {
     <div class="container">
       <div class="section-header" data-reveal>
         <span class="pill pill-brand">New &bull; Windows</span>
-        <h2 class="section-title" style="margin-top:12px;">SariSari Pro for Windows</h2>
+        <h2 class="section-title" style="margin-top:12px;">RetailPro for Windows</h2>
         <p class="lead">The same Cashier and Owner apps on a counter PC or laptop. Sign in with the same store account.</p>
       </div>
       <div class="grid-2" data-reveal>

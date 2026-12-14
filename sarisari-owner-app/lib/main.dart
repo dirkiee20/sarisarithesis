@@ -29,7 +29,7 @@ class SariSariOwnerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return ResponsiveSizer(
       builder: (context, orientation, deviceType) => MaterialApp(
-        title: 'SariSari Pro — Owner',
+        title: 'RetailPro — Owner',
         debugShowCheckedModeBanner: false,
         theme: OwnerTheme.theme,
         navigatorKey: navigatorKey,
@@ -38,7 +38,7 @@ class SariSariOwnerApp extends StatelessWidget {
         builder: (context, child) => AppShell(
           navigatorKey: navigatorKey,
           observer: routeObserver,
-          title: 'SariSari Pro',
+          title: 'RetailPro',
           subtitle: 'Owner',
           accent: OwnerTheme.primary,
           logo: Container(

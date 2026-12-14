@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application
-        android:label="Sarisari Owner"
+        android:label="RetailPro Owner"
         android:name="${applicationName}"
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher">
@@ -27,7 +27,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Phone notifications from SariSari Pro use this channel. -->
+        <!-- Phone notifications from RetailPro use this channel. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="sarisari_notices" />

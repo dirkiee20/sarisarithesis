@@ -118,7 +118,7 @@ class _MyAppState extends State<MyApp> {
                     builder: (context, _, __) => AppShell(
                       navigatorKey: MyApp.navigatorKey,
                       observer: MyApp.routeObserver,
-                      title: 'SariSari Pro',
+                      title: 'RetailPro',
                       subtitle: StaffRole.label,
                       accent: const Color(0xFF2C3E50),
                       logo: ClipRRect(

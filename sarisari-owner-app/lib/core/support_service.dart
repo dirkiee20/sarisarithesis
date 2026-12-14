@@ -180,7 +180,7 @@ class NewAttachment {
   }
 }
 
-/// Help & support: the owner's tickets with the SariSari Pro team
+/// Help & support: the owner's tickets with the RetailPro team
 /// (/support). Works while the store is suspended, so owners can still ask.
 class SupportService {
   const SupportService();
@@ -236,7 +236,7 @@ class SupportService {
   }
 }
 
-/// An announcement from the SariSari Pro team showing now.
+/// An announcement from the RetailPro team showing now.
 class PlatformAnnouncement {
   const PlatformAnnouncement({
     required this.id,
@@ -281,7 +281,7 @@ class PlatformAnnouncement {
   }
 }
 
-/// A request from the SariSari Pro team to make a staff member the owner.
+/// A request from the RetailPro team to make a staff member the owner.
 class OwnershipTransfer {
   const OwnershipTransfer({
     required this.id,

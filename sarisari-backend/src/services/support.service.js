@@ -261,8 +261,8 @@ async function ticketThread(ticketId, { includeInternal }) {
   ]);
   return messages.rows.map((m) => ({
     ...m,
-    // Owners see "SariSari Pro Support", not the admin's name.
-    author_name: includeInternal ? m.admin_name || m.author_name : m.author_type === 'admin' ? 'SariSari Pro Support' : m.author_name,
+    // Owners see "RetailPro Support", not the admin's name.
+    author_name: includeInternal ? m.admin_name || m.author_name : m.author_type === 'admin' ? 'RetailPro Support' : m.author_name,
     admin_name: includeInternal ? m.admin_name : undefined,
     attachments: files.rows.filter((f) => f.message_id === m.id),
   }));
@@ -359,7 +359,7 @@ function emailReplyToGuest(ticket, text) {
       kind: 'ticket_reply_guest',
       to: ticket.email,
       subject: `Re: ${ticket.subject || 'your request'} [#${ticket.ticket_no}]`,
-      text: `Hi ${ticket.name || 'there'},\n\n${text}\n\nSariSari Pro Support\n\nThe SariSari Pro team never asks for your password.`,
+      text: `Hi ${ticket.name || 'there'},\n\n${text}\n\nRetailPro Support\n\nThe RetailPro team never asks for your password.`,
     })
     .catch(() => {});
 }
@@ -499,7 +499,7 @@ async function updateTicketAsAdmin(ticketId, admin, body = {}) {
       await client.query('UPDATE support_requests SET first_response_at = COALESCE(first_response_at, NOW()) WHERE id = $1', [ticketId]);
       await client.query(
         `INSERT INTO support_messages (ticket_id, author_type, author_admin_id, author_name, body)
-         VALUES ($1, 'system', $2, 'SariSari Pro Support', $3)`,
+         VALUES ($1, 'system', $2, 'RetailPro Support', $3)`,
         [ticketId, admin.id, `Marked resolved. ${remarks}`]
       );
       await notifyOwner(client, after, 'ticket_resolved', { ticketNo: Number(after.ticket_no) });
@@ -507,7 +507,7 @@ async function updateTicketAsAdmin(ticketId, admin, body = {}) {
     if (reopening) {
       await client.query(
         `INSERT INTO support_messages (ticket_id, author_type, author_admin_id, author_name, body)
-         VALUES ($1, 'system', $2, 'SariSari Pro Support', 'Ticket reopened by support.')`,
+         VALUES ($1, 'system', $2, 'RetailPro Support', 'Ticket reopened by support.')`,
         [ticketId, admin.id]
       );
     }
@@ -557,7 +557,7 @@ async function addOwnerMessage(tenantId, user, ticketId, body = {}) {
     if (reopening) {
       await client.query(
         `INSERT INTO support_messages (ticket_id, author_type, author_name, body)
-         VALUES ($1, 'system', 'SariSari Pro', 'Reopened by the store owner: the concern is not solved yet.')`,
+         VALUES ($1, 'system', 'RetailPro', 'Reopened by the store owner: the concern is not solved yet.')`,
         [ticketId]
       );
     }
