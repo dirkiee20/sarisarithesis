@@ -299,7 +299,7 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
     final margin = revenue == 0 ? 0 : (profit / revenue) * 100;
     final netIncome = profit - businessExpenses;
     final buffer = StringBuffer()
-      ..writeln('SariSari Pro Assistant Report')
+      ..writeln('RetailPro Assistant Report')
       ..writeln('Type: ${action.reportType}')
       ..writeln('Period: $period')
       ..writeln('Generated: ${DateTime.now().toLocal()}')

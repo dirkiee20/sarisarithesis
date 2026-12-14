@@ -141,7 +141,7 @@ test('Windows installers download without sign-in', async () => {
 
 test('downloads page has the Windows apps', async () => {
   const html = await (await get('/downloads')).text();
-  assert.match(html, /SariSari Pro for Windows/);
+  assert.match(html, /RetailPro for Windows/);
   assert.match(html, /Cashier for Windows/);
   assert.match(html, /Owner for Windows/);
   const catalog = await (await get('/api/releases')).json();

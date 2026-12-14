@@ -213,7 +213,7 @@ test('a support ticket goes from open to closed, and only its store sees it', as
   const ownerView = await api('GET', `/api/support/tickets/${ticket.id}`, { token: owner.token });
   assert.equal(ownerView.data.ticket.status, 'awaiting_customer');
   assert.ok(!ownerView.data.messages.some((m) => m.internal), 'internal notes stay with support');
-  assert.ok(ownerView.data.messages.some((m) => m.author_name === 'SariSari Pro Support'));
+  assert.ok(ownerView.data.messages.some((m) => m.author_name === 'RetailPro Support'));
   const notices = await api('GET', '/api/notifications', { token: owner.token });
   assert.ok(notices.data.notifications.some((n) => n.kind === 'ticket_reply'));
 

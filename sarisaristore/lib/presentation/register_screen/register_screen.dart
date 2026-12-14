@@ -133,7 +133,7 @@ class _RegisterScreenState extends State<RegisterScreen>
           userEmail: data['user']['email'],
           userRole: data['user']['role'] ?? 'owner',
           tenantId: data['tenant']['id'],
-          tenantName: data['tenant']['businessName'] ?? 'SariSari Pro Store',
+          tenantName: data['tenant']['businessName'] ?? 'RetailPro Store',
           userId: data['user']['id']?.toString(),
         );
         unawaited(ShiftService.startLive());

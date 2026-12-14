@@ -253,10 +253,10 @@ jobs:
             gh release upload "$TAG" sarisari-cashier.apk sarisari-owner.apk --clobber --repo "$GITHUB_REPOSITORY"
             echo "Uploaded both APKs to release $TAG." >> "$GITHUB_STEP_SUMMARY"
           else
-            printf 'Android apps for SariSari Pro %s.\n\n- Cashier app: sarisari-cashier.apk\n- Owner app: sarisari-owner.apk\n\nSigning certificate SHA-256: %s\n' \
+            printf 'Android apps for RetailPro %s.\n\n- Cashier app: sarisari-cashier.apk\n- Owner app: sarisari-owner.apk\n\nSigning certificate SHA-256: %s\n' \
               "${TAG#v}" "$cashier_cert" > notes.md
             gh release create "$TAG" sarisari-cashier.apk sarisari-owner.apk \
-              --draft --target "$GITHUB_SHA" --title "SariSari Pro ${TAG#v}" \
+              --draft --target "$GITHUB_SHA" --title "RetailPro ${TAG#v}" \
               --notes-file notes.md --repo "$GITHUB_REPOSITORY"
             echo "Made draft release $TAG with both APKs. Publish it on GitHub when ready." >> "$GITHUB_STEP_SUMMARY"
           fi

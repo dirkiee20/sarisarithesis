@@ -305,7 +305,7 @@ async function cancelByAdmin(admin, id) {
     await client.query('BEGIN');
     const t = await lockOpen(client, id);
     await client.query(`UPDATE ownership_transfers SET status = 'cancelled', cancelled_at = NOW() WHERE id = $1`, [id]);
-    await notice(client, t.tenant_id, 'transfer_closed', id, { status: 'cancelled by the SariSari Pro team' });
+    await notice(client, t.tenant_id, 'transfer_closed', id, { status: 'cancelled by the RetailPro team' });
     await logStatusEvent(client, {
       tenantId: t.tenant_id,
       eventType: 'ownership_transfer_cancelled',

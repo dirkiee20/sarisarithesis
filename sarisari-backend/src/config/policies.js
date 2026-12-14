@@ -206,7 +206,7 @@ function applyRuleValues(stored = {}) {
  * dashboard; stored values override these defaults.
  */
 const DEFAULT_TAX_SETTINGS = {
-  platformBusinessName: 'Sarisari Pro',
+  platformBusinessName: 'RetailPro',
   platformTin: '',
   platformAddress: '',
   // How the platform itself is registered with the BIR: 'vat' or 'non_vat'.

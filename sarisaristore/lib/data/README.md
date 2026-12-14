@@ -1,6 +1,6 @@
 # Backend Architecture
 
-This directory contains the backend implementation for the SariSari Pro inventory management application using SQLite as the local database.
+This directory contains the backend implementation for the RetailPro inventory management application using SQLite as the local database.
 
 ## Architecture Overview
 

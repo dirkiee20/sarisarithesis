@@ -41,7 +41,7 @@ class _NotificationsSettingsScreenState extends State<NotificationsSettingsScree
           children: [
             const SettingsNote(
               icon: Icons.info_outline_rounded,
-              text: 'Alerts show at the bottom of the screen while SariSari Pro is open. '
+              text: 'Alerts show at the bottom of the screen while RetailPro is open. '
                   'The app does not send phone notifications while it is closed.',
             ),
             SettingsSection(

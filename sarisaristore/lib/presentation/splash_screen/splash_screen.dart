@@ -110,7 +110,7 @@ class _SplashScreenState extends State<SplashScreen>
                         ),
                         const SizedBox(height: 18),
                         Text(
-                          'Sarisari Pro',
+                          'RetailPro',
                           style: GoogleFonts.inter(
                             fontSize: 22,
                             fontWeight: FontWeight.w700,

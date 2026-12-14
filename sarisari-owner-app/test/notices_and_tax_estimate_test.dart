@@ -1,4 +1,4 @@
-// Notices from the SariSari Pro team and the owner's estimated tax.
+// Notices from the RetailPro team and the owner's estimated tax.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sarisari_owner/core/notification_service.dart';
 import 'package:sarisari_owner/core/tax_service.dart';
@@ -8,7 +8,7 @@ void main() {
     'id': 'n1',
     'kind': 'violation_recorded',
     'title': 'Violation recorded: Account sharing',
-    'message': 'The SariSari Pro team recorded a violation of rule V1.',
+    'message': 'The RetailPro team recorded a violation of rule V1.',
     'createdAt': '2026-12-13T08:00:00.000Z',
     'readAt': null,
     'read': false,

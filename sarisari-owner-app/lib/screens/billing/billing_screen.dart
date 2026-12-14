@@ -319,7 +319,7 @@ class _PlanCard extends StatelessWidget {
             Text(
                 info.freeEnded
                     ? 'Your free month has ended. Choose Pro or Enterprise to open your store again.'
-                    : 'After the free month, choose Pro or Enterprise to keep using SariSari Pro.',
+                    : 'After the free month, choose Pro or Enterprise to keep using RetailPro.',
                 style: GoogleFonts.inter(
                     color: Colors.white.withValues(alpha: 0.85),
                     fontSize: 12.5)),

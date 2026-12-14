@@ -23,9 +23,9 @@ const EMAIL_KINDS = new Set([
 ]);
 
 const APP_LINE = {
-  ticket_reply: 'Open Help & support in the SariSari Pro Owner app to read the reply and answer.',
+  ticket_reply: 'Open Help & support in the RetailPro Owner app to read the reply and answer.',
   ticket_resolved: 'If it is not fixed, reply on the ticket in the Owner app and it opens again.',
-  transfer_requested: 'Open the SariSari Pro Owner app to approve or decline. Nothing changes unless you do.',
+  transfer_requested: 'Open the RetailPro Owner app to approve or decline. Nothing changes unless you do.',
 };
 
 async function storeOwners(tenantId) {
@@ -56,7 +56,7 @@ async function emailRecipients(notice) {
 function emailText(name, notice) {
   const lines = [`Hi ${name || 'there'},`, '', notice.message];
   if (APP_LINE[notice.kind]) lines.push('', APP_LINE[notice.kind]);
-  lines.push('', 'The SariSari Pro team never asks for your password by email, message or call.');
+  lines.push('', 'The RetailPro team never asks for your password by email, message or call.');
   return lines.join('\n');
 }
 
@@ -153,7 +153,7 @@ async function alertAdmins() {
       const result = await email.send({
         kind: 'admin_alert',
         to: admin.email,
-        subject: 'SariSari Pro: database backup needs attention',
+        subject: 'RetailPro: database backup needs attention',
         text: `Hi ${admin.full_name || 'there'},\n\n${alert.message}\n\nOpen Backup & Recovery in the admin web for details.`,
       });
       if (result.sent) sent += 1;

@@ -342,7 +342,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/health') {
       return sendJson(res, 200, {
         status: 'ok',
-        app: 'SariSari Pro Commercial Website & Download Center',
+        app: 'RetailPro Commercial Website & Download Center',
         timestamp: new Date().toISOString(),
       });
     }
@@ -428,15 +428,15 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/') {
       const plansData = await fetchPublicPlans();
       const html = renderDocument({
-        title: 'SariSari Pro — Offline POS & Live Owner Analytics for Sari-Sari Stores',
-        description: 'Official SariSari Pro website. Compare plans, subscribe, and download the Cashier and Owner Android apps.',
+        title: 'RetailPro — Offline POS & Live Owner Analytics for Sari-Sari Stores',
+        description: 'Official RetailPro website. Compare plans, subscribe, and download the Cashier and Owner Android apps.',
         canonicalPath: '/',
         currentPath: pathname,
         user,
         structuredData: {
           '@context': 'https://schema.org',
           '@type': 'SoftwareApplication',
-          name: 'SariSari Pro',
+          name: 'RetailPro',
           operatingSystem: 'Android',
           applicationCategory: 'BusinessApplication',
           offers: { '@type': 'Offer', price: '0', priceCurrency: 'PHP' },
@@ -451,8 +451,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Product Overview — SariSari Pro',
-          description: 'How the SariSari Pro Cashier app, Owner app, and summary-only cloud sync work together.',
+          title: 'Product Overview — RetailPro',
+          description: 'How the RetailPro Cashier app, Owner app, and summary-only cloud sync work together.',
           canonicalPath: '/product',
           currentPath: pathname,
           user,
@@ -466,7 +466,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Features — SariSari Pro',
+          title: 'Features — RetailPro',
           description: 'Barcode POS checkout, utang ledger, multi-branch control, expenses, and AI restock insights.',
           canonicalPath: '/features',
           currentPath: pathname,
@@ -482,7 +482,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Pricing & Plans — SariSari Pro',
+          title: 'Pricing & Plans — RetailPro',
           description: 'Compare Free, Pro, and Enterprise plans with PHP billing plus 12% VAT and transparent limits.',
           canonicalPath: '/pricing',
           currentPath: pathname,
@@ -503,8 +503,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Download Center — SariSari Pro Android APKs',
-          description: 'Download the SariSari Pro Cashier and Owner Android apps.',
+          title: 'Download Center — RetailPro Android APKs',
+          description: 'Download the RetailPro Cashier and Owner Android apps.',
           canonicalPath: '/downloads',
           currentPath: pathname,
           user,
@@ -518,8 +518,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Changelog & Release Notes — SariSari Pro',
-          description: 'Release history and improvements for SariSari Pro Cashier and Owner apps.',
+          title: 'Changelog & Release Notes — RetailPro',
+          description: 'Release history and improvements for RetailPro Cashier and Owner apps.',
           canonicalPath: '/changelog',
           currentPath: pathname,
           user,
@@ -534,8 +534,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Help Center — SariSari Pro',
-          description: 'Guides and support documentation for SariSari Pro.',
+          title: 'Help Center — RetailPro',
+          description: 'Guides and support documentation for RetailPro.',
           canonicalPath: '/help',
           currentPath: pathname,
           user,
@@ -550,7 +550,7 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Frequently Asked Questions — SariSari Pro',
+          title: 'Frequently Asked Questions — RetailPro',
           description: 'Answers about plans, VAT pricing, offline mode, and Android APK installation.',
           canonicalPath: '/faq',
           currentPath: pathname,
@@ -565,8 +565,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Contact Support — SariSari Pro',
-          description: 'Contact the SariSari Pro team for billing, account, or installation assistance.',
+          title: 'Contact Support — RetailPro',
+          description: 'Contact the RetailPro team for billing, account, or installation assistance.',
           canonicalPath: '/contact',
           currentPath: pathname,
           user,
@@ -587,8 +587,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Legal — SariSari Pro',
-          description: 'SariSari Pro policies and terms.',
+          title: 'Legal — RetailPro',
+          description: 'RetailPro policies and terms.',
           canonicalPath: pathname,
           currentPath: pathname,
           user,
@@ -603,8 +603,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Create Account — SariSari Pro',
-          description: 'Register a SariSari Pro store account.',
+          title: 'Create Account — RetailPro',
+          description: 'Register a RetailPro store account.',
           canonicalPath: '/register',
           noIndex: true,
           currentPath: pathname,
@@ -620,8 +620,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Forgot Password — SariSari Pro',
-          description: 'Recover access to your SariSari Pro account.',
+          title: 'Forgot Password — RetailPro',
+          description: 'Recover access to your RetailPro account.',
           canonicalPath: '/forgot-password',
           noIndex: true,
           currentPath: pathname,
@@ -637,8 +637,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Reset Password — SariSari Pro',
-          description: 'Set a new password for your SariSari Pro account.',
+          title: 'Reset Password — RetailPro',
+          description: 'Set a new password for your RetailPro account.',
           canonicalPath: '/reset-password',
           noIndex: true,
           currentPath: pathname,
@@ -655,8 +655,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Checkout — SariSari Pro',
-          description: 'Complete your SariSari Pro subscription checkout.',
+          title: 'Checkout — RetailPro',
+          description: 'Complete your RetailPro subscription checkout.',
           canonicalPath: '/checkout',
           noIndex: true,
           currentPath: pathname,
@@ -673,8 +673,8 @@ const server = http.createServer(async (req, res) => {
         res,
         200,
         renderDocument({
-          title: 'Welcome — SariSari Pro',
-          description: 'Your SariSari Pro store account is ready.',
+          title: 'Welcome — RetailPro',
+          description: 'Your RetailPro store account is ready.',
           canonicalPath: '/welcome',
           noIndex: true,
           currentPath: pathname,
@@ -688,7 +688,7 @@ const server = http.createServer(async (req, res) => {
       res,
       404,
       renderDocument({
-        title: 'Page Not Found — SariSari Pro',
+        title: 'Page Not Found — RetailPro',
         description: 'The requested page could not be found.',
         canonicalPath: pathname,
         noIndex: true,
@@ -712,7 +712,7 @@ if (require.main === module) {
   server.listen(PORT, HOST, () => {
     console.log('');
     console.log('==========================================');
-    console.log('   SARISARI PRO COMMERCIAL WEB PLATFORM');
+    console.log('   RETAILPRO COMMERCIAL WEB PLATFORM');
     console.log('==========================================');
     console.log(`Listening on http://localhost:${PORT}`);
     console.log(`Cashier APK: ${resolveApkSource(APPS.cashier).type}`);

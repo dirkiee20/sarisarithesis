@@ -2,8 +2,8 @@ import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
 
 export const metadata = {
-  title: 'Sarisari Pro Admin',
-  description: 'Sarisari Pro admin console',
+  title: 'RetailPro Admin',
+  description: 'RetailPro admin console',
 };
 
 export default function RootLayout({ children }) {

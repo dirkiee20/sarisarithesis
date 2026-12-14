@@ -18,7 +18,7 @@ Color ticketStatusColor(SupportTicket t) => switch (t.status) {
       _ => OwnerTheme.primary,
     };
 
-/// Help & support: the owner's tickets with the SariSari Pro team.
+/// Help & support: the owner's tickets with the RetailPro team.
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
 
@@ -110,7 +110,7 @@ class _SupportScreenState extends State<SupportScreen> {
                             style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 6),
                         Text(
-                          'Ask the SariSari Pro team about billing, your account, your plan or a problem with the app. You can attach screenshots.',
+                          'Ask the RetailPro team about billing, your account, your plan or a problem with the app. You can attach screenshots.',
                           textAlign: TextAlign.center,
                           style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textSecondary, height: 1.45),
                         ),
@@ -341,7 +341,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'Never send your password. The SariSari Pro team will never ask for it.',
+            'Never send your password. The RetailPro team will never ask for it.',
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
           ),

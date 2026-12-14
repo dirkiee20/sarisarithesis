@@ -26,9 +26,9 @@ export default function LoginPage() {
     <div className="signin-page">
       <div className="signin-card">
         <div className="signin-logo">
-          <img src="/apple-icon.png" alt="Sarisari Pro" />
+          <img src="/apple-icon.png" alt="RetailPro" />
           <h1>Sign in</h1>
-          <p>Sarisari Pro admin console</p>
+          <p>RetailPro admin console</p>
         </div>
 
         {error && <div className="error-banner">{error}</div>}

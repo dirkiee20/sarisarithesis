@@ -54,7 +54,7 @@ export default function Sidebar() {
       <div className="sidebar-logo">
         <img src="/apple-icon.png" alt="" />
         <div className="sidebar-logo-text">
-          <h2>Sarisari Pro</h2>
+          <h2>RetailPro</h2>
           <span>Admin</span>
         </div>
       </div>

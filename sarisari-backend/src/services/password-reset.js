@@ -34,12 +34,12 @@ async function emailResetLink({ to, name, rawToken, validFor, requestedBy }) {
   const email = require('./email.service');
   const why =
     requestedBy === 'admin'
-      ? 'The SariSari Pro support team created this link after checking your identity, at your request.'
-      : 'Someone, hopefully you, asked to reset the password for this SariSari Pro account.';
+      ? 'The RetailPro support team created this link after checking your identity, at your request.'
+      : 'Someone, hopefully you, asked to reset the password for this RetailPro account.';
   return email.send({
     kind: 'password_reset',
     to,
-    subject: 'Reset your SariSari Pro password',
+    subject: 'Reset your RetailPro password',
     text: [
       `Hi ${name || 'there'},`,
       '',
@@ -49,7 +49,7 @@ async function emailResetLink({ to, name, rawToken, validFor, requestedBy }) {
       resetLink(rawToken),
       '',
       'If you did not ask for this, ignore this email; your password stays the same.',
-      'The SariSari Pro team never asks for your password.',
+      'The RetailPro team never asks for your password.',
     ].join('\n'),
   });
 }

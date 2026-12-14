@@ -62,7 +62,7 @@ class NoticeViolation {
   }
 }
 
-/// One notice from the SariSari Pro team: a violation, a support reply, an
+/// One notice from the RetailPro team: a violation, a support reply, an
 /// ownership transfer or an announcement. The server writes the title and
 /// message.
 class OwnerNotice {

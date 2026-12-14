@@ -129,7 +129,7 @@ class _ContactCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Message the SariSari Pro team',
+              Text('Message the RetailPro team',
                   style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: settingsText)),
               const SizedBox(height: 4),
               Text('Your message goes to the support team, and they reply by email. It needs internet.',

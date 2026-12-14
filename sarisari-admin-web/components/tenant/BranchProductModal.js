@@ -359,7 +359,7 @@ export function EditProductModal({ tenantId, branch, summary, categories, onClos
         </div>
 
         <div className="muted" style={{ fontSize: 12 }}>
-          The owner gets a notice for each change, saying the SariSari Pro team made it.
+          The owner gets a notice for each change, saying the RetailPro team made it.
         </div>
       </div>
     </div>

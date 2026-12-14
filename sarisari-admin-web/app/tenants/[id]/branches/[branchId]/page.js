@@ -100,7 +100,7 @@ export default function BranchProductsPage() {
       <div className="info-panel" style={{ marginBottom: 16 }}>
         You can change this store’s products like the owner can. Names, prices and pictures are the same in
         every branch, so a change here changes them everywhere. Stock is this branch’s own. The store’s phones
-        get changes on their next sync, and the owner gets a notice saying the SariSari Pro team made them.
+        get changes on their next sync, and the owner gets a notice saying the RetailPro team made them.
         VAT is set for the whole store on its <a href={`/tenants/${id}?tab=tax`}>Tax tab</a>.
       </div>
 

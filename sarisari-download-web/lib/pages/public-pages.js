@@ -233,7 +233,7 @@ function renderDownloadsPage({ releases }) {
     <div class="container">
       <div class="section-header" data-reveal>
         <span class="pill pill-brand">Download Center</span>
-        <h1 class="display-title" style="margin-top:14px;">SariSari Pro for Android</h1>
+        <h1 class="display-title" style="margin-top:14px;">RetailPro for Android</h1>
         <p class="lead">Official APK installers with SHA-256 checksums. Currently released for Android smartphones and tablets (<span id="detected-os-label">detecting device...</span>).</p>
       </div>
 
@@ -287,7 +287,7 @@ function renderChangelogPage() {
       <div class="section-header" data-reveal>
         <span class="pill pill-brand">Release Notes</span>
         <h1 class="display-title" style="margin-top:14px;">Changelog</h1>
-        <p class="lead">Verified release history for SariSari Pro Android applications and platform services.</p>
+        <p class="lead">Verified release history for RetailPro Android applications and platform services.</p>
       </div>
       <article class="card" data-reveal>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
@@ -298,13 +298,13 @@ function renderChangelogPage() {
           <span class="pill pill-success">Latest</span>
         </div>
         <p class="form-hint">If version 1.0.0 is on your phone, uninstall it before installing 1.0.1. Version 1.0.1 is signed with the store's own release key, so Android can't install it over 1.0.0. Uninstalling deletes what the app keeps on the phone, including sales not yet synced to the server, so sync first.</p>
-        <h3 style="font-size:1rem;margin-top:16px;">SariSari Pro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
+        <h3 style="font-size:1rem;margin-top:16px;">RetailPro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
         <ul class="split-list" style="margin-top:10px;">
           <li>${checkSvg()}<span>A receipt for each sale, with a sales history list, printing and PDF</span></li>
           <li>${checkSvg()}<span>Adding a product by photo fills in the prices it knows: the saved price of a matching product, or the SRP printed on the pack</span></li>
-          <li>${checkSvg()}<span>The SariSari Pro icon on the sign-in screen</span></li>
+          <li>${checkSvg()}<span>The RetailPro icon on the sign-in screen</span></li>
         </ul>
-        <h3 style="font-size:1rem;margin-top:24px;">SariSari Pro — Owner (<code>com.sarisaripro.sarisari_owner</code>)</h3>
+        <h3 style="font-size:1rem;margin-top:24px;">RetailPro — Owner (<code>com.sarisaripro.sarisari_owner</code>)</h3>
         <ul class="split-list" style="margin-top:10px;">
           <li>${checkSvg()}<span>Owners can enter their store's tax details (TIN, RDO code, COR and business permit numbers)</span></li>
           <li>${checkSvg()}<span>Adding a product by photo fills in the prices it knows: the saved price of a matching product, or the SRP printed on the pack</span></li>
@@ -317,13 +317,13 @@ function renderChangelogPage() {
             <p class="form-hint">Released December 10, 2026 &bull; Stable Channel</p>
           </div>
         </div>
-        <h3 style="font-size:1rem;margin-top:16px;">SariSari Pro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
+        <h3 style="font-size:1rem;margin-top:16px;">RetailPro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
         <ul class="split-list" style="margin-top:10px;">
           <li>${checkSvg()}<span>Offline-first SQLite POS checkout with barcode scanning and utang recording</span></li>
           <li>${checkSvg()}<span>Branch-aware live sync and daily summary batching</span></li>
           <li>${checkSvg()}<span>Shift tracking, operating expenses, and AI Cashier Assistant</span></li>
         </ul>
-        <h3 style="font-size:1rem;margin-top:24px;">SariSari Pro — Owner (<code>com.sarisaripro.sarisari_owner</code>)</h3>
+        <h3 style="font-size:1rem;margin-top:24px;">RetailPro — Owner (<code>com.sarisaripro.sarisari_owner</code>)</h3>
         <ul class="split-list" style="margin-top:10px;">
           <li>${checkSvg()}<span>Live revenue, gross profit, and multi-branch overview dashboard</span></li>
           <li>${checkSvg()}<span>Product catalog add/edit/delete and branch stock adjustment flows</span></li>
@@ -337,7 +337,7 @@ function renderChangelogPage() {
 const FAQ_ITEMS = [
   {
     q: 'Which app should I install on my store counter phone vs my personal phone?',
-    a: 'Install SariSari Pro — Cashier on your store counter phone(s) for ringing up sales, scanning barcodes, and working offline. Install SariSari Pro — Owner on your own phone to monitor live branch performance, adjust stock, and manage staff.',
+    a: 'Install RetailPro — Cashier on your store counter phone(s) for ringing up sales, scanning barcodes, and working offline. Install RetailPro — Owner on your own phone to monitor live branch performance, adjust stock, and manage staff.',
   },
   {
     q: 'Do I have to pay inside the mobile app?',
@@ -422,7 +422,7 @@ function renderHelpPage({ plansData } = {}) {
       <div class="section-header" data-reveal>
         <span class="pill pill-brand">Help Center</span>
         <h1 class="display-title" style="margin-top:14px;">Support &amp; Documentation</h1>
-        <p class="lead">Everything you need to set up SariSari Pro across your counter and owner phones.</p>
+        <p class="lead">Everything you need to set up RetailPro across your counter and owner phones.</p>
       </div>
       <div class="grid-3" data-reveal>
         <a href="/downloads" class="card card-interactive">
@@ -514,7 +514,7 @@ function renderLegalPage({ kind, policies }) {
     <section class="section section-surface">
       <div class="container container-narrow">
         <h1 class="display-title">Privacy Policy</h1>
-        <p class="lead" style="margin-top:12px;">How SariSari Pro handles store, staff, and billing data.</p>
+        <p class="lead" style="margin-top:12px;">How RetailPro handles store, staff, and billing data.</p>
         <div class="card form-stack" style="margin-top:28px;">
           <h3>1. Summary-Only Store Data</h3>
           <p>The Cashier app stores individual retail line items locally on the store device and syncs aggregate daily sales, expense, and inventory summaries to the cloud platform for owner reporting.</p>

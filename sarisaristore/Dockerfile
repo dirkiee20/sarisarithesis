@@ -1,4 +1,4 @@
-# Builds the SariSari Pro Cashier web app and serves it with nginx.
+# Builds the RetailPro Cashier web app and serves it with nginx.
 # Used by the Railway service for this app (Root Directory: /sarisaristore).
 # Local test:  docker build -t sarisaristore-web . && docker run -p 8080:8080 sarisaristore-web
 

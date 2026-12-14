@@ -43,12 +43,12 @@ jobs:
       matrix:
         include:
           - app: sarisaristore
-            title: SariSari Pro Cashier
+            title: RetailPro Cashier
             exe: sarisari_pro.exe
             file: SariSari-Pro-Cashier-Windows
             app_id: '{{4A3CED88-64F1-4A53-B7C9-51428EDC5C82}'
           - app: sarisari-owner-app
-            title: SariSari Pro Owner
+            title: RetailPro Owner
             exe: sarisari_owner.exe
             file: SariSari-Pro-Owner-Windows
             app_id: '{{CFE0EB5A-31BC-41D4-A7B0-156EEB84D708}'

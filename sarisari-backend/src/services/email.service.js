@@ -30,7 +30,7 @@ function toHtml(text) {
     .split(/\n{2,}/)
     .map((p) => `<p>${p.replace(/\n/g, '<br>')}</p>`)
     .join('');
-  return `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#111827">${body}<p style="color:#6b7280;font-size:12px">SariSari Pro</p></div>`;
+  return `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#111827">${body}<p style="color:#6b7280;font-size:12px">RetailPro</p></div>`;
 }
 
 async function log(kind, to, subject, status, error, providerId) {

@@ -104,9 +104,9 @@
     if (!howToPayEl || !how) return;
     const lines = [];
     if (method === 'gcash' && how.gcashNumber) {
-      lines.push(`<strong>GCash:</strong> ${how.gcashName || 'SariSari Pro'} &bull; <code>${how.gcashNumber}</code>`);
+      lines.push(`<strong>GCash:</strong> ${how.gcashName || 'RetailPro'} &bull; <code>${how.gcashNumber}</code>`);
     } else if (method === 'bank transfer' && how.bankAccountNumber) {
-      lines.push(`<strong>${how.bankName || 'Bank'}:</strong> ${how.bankAccountName || 'SariSari Pro'} &bull; <code>${how.bankAccountNumber}</code>`);
+      lines.push(`<strong>${how.bankName || 'Bank'}:</strong> ${how.bankAccountName || 'RetailPro'} &bull; <code>${how.bankAccountNumber}</code>`);
     } else {
       if (how.gcashNumber) lines.push(`<strong>GCash:</strong> ${how.gcashName} (${how.gcashNumber})`);
       if (how.bankAccountNumber) lines.push(`<strong>${how.bankName || 'Bank'}:</strong> ${how.bankAccountName} (${how.bankAccountNumber})`);

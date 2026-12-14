@@ -1288,7 +1288,7 @@ class _SuspendedView extends StatelessWidget {
                   pending
                       ? 'We received your payment and are checking it. Your store reopens as soon as it is confirmed.'
                       : billing?.freeEnded == true
-                          ? 'Choose Pro or Enterprise to keep using SariSari Pro. Your cashiers can keep selling offline and your data is safe.'
+                          ? 'Choose Pro or Enterprise to keep using RetailPro. Your cashiers can keep selling offline and your data is safe.'
                           : billing?.suspensionReason == 'violation'
                           ? billing!.suspensionText!
                           : [

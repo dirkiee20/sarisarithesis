@@ -1,11 +1,11 @@
 {
-    "name": "SariSari Pro Cashier",
-    "short_name": "SariSari Cashier",
+    "name": "RetailPro Cashier",
+    "short_name": "RetailPro",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#1F6FD1",
     "theme_color": "#1F6FD1",
-    "description": "SariSari Pro cashier app",
+    "description": "RetailPro cashier app",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

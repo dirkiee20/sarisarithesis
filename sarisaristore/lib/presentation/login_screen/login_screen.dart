@@ -85,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen>
           userEmail: data['user']['email'],
           userRole: data['user']['role'] ?? 'owner',
           tenantId: data['tenant']['id'],
-          tenantName: data['tenant']['businessName'] ?? 'SariSari Pro Store',
+          tenantName: data['tenant']['businessName'] ?? 'RetailPro Store',
           userId: data['user']['id']?.toString(),
           branchId: data['user']['branchId']?.toString(),
           branchName: data['user']['branchName']?.toString(),
@@ -239,7 +239,7 @@ class _LoginScreenState extends State<LoginScreen>
           borderRadius: BorderRadius.circular(12),
           child: Image.asset('assets/images/app_logo.png', fit: BoxFit.cover),
         ),
-        title: 'SariSari Pro',
+        title: 'RetailPro',
         subtitle: 'Cashier',
         headline: 'Sell, restock and keep count, right from the counter.',
         features: const [
@@ -251,7 +251,7 @@ class _LoginScreenState extends State<LoginScreen>
               "See today's sales and profit at a glance"),
         ],
         panelColors: const [Color(0xFF1F6FD1), Color(0xFF1E3A8A)],
-        footer: 'Version 1.0.0 • SariSari Pro SaaS',
+        footer: 'Version 1.0.0 • RetailPro SaaS',
         form: form,
       );
     }
@@ -308,7 +308,7 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                           SizedBox(height: 2.h),
                           Text(
-                            'SariSari Pro',
+                            'RetailPro',
                             style: GoogleFonts.inter(
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
@@ -353,7 +353,7 @@ class _LoginScreenState extends State<LoginScreen>
                     // Footer
                     Center(
                       child: Text(
-                        'Version 1.0.0 • SariSari Pro SaaS',
+                        'Version 1.0.0 • RetailPro SaaS',
                         style: GoogleFonts.inter(
                           fontSize: 11,
                           color: Colors.white.withValues(alpha: 0.35),

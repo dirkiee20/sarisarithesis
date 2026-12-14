@@ -201,7 +201,7 @@ function renderHomePage({ plansData }) {
       <div class="lp-hero-copy">
         <p class="lp-eyebrow">PARA SA TINDAHAN · FOR SARI-SARI STORES</p>
         <h1 class="lp-h1">Sell at the counter. <span class="mark">Check the store</span> from anywhere.</h1>
-        <p class="lp-lead">SariSari Pro is two Android apps on one store account. Your cashier rings up sales on the Cashier app, with or without signal. You follow sales, stock and utang on the Owner app.</p>
+        <p class="lp-lead">RetailPro is two Android apps on one store account. Your cashier rings up sales on the Cashier app, with or without signal. You follow sales, stock and utang on the Owner app.</p>
         <div class="lp-cta-row">
           <a href="/register?plan=free" class="btn btn-lg btn-primary">Start free for a month</a>
           <a href="#tour" class="btn btn-lg btn-secondary">See the apps</a>
@@ -288,7 +288,7 @@ function renderProductPage() {
       <div class="lp-app">
         <div class="lp-app-copy">
           <p class="lp-kicker">APP 1 · ON THE COUNTER PHONE</p>
-          <h2 class="lp-h2">SariSari Pro Cashier</h2>
+          <h2 class="lp-h2">RetailPro Cashier</h2>
           <p class="lp-lead">For ringing up sales. Products, prices and utang are kept on the phone, so the counter keeps selling when the signal drops.</p>
           <ul class="lp-points">
             <li>${CHECK}<span>Tap or scan items and take Cash, GCash or utang</span></li>
@@ -306,7 +306,7 @@ function renderProductPage() {
       <div class="lp-app is-reverse">
         <div class="lp-app-copy">
           <p class="lp-kicker">APP 2 · ON THE OWNER’S PHONE</p>
-          <h2 class="lp-h2">SariSari Pro Owner</h2>
+          <h2 class="lp-h2">RetailPro Owner</h2>
           <p class="lp-lead">For running the business from anywhere. It shows the latest sales from every branch and lets you change prices, stock and staff accounts.</p>
           <ul class="lp-points">
             <li>${CHECK}<span>Today’s revenue, profit and number of sales</span></li>

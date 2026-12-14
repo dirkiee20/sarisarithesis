@@ -18,7 +18,7 @@ IconData counterNoticeIcon(CounterNotice n) => switch (n.type) {
       _ => Icons.campaign_outlined,
     };
 
-/// Notices from the SariSari Pro team for the counter, and a request to
+/// Notices from the RetailPro team for the counter, and a request to
 /// make this staff member the owner. Shows nothing when there is nothing,
 /// or when the phone is offline.
 class PlatformNoticesBar extends StatefulWidget {
@@ -77,7 +77,7 @@ class _PlatformNoticesBarState extends State<PlatformNoticesBar> {
               icon: Icons.key_rounded,
               label: 'Ownership transfer',
               title: 'You have been asked to become the owner',
-              message: '${t.fromName} and the SariSari Pro team asked to make you the owner of '
+              message: '${t.fromName} and the RetailPro team asked to make you the owner of '
                   '${t.businessName ?? 'this store'}. Nothing changes until you accept.',
               action: TextButton(onPressed: () => _review(t), child: const Text('Review')),
             ),
@@ -194,7 +194,7 @@ class _StaffTransferSheetState extends State<StaffTransferSheet> {
       final result = await widget.service.acceptTransfer(widget.transfer.id, _password.text);
       if (!mounted) return;
       setState(() => _done = result['status'] == 'completed'
-          ? 'You are now the owner. Sign out, then sign in to the SariSari Pro Owner app to manage the business.'
+          ? 'You are now the owner. Sign out, then sign in to the RetailPro Owner app to manage the business.'
           : 'You accepted. You become the owner once ${widget.transfer.fromName} approves in the Owner app.');
     } catch (e) {
       if (mounted) setState(() => _error = platformErrorMessage(e, 'Could not accept. Try again.'));
@@ -211,7 +211,7 @@ class _StaffTransferSheetState extends State<StaffTransferSheet> {
     try {
       await widget.service.declineTransfer(widget.transfer.id, _reason.text.trim());
       if (!mounted) return;
-      setState(() => _done = 'You declined. Nothing changed, and the owner and the SariSari Pro team will see it.');
+      setState(() => _done = 'You declined. Nothing changed, and the owner and the RetailPro team will see it.');
     } catch (e) {
       if (mounted) setState(() => _error = platformErrorMessage(e, 'Could not decline. Try again.'));
     } finally {
@@ -249,7 +249,7 @@ class _StaffTransferSheetState extends State<StaffTransferSheet> {
               ],
               const SizedBox(height: 8),
               Text(
-                'The SariSari Pro team never asks for your password by message or call. Type it only here.',
+                'The RetailPro team never asks for your password by message or call. Type it only here.',
                 style: text.copyWith(fontSize: 12, color: AppTheme.textSecondaryLight),
               ),
               const SizedBox(height: 12),

@@ -59,7 +59,7 @@ async function buildInvoice(paymentId, tenantId = null) {
     invoiceNumber: invoiceNumber(p.id),
     issuedAt: p.paid_at,
     issuer: {
-      name: settings.platformBusinessName || 'Sarisari Pro',
+      name: settings.platformBusinessName || 'RetailPro',
       tin: settings.platformTin || null,
       address: settings.platformAddress || null,
       taxType: vatRegistered ? 'vat' : 'non_vat',

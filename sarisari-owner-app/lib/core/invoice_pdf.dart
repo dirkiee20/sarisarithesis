@@ -39,7 +39,7 @@ class InvoicePdf {
     final doc = pw.Document(
       title: 'Invoice ${i.number}',
       author: i.issuerName,
-      creator: 'SariSari Pro',
+      creator: 'RetailPro',
     );
 
     pw.Widget label(String text) => pw.Padding(
@@ -171,7 +171,7 @@ class InvoicePdf {
                         fontSize: 9, fontWeight: pw.FontWeight.bold)),
               )),
           pw.Spacer(),
-          pw.Text('Issued through SariSari Pro.',
+          pw.Text('Issued through RetailPro.',
               style: const pw.TextStyle(fontSize: 8, color: _muted)),
         ],
       ),

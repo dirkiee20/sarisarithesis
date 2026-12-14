@@ -16,7 +16,7 @@ const RELEASE_DOWNLOAD_BASE = `https://github.com/dirkiee20/sarisarithesis/relea
 const APPS = {
   cashier: {
     id: 'cashier',
-    name: 'SariSari Pro — Cashier',
+    name: 'RetailPro — Cashier',
     shortName: 'Cashier App',
     audience: 'Store Counter & Staff',
     version: process.env.CASHIER_VERSION || ANDROID_RELEASE.version,
@@ -36,7 +36,7 @@ const APPS = {
   },
   owner: {
     id: 'owner',
-    name: 'SariSari Pro — Owner',
+    name: 'RetailPro — Owner',
     shortName: 'Owner App',
     audience: 'Business Owners & Branch Managers',
     version: process.env.OWNER_VERSION || ANDROID_RELEASE.version,
@@ -59,7 +59,7 @@ const APPS = {
   // or a file in public/downloads take priority over the release link.
   cashierWindows: {
     id: 'cashierWindows',
-    name: 'SariSari Pro — Cashier for Windows',
+    name: 'RetailPro — Cashier for Windows',
     shortName: 'Cashier App',
     audience: 'Store Counter PC',
     version: process.env.CASHIER_VERSION || ANDROID_RELEASE.version,
@@ -67,7 +67,7 @@ const APPS = {
     platform: 'Windows',
     architecture: '64-bit installer',
     minOs: 'Windows 10 or 11 (64-bit)',
-    packageId: 'SariSari Pro Cashier',
+    packageId: 'RetailPro Cashier',
     downloadFilename: 'SariSari-Pro-Cashier-Windows-Setup.exe',
     routePath: '/downloads/sarisari-cashier-windows.exe',
     bundledPath: path.join(PATHS.downloadsDir, 'sarisari-cashier-windows.exe'),
@@ -79,7 +79,7 @@ const APPS = {
   },
   ownerWindows: {
     id: 'ownerWindows',
-    name: 'SariSari Pro — Owner for Windows',
+    name: 'RetailPro — Owner for Windows',
     shortName: 'Owner App',
     audience: 'Owner PC or Laptop',
     version: process.env.OWNER_VERSION || ANDROID_RELEASE.version,
@@ -87,7 +87,7 @@ const APPS = {
     platform: 'Windows',
     architecture: '64-bit installer',
     minOs: 'Windows 10 or 11 (64-bit)',
-    packageId: 'SariSari Pro Owner',
+    packageId: 'RetailPro Owner',
     downloadFilename: 'SariSari-Pro-Owner-Windows-Setup.exe',
     routePath: '/downloads/sarisari-owner-windows.exe',
     bundledPath: path.join(PATHS.downloadsDir, 'sarisari-owner-windows.exe'),

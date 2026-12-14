@@ -1,4 +1,4 @@
-# Builds the SariSari Pro Owner web app and serves it with nginx.
+# Builds the RetailPro Owner web app and serves it with nginx.
 # Used by the Railway service for this app (Root Directory: /sarisari-owner-app).
 # Local test:  docker build -t sarisari-owner-app-web . && docker run -p 8080:8080 sarisari-owner-app-web
 

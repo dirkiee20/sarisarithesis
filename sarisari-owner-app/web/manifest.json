@@ -1,11 +1,11 @@
 {
-    "name": "Sarisari Owner",
-    "short_name": "Sarisari Owner",
+    "name": "RetailPro Owner",
+    "short_name": "RetailPro Owner",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#4F46E5",
     "theme_color": "#4F46E5",
-    "description": "Sarisari Pro owner app: sales, stock, utang and reports for your stores.",
+    "description": "RetailPro owner app: sales, stock, utang and reports for your stores.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

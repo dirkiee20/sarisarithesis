@@ -95,7 +95,7 @@ test('an admin’s price change reaches the phones and the owner is told', async
   assert.ok(notice, 'no notice for the owner');
   assert.equal(notice.read, false);
   assert.equal(notice.violation, null);
-  assert.match(notice.message, /SariSari Pro team/);
+  assert.match(notice.message, /RetailPro team/);
   assert.match(notice.message, /selling price ₱75\.00 → ₱80\.00/);
   assert.match(notice.message, /cost price ₱60\.00 → ₱62\.00/);
 
@@ -172,7 +172,7 @@ test('an admin’s stock change is a recorded movement, so offline sales still a
 
   // The owner app's history names the admin team for the admin's changes.
   const moves = await api('GET', `/api/live/stock/${product.id}/movements?branchId=${branchId}`, { token: owner.token });
-  const byAdmin = moves.data.movements.filter((m) => m.user_name === 'SariSari Pro team');
+  const byAdmin = moves.data.movements.filter((m) => m.user_name === 'RetailPro team');
   assert.equal(byAdmin.length, 2);
   assert.ok(moves.data.movements.some((m) => m.reason === 'sale' && m.user_name === 'Test Owner'));
 

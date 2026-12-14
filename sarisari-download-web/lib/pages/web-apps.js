@@ -52,7 +52,7 @@ function renderWebApps() {
     <div class="container">
       <div class="section-header" data-reveal>
         <span class="pill pill-brand">No install &bull; Web</span>
-        <h2 class="section-title" style="margin-top:12px;">Open SariSari Pro in your browser</h2>
+        <h2 class="section-title" style="margin-top:12px;">Open RetailPro in your browser</h2>
         <p class="lead">Use the same apps on any computer, tablet or phone with Chrome, Edge, Safari or Firefox. Sign in with the same store account.</p>
       </div>
       <div class="grid-2" data-reveal>

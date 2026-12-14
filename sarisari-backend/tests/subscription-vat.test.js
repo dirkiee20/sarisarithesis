@@ -36,7 +36,7 @@ test('VAT is added on top of the plan price and shown on the invoice', async () 
   const saved = await saveTax({
     platformTaxType: 'vat',
     subscriptionVatMode: 'added',
-    platformBusinessName: 'Sarisari Pro Inc.',
+    platformBusinessName: 'RetailPro Inc.',
     platformTin: '123456789000',
     platformAddress: 'Cebu City',
   });
@@ -71,7 +71,7 @@ test('VAT is added on top of the plan price and shown on the invoice', async () 
   const res = await api('GET', `/api/subscription/invoices/${payment.id}`, { token: owner.token });
   assert.equal(res.status, 200);
   const invoice = res.data.invoice;
-  assert.equal(invoice.issuer.name, 'Sarisari Pro Inc.');
+  assert.equal(invoice.issuer.name, 'RetailPro Inc.');
   assert.equal(invoice.issuer.tin, '123-456-789-000');
   assert.equal(invoice.issuer.taxType, 'vat');
   assert.equal(invoice.customer.tin, '987-654-321-000');

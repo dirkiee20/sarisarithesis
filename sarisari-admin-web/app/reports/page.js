@@ -89,7 +89,7 @@ function reportPeriodText(report) {
 
 function downloadPdf(report) {
   const bytes = buildReportPdf(report, {
-    brand: 'Sarisari Pro · Platform report',
+    brand: 'RetailPro · Platform report',
     subtitle: `${reportPeriodText(report)} · Generated ${formatDateTime(report.generatedAt)}`,
     formatCell,
   });
@@ -232,7 +232,7 @@ export default function ReportsPage() {
       {report && (
         <div className="card">
           <div className="report-sheet-header">
-            <div className="print-only muted">Sarisari Pro · Platform report</div>
+            <div className="print-only muted">RetailPro · Platform report</div>
             <h2>{report.title}</h2>
             <div className="muted">
               {reportPeriodText(report)}

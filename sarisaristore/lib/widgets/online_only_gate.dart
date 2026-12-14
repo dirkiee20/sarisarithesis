@@ -66,7 +66,7 @@ class _OnlineOnlyGateState extends State<OnlineOnlyGate> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'The web version of SariSari Pro needs an internet connection. '
+                          'The web version of RetailPro needs an internet connection. '
                           'It will continue when you are back online. To sell without '
                           'internet, use the phone app.',
                           textAlign: TextAlign.center,
