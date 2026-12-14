@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
+import { buildReportPdf } from '@/lib/report-pdf';
 import {
   formatCurrency,
   formatDate,
@@ -76,6 +77,27 @@ function downloadCsv(report) {
   const period = report.period ? `_${report.period.startDate}_to_${report.period.endDate}` : `_${todayKey()}`;
   link.href = url;
   link.download = `${report.type}${period}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function reportPeriodText(report) {
+  return report.period
+    ? `${formatDate(report.period.startDate)} – ${formatDate(report.period.endDate)}`
+    : `As of ${formatDate(todayKey())}`;
+}
+
+function downloadPdf(report) {
+  const bytes = buildReportPdf(report, {
+    brand: 'Sarisari Pro · Platform report',
+    subtitle: `${reportPeriodText(report)} · Generated ${formatDateTime(report.generatedAt)}`,
+    formatCell,
+  });
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const link = document.createElement('a');
+  const period = report.period ? `_${report.period.startDate}_to_${report.period.endDate}` : `_${todayKey()}`;
+  link.href = url;
+  link.download = `${report.type}${period}.pdf`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -195,6 +217,9 @@ export default function ReportsPage() {
             <button className="btn btn-ghost" disabled={!report || !report.rows.length} onClick={() => downloadCsv(report)}>
               <Icon name="download" size={15} /> CSV
             </button>
+            <button className="btn btn-ghost" disabled={!report} onClick={() => downloadPdf(report)}>
+              <Icon name="download" size={15} /> PDF
+            </button>
             <button className="btn btn-ghost" disabled={!report} onClick={() => window.print()}>
               <Icon name="printer" size={15} /> Print
             </button>
@@ -210,9 +235,7 @@ export default function ReportsPage() {
             <div className="print-only muted">Sarisari Pro · Platform report</div>
             <h2>{report.title}</h2>
             <div className="muted">
-              {report.period
-                ? `${formatDate(report.period.startDate)} – ${formatDate(report.period.endDate)}`
-                : `As of ${formatDate(todayKey())}`}
+              {reportPeriodText(report)}
               {' · '}Generated {formatDateTime(report.generatedAt)}
               {' · '}{report.rows.length} row{report.rows.length === 1 ? '' : 's'}
             </div>

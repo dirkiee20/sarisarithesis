@@ -103,6 +103,7 @@ const PATHS = {
       <path d="m9 12 2 2 4-4" />
     </>
   ),
+  activity: <path d="M22 12h-4l-3 9L9 3l-3 9H2" />,
   settings: (
     <>
       <path d="M20 7h-9" />

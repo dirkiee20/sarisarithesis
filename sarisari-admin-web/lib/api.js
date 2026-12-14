@@ -167,6 +167,17 @@ export const api = {
     }),
   runEnforcement: () => request('/api/admin/enforcement/run', { method: 'POST' }),
 
+  // System health (system monitoring)
+  getSystemHealth: () => request('/api/admin/system/health'),
+  getSyncStatus: (params = {}) => {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, value]) => value)).toString();
+    return request(`/api/admin/system/sync${qs ? `?${qs}` : ''}`);
+  },
+  getSystemErrors: () => request('/api/admin/system/errors'),
+  getJobRuns: () => request('/api/admin/system/jobs'),
+  getInterruptions: () => request('/api/admin/system/interruptions'),
+  getHealthSamples: (hours = 24) => request(`/api/admin/system/samples?hours=${hours}`),
+
   // Payments sent from the owner app
   getPaymentSubmissions: (status = 'pending') =>
     request(`/api/admin/payment-submissions?status=${status}`),

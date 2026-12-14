@@ -102,7 +102,7 @@ function Overview({ health, samples, onRun, canManage, running, runResult }) {
       <p className="muted" style={{ fontSize: 12 }}>
         Uptime counts the 5-minute checks this server recorded against the checks expected since monitoring started
         {health.uptime?.month?.measuredSince ? ` (${formatDateTime(health.uptime.month.measuredSince)})` : ''}. Push
-        notifications are not measured because the apps use in-app notices only.
+        notifications and email are under Services above.
       </p>
     </>
   );

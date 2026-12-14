@@ -195,6 +195,7 @@ async function getTenantSummaryInsights(tenantId) {
 }
 
 module.exports = {
+  getTenantSignals,
   getAdminSummaryInsights,
   getTenantSummaryInsights,
 };

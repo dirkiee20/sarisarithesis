@@ -355,7 +355,7 @@ router.get(
   resolveBranchScope,
   requireFeature('ai_insights'),
   asyncHandler(async (req, res) => {
-    const insights = await getTenantAiInsights(req.tenantId);
+    const insights = await getTenantAiInsights(req.tenantId, req.branchScope);
     res.json(insights);
   })
 );
