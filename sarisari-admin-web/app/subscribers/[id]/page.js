@@ -478,6 +478,17 @@ function RecoveryModal({ id, owner, onClose }) {
     }
   };
 
+  if (link?.sent) {
+    return (
+      <Modal title="Reset link emailed" onClose={onClose} actions={<button className="btn btn-primary" onClick={onClose}>Done</button>}>
+        <p className="muted">
+          The one-time link went straight to <strong>{link.email}</strong>, the email on file. It works once and expires{' '}
+          {formatDateTime(link.expiresAt)}. The owner sets their own new password; you never see the link or the password.
+        </p>
+      </Modal>
+    );
+  }
+
   if (link) {
     return (
       <Modal
@@ -492,6 +503,11 @@ function RecoveryModal({ id, owner, onClose }) {
           </>
         }
       >
+        {link.emailError && (
+          <div className="error-banner" style={{ marginBottom: 12 }}>
+            The email could not be sent ({link.emailError}), so send this link yourself.
+          </div>
+        )}
         <p className="muted" style={{ marginBottom: 12 }}>
           Send it only to the email on file, <strong>{link.email}</strong>. It works once and expires {formatDateTime(link.expiresAt)}.
           The owner sets their own new password; you never see it.
@@ -515,7 +531,8 @@ function RecoveryModal({ id, owner, onClose }) {
       }
     >
       <p className="muted" style={{ marginBottom: 12 }}>
-        Creates a one-time link for {owner?.full_name || 'the owner'} to set a new password, sent to the email on file ({owner?.email}).
+        Creates a one-time link for {owner?.full_name || 'the owner'} to set a new password, for the email on file ({owner?.email}).
+        When email is set up, the link is emailed there directly.
         First confirm it is really the owner, and write down how.
       </p>
       <div className="form-group">

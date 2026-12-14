@@ -76,8 +76,18 @@ function ResetLinkModal({ ticket, onClose, onDone }) {
         )
       }
     >
-      {result ? (
+      {result?.sent ? (
+        <p>
+          The one-time link was emailed to <strong>{result.email}</strong>, the email on the account. It works once and ends{' '}
+          {formatDateTime(result.expiresAt)}. Support never sees the link or the password. This was written to the audit log.
+        </p>
+      ) : result ? (
         <>
+          {result.emailError && (
+            <div className="error-banner" style={{ marginBottom: 10 }}>
+              The email could not be sent ({result.emailError}), so send this link yourself.
+            </div>
+          )}
           <p style={{ marginBottom: 10 }}>
             Send this one-time link only to <strong>{result.email}</strong>, the email on the account. It works once and
             ends {formatDateTime(result.expiresAt)}.

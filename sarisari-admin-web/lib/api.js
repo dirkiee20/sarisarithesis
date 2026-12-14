@@ -215,6 +215,7 @@ export const api = {
   getSystemHealth: () => request('/api/admin/system/health'),
   getSyncStatus: (params = {}) => request(`/api/admin/system/sync${qs(params)}`),
   getSystemErrors: () => request('/api/admin/system/errors'),
+  getSystemCrashes: (days = 7) => request(`/api/admin/system/crashes?days=${days}`),
   getJobRuns: () => request('/api/admin/system/jobs'),
   getInterruptions: () => request('/api/admin/system/interruptions'),
   getHealthSamples: (hours = 24) => request(`/api/admin/system/samples?hours=${hours}`),
