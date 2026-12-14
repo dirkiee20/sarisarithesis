@@ -3,6 +3,7 @@
 // (before, they got a button that opened an empty sheet).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:sarisari_pro/presentation/products_tab/widgets/product_card_widget.dart';
 import 'package:sizer/sizer.dart';
 
@@ -33,7 +34,9 @@ Future<void> showCard(WidgetTester tester, {required bool canManage}) async {
       ),
     ),
   ));
-  await tester.pump();
+  // Let the fonts finish loading so no frame is left after the test.
+  await tester.runAsync(() => GoogleFonts.pendingFonts());
+  await tester.pumpAndSettle();
 }
 
 void main() {
