@@ -263,7 +263,7 @@ function CrashesTab() {
                   <tr key={`${g.app}-${g.fingerprint}`}>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {APP_NAMES[g.app] || g.app}
-                      {g.fatal && <span className="badge badge-red" style={{ marginLeft: 6 }}>Closed the app</span>}
+                      {g.fatal && <span className="badge badge-red" style={{ marginLeft: 6 }} title="Nothing in the app caught this error">Not handled</span>}
                     </td>
                     <td className="muted">{g.message}</td>
                     <td className="num">{g.count}</td>

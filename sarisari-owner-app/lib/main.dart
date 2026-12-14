@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'core/crash_reporter.dart';
+import 'core/push_service.dart';
 import 'core/responsive.dart';
 import 'routes/app_routes.dart';
 import 'theme/owner_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Crashes go to System Health so the team can fix them.
+  CrashReporter.install();
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
   runApp(const SariSariOwnerApp());
+  // Phone notifications, when this build has the Firebase settings.
+  PushService.instance.start(SariSariOwnerApp.navigatorKey);
 }
 
 class SariSariOwnerApp extends StatelessWidget {

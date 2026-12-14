@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/push_service.dart';
 import '../../routes/app_routes.dart';
 import '../../core/branch_scope.dart';
 import '../../theme/owner_theme.dart';
@@ -89,6 +90,7 @@ class _LoginScreenState extends State<LoginScreen>
         await prefs.setString(
             'owner_tier', data['tenant']['subscriptionTier'] ?? 'pro');
 
+        PushService.instance.signedIn();
         if (!mounted) return;
         Navigator.of(context).pushReplacementNamed(AppRoutes.dashboard);
       }
