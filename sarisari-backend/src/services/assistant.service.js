@@ -17,6 +17,8 @@ const { checkAnswer, ONLY_STORE_DATA, NOT_IN_DATA } = require('./assistant-groun
  *                       whichever key is set, Claude if both)
  *   ASSISTANT_MODEL     Claude model (default claude-opus-5-5)
  *   ASSISTANT_OPENAI_MODEL  OpenAI model (default OPENAI_MODEL)
+ *   ASSISTANT_OPENAI_REASONING_EFFORT  sent as reasoning_effort (default none;
+ *                       "default" sends nothing and leaves it to the model)
  *   ASSISTANT_DAILY_LIMIT   questions per store per day (default 200)
  */
 
@@ -24,6 +26,10 @@ const MODEL = process.env.ASSISTANT_MODEL || 'claude-opus-5-5';
 const EFFORT = process.env.ASSISTANT_EFFORT || 'low';
 const OPENAI_MODEL = process.env.ASSISTANT_OPENAI_MODEL || process.env.OPENAI_MODEL || 'gpt-6.2-sol';
 const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+// Chat Completions refuses function tools while a reasoning model reasons
+// ("Function tools with reasoning_effort are not supported ... set
+// reasoning_effort to 'none'"), and the assistant always sends tools.
+const OPENAI_REASONING_EFFORT = String(process.env.ASSISTANT_OPENAI_REASONING_EFFORT || 'none').trim();
 const DAILY_LIMIT = Math.max(1, Number(process.env.ASSISTANT_DAILY_LIMIT) || 200);
 const MAX_ROUNDS = 6;
 const MAX_QUESTION = 500;
@@ -201,6 +207,14 @@ async function askClaude(ctx, question, history, collected) {
 
 // ── OpenAI ──────────────────────────────────────────────────────────────────
 
+function openAIRequestBody(tools, messages) {
+  const body = { model: OPENAI_MODEL, max_completion_tokens: 4000, tools, messages };
+  if (OPENAI_REASONING_EFFORT && OPENAI_REASONING_EFFORT !== 'default') {
+    body.reasoning_effort = OPENAI_REASONING_EFFORT;
+  }
+  return body;
+}
+
 async function askOpenAI(ctx, question, history, collected) {
   const tools = toolsFor(ctx.user.role).map((t) => ({
     type: 'function',
@@ -218,7 +232,7 @@ async function askOpenAI(ctx, question, history, collected) {
       res = await fetch(`${OPENAI_BASE_URL}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-        body: JSON.stringify({ model: OPENAI_MODEL, max_completion_tokens: 4000, tools, messages }),
+        body: JSON.stringify(openAIRequestBody(tools, messages)),
         signal: AbortSignal.timeout(60000),
       });
     } catch (err) {
