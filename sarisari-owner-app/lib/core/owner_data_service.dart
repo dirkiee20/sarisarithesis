@@ -407,6 +407,12 @@ class OwnerDataService {
     });
   }
 
+  /// Sets a new password for a cashier or manager who forgot theirs. It
+  /// signs them out on every phone; the owner tells them the new password.
+  Future<void> resetStaffPassword(String userId, String password) async {
+    await apiClient.post('/users/$userId/password', data: {'password': password});
+  }
+
   Future<void> createBranch({required String name, String? address, String? phone}) async {
     await apiClient.post('/branches', data: {
       'name': name,

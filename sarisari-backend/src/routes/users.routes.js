@@ -346,4 +346,45 @@ router.put(
   })
 );
 
+// ── POST /api/users/:id/password ───────────────────────────────────────────
+// The owner sets a new password for a cashier or manager who forgot theirs,
+// and tells it to them in person. Signs that account out on every phone.
+router.post(
+  '/:id/password',
+  requireRole('owner'),
+  [body('password').isLength({ min: 6 }).withMessage('The new password needs at least 6 characters.')],
+  asyncHandler(async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(422).json({ error: errors.array()[0].msg, errors: errors.array() });
+    }
+    if (req.params.id === req.user.id) {
+      return res.status(400).json({ error: 'Change your own password from your account settings.' });
+    }
+    const passwordHash = await bcrypt.hash(String(req.body.password), 12);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE users SET password_hash = $1, updated_at = NOW()
+         WHERE id::text = $2 AND tenant_id = $3 AND role <> 'owner'
+         RETURNING id, full_name`,
+        [passwordHash, req.params.id, req.tenantId]
+      );
+      if (result.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'User not found' });
+      }
+      await client.query('DELETE FROM refresh_tokens WHERE user_id = $1', [result.rows[0].id]);
+      await client.query('COMMIT');
+      res.json({ message: `${result.rows[0].full_name}'s password was changed.` });
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  })
+);
+
 module.exports = router;

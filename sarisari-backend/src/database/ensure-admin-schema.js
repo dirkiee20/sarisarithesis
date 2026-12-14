@@ -69,7 +69,9 @@ async function ensureAdminSchema() {
       ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ,
       ADD COLUMN IF NOT EXISTS reopened_count INTEGER NOT NULL DEFAULT 0,
       ADD COLUMN IF NOT EXISTS last_activity_at TIMESTAMPTZ,
-      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      -- A phone number given on Forgot password, for owners without email.
+      ADD COLUMN IF NOT EXISTS contact_phone TEXT
   `);
   // A short number people can quote ("ticket #12"). Added once: a serial
   // column fills in numbers for the older requests.

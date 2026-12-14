@@ -11,6 +11,7 @@ import '../../core/api_client.dart';
 import 'package:dio/dio.dart';
 import '../../core/responsive.dart';
 import '../../widgets/owner_logo_mark.dart';
+import 'forgot_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -198,7 +199,20 @@ class _LoginScreenState extends State<LoginScreen>
               return null;
             },
           ),
-          SizedBox(height: 3.h),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              key: const Key('forgot-password'),
+              onPressed: _loading
+                  ? null
+                  : () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => ForgotPasswordScreen(email: _emailCtrl.text.trim()))),
+              child: Text('Forgot password?',
+                  style: GoogleFonts.inter(
+                      color: OwnerTheme.primary, fontSize: 13, fontWeight: FontWeight.w600)),
+            ),
+          ),
+          SizedBox(height: 1.5.h),
           SizedBox(
             width: double.infinity,
             height: 52,

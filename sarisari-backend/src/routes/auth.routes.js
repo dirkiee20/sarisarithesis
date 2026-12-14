@@ -363,9 +363,23 @@ router.get(
 );
 
 // ── POST /api/auth/forgot-password ─────────────────────────────────────────
+// Body: { email, phone?, storeName? }. With a phone number (the owner app's
+// Forgot password, for owners who can't use email), the request always goes
+// to the admin Support inbox; the admin confirms it's really them by phone
+// and sends a one-time reset link by text or Messenger. The reply is the
+// same whether or not an account matches, and /api/auth is rate-limited.
+const PHONE = /^\+?[0-9][0-9 ()-]{5,22}[0-9]$/;
 router.post(
   '/forgot-password',
-  [body('email').isEmail().normalizeEmail().withMessage('Valid email is required')],
+  [
+    body('email').isEmail().normalizeEmail().withMessage('Valid email is required'),
+    body('phone')
+      .optional({ values: 'falsy' })
+      .trim()
+      .matches(PHONE)
+      .withMessage('Enter a phone number we can call or text, like 0917 123 4567.'),
+    body('storeName').optional({ values: 'falsy' }).trim().isLength({ max: 120 }),
+  ],
   asyncHandler(async (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -373,37 +387,69 @@ router.post(
     }
 
     const { email } = req.body;
+    const phone = req.body.phone ? String(req.body.phone).trim() : null;
+    const storeName = req.body.storeName ? String(req.body.storeName).trim() : null;
     const userResult = await pool.query(
-      'SELECT id, email, full_name, is_active FROM users WHERE email = $1',
+      `SELECT u.id, u.email, u.full_name, u.is_active, u.role, t.business_name, t.phone AS store_phone
+       FROM users u LEFT JOIN tenants t ON t.id = u.tenant_id
+       WHERE u.email = $1`,
       [email]
     );
 
     if (userResult.rows.length > 0 && userResult.rows[0].is_active) {
       const user = userResult.rows[0];
-      const { rawToken } = await createResetToken(user.id);
 
       // With email set up, the link goes straight to the account's address.
-      const mailed = await emailResetLink({ to: user.email, name: user.full_name, rawToken, validFor: '30 minutes' });
+      // A phone number means they asked to be reached without email.
+      let mailed = { sent: false };
+      if (!phone) {
+        const { rawToken } = await createResetToken(user.id);
+        mailed = await emailResetLink({ to: user.email, name: user.full_name, rawToken, validFor: '30 minutes' });
+        if (process.env.NODE_ENV !== 'production') {
+          console.log(`[Password Reset] ${user.email}: ${resetLink(rawToken)}`);
+        }
+      }
 
       // Without email (or if it failed), the request lands in the admin
       // Support inbox, and the admin sends a fresh reset link from there.
-      // One open request per account is enough.
-      if (!mailed.sent) await pool.query(
-        `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, category, source, subject, message)
-         SELECT u.tenant_id, u.id, u.full_name, u.email, 'password_reset', 'account', 'forgot_password',
-                'Password reset requested',
-                'Requested from the Forgot password page. Send this person a reset link.'
-         FROM users u
-         WHERE u.id = $1
-           AND NOT EXISTS (
-             SELECT 1 FROM support_requests s
-             WHERE s.user_id = u.id AND s.topic = 'password_reset' AND s.status NOT IN ('resolved', 'closed')
-           )`,
-        [user.id]
-      );
-
-      if (process.env.NODE_ENV !== 'production') {
-        console.log(`[Password Reset] ${user.email}: ${resetLink(rawToken)}`);
+      // One open request per account; a newer one updates its contact details.
+      if (!mailed.sent) {
+        const digits = (value) => String(value || '').replace(/\D/g, '').slice(-10);
+        const lines = phone
+          ? [
+              'Requested from Forgot password in the owner app. They asked to be reached by phone, not email.',
+              `Phone to call or text: ${phone}`,
+              `Store name they gave: ${storeName || '(none)'}`,
+              `Store on file: ${user.business_name || '(none)'}`,
+              user.store_phone
+                ? `Store phone on file: ${user.store_phone}${digits(user.store_phone) === digits(phone) ? ' (matches)' : ' (different number)'}`
+                : 'Store phone on file: (none)',
+              user.role === 'owner'
+                ? 'Call or text them to check it is really the owner, then send the reset link to that number.'
+                : `This is a ${user.role} account. Their store owner can reset it in the owner app.`,
+            ]
+          : ['Requested from the Forgot password page. Send this person a reset link.'];
+        const message = lines.join('\n');
+        const updated = await pool.query(
+          `UPDATE support_requests
+              SET message = $2, contact_phone = COALESCE($3, contact_phone),
+                  updated_at = NOW(), last_activity_at = NOW()
+            WHERE user_id = $1 AND topic = 'password_reset' AND status NOT IN ('resolved', 'closed')
+              AND $3::text IS NOT NULL`,
+          [user.id, message, phone]
+        );
+        if (!updated.rowCount) await pool.query(
+          `INSERT INTO support_requests (tenant_id, user_id, name, email, topic, category, source, subject, message, contact_phone)
+           SELECT u.tenant_id, u.id, u.full_name, u.email, 'password_reset', 'account', 'forgot_password',
+                  'Password reset requested', $2, $3
+           FROM users u
+           WHERE u.id = $1
+             AND NOT EXISTS (
+               SELECT 1 FROM support_requests s
+               WHERE s.user_id = u.id AND s.topic = 'password_reset' AND s.status NOT IN ('resolved', 'closed')
+             )`,
+          [user.id, message, phone]
+        );
       }
     }
 

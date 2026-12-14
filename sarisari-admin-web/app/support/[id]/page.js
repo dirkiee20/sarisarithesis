@@ -43,6 +43,8 @@ function Attachment({ file }) {
 }
 
 function ResetLinkModal({ ticket, onClose, onDone }) {
+  // Owners without email ask from the owner app with a phone number.
+  const byPhone = Boolean(ticket.contact_phone);
   const [checked, setChecked] = useState(false);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -89,8 +91,17 @@ function ResetLinkModal({ ticket, onClose, onDone }) {
             </div>
           )}
           <p style={{ marginBottom: 10 }}>
-            Send this one-time link only to <strong>{result.email}</strong>, the email on the account. It works once and
-            ends {formatDateTime(result.expiresAt)}.
+            {byPhone ? (
+              <>
+                Send this one-time link by text or Messenger only to <strong>{ticket.contact_phone}</strong>, the number you
+                confirmed. It works once and ends {formatDateTime(result.expiresAt)}.
+              </>
+            ) : (
+              <>
+                Send this one-time link only to <strong>{result.email}</strong>, the email on the account. It works once and
+                ends {formatDateTime(result.expiresAt)}.
+              </>
+            )}
           </p>
           <div className="note-panel" style={{ wordBreak: 'break-all', fontFamily: 'monospace', fontSize: 12 }}>{result.url}</div>
           <p className="muted" style={{ marginTop: 10, fontSize: 12 }}>
@@ -99,13 +110,30 @@ function ResetLinkModal({ ticket, onClose, onDone }) {
         </>
       ) : (
         <>
-          <p className="muted" style={{ marginBottom: 12 }}>
-            A one-time link lets the owner of <strong>{ticket.email}</strong> choose a new password. Only send it to that same
-            email address.
-          </p>
+          {byPhone ? (
+            <>
+              <p className="muted" style={{ marginBottom: 8 }}>
+                The owner of <strong>{ticket.email}</strong> asked to be reached by phone at{' '}
+                <strong>{ticket.contact_phone}</strong>.
+              </p>
+              <p className="muted" style={{ marginBottom: 12 }}>
+                Store phone on file: <strong>{ticket.store_phone || 'none'}</strong>. Call or text them first, and ask for
+                details only the owner would know, like the store name, their branches or their plan.
+              </p>
+            </>
+          ) : (
+            <p className="muted" style={{ marginBottom: 12 }}>
+              A one-time link lets the owner of <strong>{ticket.email}</strong> choose a new password. Only send it to that same
+              email address.
+            </p>
+          )}
           <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
             <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-            <span>I checked that this request came from the account&apos;s own email, and I will send the link only there.</span>
+            <span>
+              {byPhone
+                ? 'I confirmed by phone that this is the account\'s owner, and I will send the link only to that number.'
+                : 'I checked that this request came from the account\'s own email, and I will send the link only there.'}
+            </span>
           </label>
           {error && <div className="error-banner" style={{ marginTop: 12 }}>{error}</div>}
         </>
@@ -447,6 +475,9 @@ export default function TicketPage() {
             <div className="card-title" style={{ marginBottom: 12 }}>From</div>
             <div className="info-row"><span className="info-row-label">Name</span><span className="info-row-value">{ticket.name}</span></div>
             <div className="info-row"><span className="info-row-label">Email</span><span className="info-row-value">{ticket.email}</span></div>
+            {ticket.contact_phone && (
+              <div className="info-row"><span className="info-row-label">Phone</span><span className="info-row-value">{ticket.contact_phone}</span></div>
+            )}
             <div className="info-row">
               <span className="info-row-label">Store</span>
               <span className="info-row-value">

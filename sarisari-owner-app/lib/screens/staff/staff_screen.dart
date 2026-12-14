@@ -75,6 +75,70 @@ class _StaffScreenState extends State<StaffScreen> {
     return staff.where((s) => s['branchId'] == _branchFilter).toList();
   }
 
+  /// The owner picks a new password for a cashier or manager and tells it
+  /// to them. No email is needed.
+  Future<void> _resetPassword(Map<String, dynamic> staff) async {
+    final name = staff['name'] as String;
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    var hidden = true;
+    final password = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: Text('New password for $name',
+              style: GoogleFonts.inter(fontWeight: FontWeight.w700, fontSize: 17)),
+          content: Form(
+            key: formKey,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                'Tell $name the new password in person. They will be signed out on every phone and sign in again with it.',
+                style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textSecondary, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                key: const Key('staff-new-password'),
+                controller: controller,
+                obscureText: hidden,
+                decoration: InputDecoration(
+                  labelText: 'New password',
+                  suffixIcon: IconButton(
+                    icon: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    onPressed: () => setDialog(() => hidden = !hidden),
+                  ),
+                ),
+                validator: (v) => (v ?? '').length < 6 ? 'Use at least 6 characters' : null,
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('staff-reset-confirm'),
+              onPressed: () {
+                if (formKey.currentState!.validate()) Navigator.pop(ctx, controller.text);
+              },
+              child: const Text('Change password'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (password == null || !mounted) return;
+    try {
+      await _dataService.resetStaffPassword(staff['id'] as String, password);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$name\'s password was changed. Tell them the new one.'),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(OwnerDataService.errorMessage(e, fallback: 'Could not change the password. Try again.'))),
+      );
+    }
+  }
+
   Future<void> _openStaffActions(Map<String, dynamic> staff) async {
     final branches = BranchScope.instance.activeBranches;
     final action = await showModalBottomSheet<_StaffAction>(
@@ -84,6 +148,7 @@ class _StaffScreenState extends State<StaffScreen> {
       builder: (context) => _StaffActionsSheet(staff: staff, branches: branches),
     );
     if (action == null) return;
+    if (action.resetPassword) return _resetPassword(staff);
     try {
       await _dataService.updateStaff(
         staff['id'] as String,
@@ -263,9 +328,10 @@ class _StaffScreenState extends State<StaffScreen> {
 }
 
 class _StaffAction {
-  const _StaffAction({this.branch, this.setActive});
+  const _StaffAction({this.branch, this.setActive, this.resetPassword = false});
   final OwnerBranch? branch;
   final bool? setActive;
+  final bool resetPassword;
 }
 
 class _StaffActionsSheet extends StatelessWidget {
@@ -301,6 +367,14 @@ class _StaffActionsSheet extends StatelessWidget {
                 )),
             const Divider(),
           ],
+          ListTile(
+            key: const Key('staff-reset-password'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.key_rounded, color: OwnerTheme.primary),
+            title: Text('Reset password', style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
+            subtitle: const Text('Set a new password if they forgot theirs.'),
+            onTap: () => Navigator.pop(context, const _StaffAction(resetPassword: true)),
+          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(active ? Icons.block_rounded : Icons.check_circle_outline,
