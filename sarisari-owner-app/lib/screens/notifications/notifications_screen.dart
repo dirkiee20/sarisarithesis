@@ -129,11 +129,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 }
 
-Color _colorFor(OwnerNotice notice) =>
-    notice.isNewViolation ? OwnerTheme.error : OwnerTheme.success;
+Color _colorFor(OwnerNotice notice) => notice.isPlanChange
+    ? OwnerTheme.warning
+    : notice.isNewViolation
+        ? OwnerTheme.error
+        : OwnerTheme.success;
 
-IconData _iconFor(OwnerNotice notice) =>
-    notice.isNewViolation ? Icons.gavel_rounded : Icons.verified_outlined;
+IconData _iconFor(OwnerNotice notice) => notice.isPlanChange
+    ? Icons.workspace_premium_outlined
+    : notice.isNewViolation
+        ? Icons.gavel_rounded
+        : Icons.verified_outlined;
 
 class _NoticeCard extends StatelessWidget {
   const _NoticeCard({required this.notice, required this.onTap});

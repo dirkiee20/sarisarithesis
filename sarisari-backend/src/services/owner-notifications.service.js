@@ -1,5 +1,5 @@
 const pool = require('../config/database');
-const { PENALTY_ACTIONS, getViolationRule } = require('../config/policies');
+const { PENALTY_ACTIONS, VIOLATION_POLICY, getViolationRule } = require('../config/policies');
 const { NOTICE_KIND, describeAdminProductNotice } = require('./admin-product-changes.service');
 
 function dateKey(value) {
@@ -10,9 +10,72 @@ function dateKey(value) {
  * What the owner reads for one notice. The words are built here, from the
  * violation and its rule, so every app shows the same thing.
  */
+function prettyDay(key) {
+  return new Date(`${String(key).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+const REMINDER_LEAD = 'Reminder: ';
+
+/**
+ * A change to the store's plan, or to the rules every store follows, that an
+ * admin saved or scheduled. Every notice names the day the change starts.
+ */
+function describeChangeNotice(row) {
+  const data = row.data || {};
+  const isPlan = String(row.kind).startsWith('plan_change');
+  const stage = String(row.kind).replace(/^(plan|rule)_change_?/, '');
+  const plan = data.planName || 'store';
+  const day = data.effectiveOn ? prettyDay(data.effectiveOn) : '';
+  const what = isPlan ? `the ${plan} plan` : 'the store rules';
+  const lines = [];
+  let title;
+  if (stage === 'cancelled') {
+    title = isPlan ? `Planned ${plan} plan change cancelled` : 'Planned rule change cancelled';
+    lines.push(`The change to ${what} announced for ${day} will not happen. ${isPlan ? 'Your plan stays as it is.' : 'The current rules stay as they are.'}`);
+  } else {
+    const startsNow = stage !== 'reminder' && (!data.announcedOn || data.effectiveOn <= data.announcedOn);
+    const subject = isPlan ? `Your ${plan} plan` : 'Store rules';
+    title = startsNow ? `${subject} changed on ${day}` : `${stage === 'reminder' ? REMINDER_LEAD : ''}${subject} ${isPlan ? 'changes' : 'change'} on ${day}`;
+    lines.push(startsNow ? `Starting today, ${day}, ${what} changed:` : `Starting ${day}, ${what} ${isPlan ? 'changes' : 'change'}:`);
+    const vatNote = data.vatMode === 'added' ? ' (plus VAT)' : data.vatMode === 'included' ? ' (VAT included)' : '';
+    const changes = data.changes || [];
+    for (const change of changes) {
+      lines.push(`• ${change}${change.startsWith('Price:') ? vatNote : ''}`);
+    }
+    if (changes.some((change) => change.startsWith('Price:'))) {
+      lines.push(
+        `The new price applies from your first payment ${startsNow ? 'from now on' : `on or after ${day}`}. Months you already paid for keep the price you paid.`
+      );
+    }
+    if (!isPlan && changes.some((change) => /^(Rule|New rule|Penalty|The penalty|Repeat)/.test(change))) {
+      lines.push('Violations already on your record keep the penalty they were given.');
+    }
+    if (data.replacesOn && data.replacesOn !== data.effectiveOn) {
+      lines.push(`This replaces the change announced earlier for ${prettyDay(data.replacesOn)}.`);
+    } else if (data.replacesOn) {
+      lines.push('This replaces the change announced earlier for the same day.');
+    }
+  }
+  return {
+    id: row.id,
+    kind: row.kind,
+    title,
+    message: lines.join('\n'),
+    createdAt: row.created_at,
+    readAt: row.read_at,
+    read: row.read_at != null,
+    violation: null,
+    planChange: isPlan ? { tier: data.tier || null, effectiveOn: data.effectiveOn || null, changes: data.changes || [] } : null,
+    ruleChange: isPlan ? null : { effectiveOn: data.effectiveOn || null, changes: data.changes || [] },
+  };
+}
+
 function describeNotice(row) {
   // A product change made from the admin web: no violation, its own words.
   if (row.kind === NOTICE_KIND) return describeAdminProductNotice(row);
+  if (/^(plan|rule)_change/.test(String(row.kind))) return describeChangeNotice(row);
   const rule = getViolationRule(row.rule_code);
   const ruleTitle = rule ? rule.title : row.rule_code;
   const penalty = PENALTY_ACTIONS[row.action];
@@ -48,7 +111,7 @@ function describeNotice(row) {
   } else {
     title = `Violation recorded: ${ruleTitle}`;
     lines.push(
-      `The SariSari Pro team recorded a violation of rule ${row.rule_code}, ${ruleTitle}. This is offense #${row.offense_number} in the last 12 months.`
+      `The SariSari Pro team recorded a violation of rule ${row.rule_code}, ${ruleTitle}. This is offense #${row.offense_number} in the last ${VIOLATION_POLICY.windowMonths} months.`
     );
     if (!row.action_applied) {
       lines.push(`Penalty: ${penaltyLabel}, not applied for now.`);

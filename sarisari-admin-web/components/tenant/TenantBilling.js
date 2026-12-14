@@ -6,6 +6,7 @@ import Icon from '@/components/Icon';
 import Link from 'next/link';
 import PaymentSubmissions, { paymentPurpose } from '@/components/PaymentSubmissions';
 import { priceWithVat, vatInPaid, vatSuffix } from '@/lib/vat';
+import { planPriceLabel, usePlanTerms } from '@/lib/plans';
 import {
   BILLING_BADGES,
   SEVERITY_BADGES,
@@ -14,7 +15,6 @@ import {
   formatDateTime,
 } from '@/lib/format';
 
-const PLAN_PRICES = { pro: 299, enterprise: 999 };
 const PAYMENT_METHODS = ['cash', 'gcash', 'maya', 'bank transfer', 'card'];
 
 export default function TenantBilling({ data, policies, onChanged }) {
@@ -238,8 +238,9 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const terms = usePlanTerms();
 
-  const expected = priceWithVat((PLAN_PRICES[tier] || 0) * Number(months || 0), pricing).total;
+  const expected = priceWithVat((terms?.plans?.[tier]?.monthlyPrice || 0) * Number(months || 0), pricing).total;
   const total = amount === '' ? expected : Number(amount);
   const { vat } = vatInPaid(total, pricing);
 
@@ -270,8 +271,8 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
         <div className="form-group">
           <label className="form-label" htmlFor="pay-plan">Plan</label>
           <select id="pay-plan" className="form-select" value={tier} onChange={(e) => setTier(e.target.value)}>
-            <option value="pro">Pro · ₱299/month{vatSuffix(pricing)}</option>
-            <option value="enterprise">Enterprise · ₱999/month{vatSuffix(pricing)}</option>
+            <option value="pro">Pro · {planPriceLabel(terms?.plans?.pro)}{vatSuffix(pricing)}</option>
+            <option value="enterprise">Enterprise · {planPriceLabel(terms?.plans?.enterprise)}{vatSuffix(pricing)}</option>
           </select>
         </div>
         <div className="form-group">
@@ -307,8 +308,10 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
 }
 
 function ViolationModal({ tenant, policies, violations, onClose, onSaved }) {
-  const rules = policies?.violations || [];
+  // Retired rules stay on old records but can't be recorded again.
+  const rules = (policies?.violations || []).filter((r) => r.active !== false);
   const penalties = policies?.penalties || {};
+  const windowMonths = policies?.violationWindowMonths || 12;
   const [ruleCode, setRuleCode] = useState(rules[0]?.code || '');
   const [details, setDetails] = useState('');
   const [applyAction, setApplyAction] = useState(true);
@@ -317,9 +320,10 @@ function ViolationModal({ tenant, policies, violations, onClose, onSaved }) {
 
   const rule = rules.find((r) => r.code === ruleCode);
   const offenseNumber = useMemo(() => {
-    const yearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;
-    return violations.filter((v) => v.rule_code === ruleCode && new Date(v.created_at).getTime() >= yearAgo).length + 1;
-  }, [violations, ruleCode]);
+    const since = new Date();
+    since.setMonth(since.getMonth() - windowMonths);
+    return violations.filter((v) => v.rule_code === ruleCode && new Date(v.created_at).getTime() >= since.getTime()).length + 1;
+  }, [violations, ruleCode, windowMonths]);
   const penaltyKey = rule ? rule.penalties[Math.min(offenseNumber, rule.penalties.length) - 1] : null;
 
   const submit = async () => {
@@ -377,7 +381,7 @@ function ViolationModal({ tenant, policies, violations, onClose, onSaved }) {
       </label>
       {penaltyKey && (
         <div className={applyAction && penaltyKey !== 'warning' ? 'warn-panel' : 'note-panel'} style={{ marginBottom: 12 }}>
-          Offense #{offenseNumber} in 12 months · <strong>{penalties[penaltyKey]?.label}</strong>
+          Offense #{offenseNumber} in {windowMonths} months · <strong>{penalties[penaltyKey]?.label}</strong>
           {applyAction ? '' : ' (not applied)'}
         </div>
       )}

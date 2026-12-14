@@ -32,6 +32,7 @@ const ensurePlatformSchema = require('./database/ensure-platform-schema');
 const ensureBranchSchema = require('./database/ensure-branch-schema');
 const ensureLiveSchema = require('./database/ensure-live-schema');
 const { startEnforcementSchedule } = require('./services/enforcement.service');
+const { loadEditableSettings, startSettingsRefresh } = require('./services/plan-settings.service');
 const { PHOTO_RESTOCK_ENABLED } = require('./config/plans');
 
 const { errorHandler } = require('./middleware/error.middleware');
@@ -187,6 +188,9 @@ async function startServer() {
   await ensureBranchSchema();
   await ensureLiveSchema();
   await ensureMonitorSchema();
+  // Plans and rules as edited in the admin web, before anything uses them.
+  await loadEditableSettings();
+  startSettingsRefresh();
   startEnforcementSchedule();
   startMonitoring();
 

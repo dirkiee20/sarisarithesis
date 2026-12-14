@@ -2,7 +2,9 @@
  * Subscription plans and the actions each plan allows.
  *
  * This is the single source of truth for "what can a Free / Pro / Enterprise
- * store do". The admin web renders it as the plan matrix, the API enforces it
+ * store do". The values below are the starting values; admins can edit them
+ * in the web dashboard (see applyPlanValues). The admin web renders the plan
+ * matrix, the API enforces it
  * (see middleware/plan.middleware.js) and the mobile apps read it through
  * GET /api/subscription.
  */
@@ -90,11 +92,51 @@ const PLANS = {
 
 const TIERS = Object.keys(PLANS);
 
-if (!PHOTO_RESTOCK_ENABLED) {
+/**
+ * The values above, as shipped. Admins can change a plan's price,
+ * description, limits and features in the web dashboard; the stored values
+ * (platform_settings key 'plans', see services/plan-settings.service.js) are
+ * laid over these defaults and written into PLANS in place, so every module
+ * that imported PLANS or calls getPlan() sees the edited plan.
+ */
+const DEFAULT_PLANS = JSON.parse(JSON.stringify(PLANS));
+
+/** Fields an admin may edit on each plan. */
+const EDITABLE_PLAN_FIELDS = ['monthlyPrice', 'description'];
+
+function applyPhotoRestockSwitch() {
+  if (PHOTO_RESTOCK_ENABLED) return;
   for (const plan of Object.values(PLANS)) {
     plan.features.photo_restock = false;
     plan.limits.photoScansPerMonth = 0;
   }
+}
+
+applyPhotoRestockSwitch();
+
+/**
+ * Replaces the live plans with the defaults overlaid by `stored`
+ * ({ free: { monthlyPrice, description, limits, features }, ... }).
+ * Unknown tiers and keys are ignored. Passing nothing restores the defaults.
+ */
+function applyPlanValues(stored = {}) {
+  for (const tier of TIERS) {
+    const base = DEFAULT_PLANS[tier];
+    const edit = (stored && stored[tier]) || {};
+    const next = JSON.parse(JSON.stringify(base));
+    for (const field of EDITABLE_PLAN_FIELDS) {
+      if (edit[field] !== undefined) next[field] = edit[field];
+    }
+    for (const key of Object.keys(base.limits)) {
+      if (edit.limits && edit.limits[key] !== undefined) next.limits[key] = edit.limits[key];
+    }
+    for (const key of Object.keys(base.features)) {
+      if (edit.features && edit.features[key] !== undefined) next.features[key] = Boolean(edit.features[key]);
+    }
+    if (tier === 'free') next.monthlyPrice = 0;
+    Object.assign(PLANS[tier], next);
+  }
+  applyPhotoRestockSwitch();
 }
 
 const PHOTO_RESTOCK_KEYS = new Set(['photo_restock', 'photoScansPerMonth']);
@@ -185,9 +227,12 @@ function planMatrix() {
 
 module.exports = {
   PHOTO_RESTOCK_ENABLED,
+  PHOTO_RESTOCK_KEYS,
   PLANS,
+  DEFAULT_PLANS,
   TIERS,
   ACTION_CATALOG,
+  applyPlanValues,
   getPlan,
   hasFeature,
   getLimit,

@@ -341,7 +341,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do I have to pay inside the mobile app?',
-    a: 'You can pay in either place. On this website, pick a plan, create your store account and submit your GCash, Maya or bank payment. In the Owner app, go to Account → Plan &amp; Upgrade. Either way, sign in to the apps with the same email and your plan unlocks once the payment is confirmed.',
+    a: 'You can pay in either place. On this website, pick a plan, create your store account and submit your GCash, Maya or bank payment. In the Owner app, go to Account → Plan & Upgrade. Either way, sign in to the apps with the same email and your plan unlocks once the payment is confirmed.',
   },
   {
     q: 'What happens if our store internet goes down?',
@@ -349,7 +349,8 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Do subscription prices include VAT?',
-    a: 'No. 12% Philippine VAT is added on top: Pro is ₱299 + ₱35.88 VAT = ₱334.88 a month, and Enterprise is ₱999 + ₱119.88 VAT = ₱1,118.88 a month. Each confirmed payment has an invoice in the Owner app (Billing &amp; payments) that shows the VAT.',
+    a: 'No. 12% Philippine VAT is added on top of the plan price; the Pricing page shows each plan with VAT. Each confirmed payment has an invoice in the Owner app (Billing & payments) that shows the VAT.',
+    dynamic: 'vat',
   },
   {
     q: 'How long is the Free plan?',
@@ -357,14 +358,51 @@ const FAQ_ITEMS = [
   },
   {
     q: 'What happens if a paid subscription becomes overdue?',
-    a: 'Stores receive a 7-day grace period with full access. From day 8 to 30, cloud features (Owner dashboard, sync, AI insights) pause while offline Cashier sales keep working. At day 31+, the store moves to the Free plan. The free month is used once, so the store stays paused until it pays; all data is kept.',
+    a: 'Stores receive a grace period with full access. After it, cloud features (Owner dashboard, sync, AI insights) pause while offline Cashier sales keep working, and later the store moves to the Free plan. The free month is used once, so the store stays paused until it pays; all data is kept.',
+    dynamic: 'overdue',
   },
 ];
 
-function renderFaqAccordion() {
+/**
+ * The FAQ with today's prices and late-payment days, which admins can
+ * change. Without plan data the answers stay general.
+ */
+function faqItems(plansData) {
+  const plans = plansData?.plans || [];
+  const billing = plansData?.billingPolicy;
+  return FAQ_ITEMS.map((item) => {
+    if (item.dynamic === 'vat') {
+      const paid = plans.filter((plan) => plan.monthlyPrice > 0 && plan.monthlyTotal);
+      if (!paid.length) return item;
+      const rate = plansData.vatRate || 12;
+      if (plansData.vatMode === 'none') {
+        return { ...item, a: `No VAT is charged: ${paid.map((p) => `${p.name} is ${formatPeso(p.monthlyPrice)} a month`).join(', and ')}.` };
+      }
+      if (plansData.vatIncluded) {
+        return { ...item, a: `Yes. ${rate}% Philippine VAT is inside the price: ${paid.map((p) => `${p.name} is ${formatPeso(p.monthlyTotal)} a month, of which ${formatPeso(p.monthlyVat)} is VAT`).join(', and ')}. Each confirmed payment has an invoice in the Owner app (Billing & payments) that shows the VAT.` };
+      }
+      return {
+        ...item,
+        a: `No. ${rate}% Philippine VAT is added on top: ${paid
+          .map((p) => `${p.name} is ${formatPeso(p.monthlyPrice)} + ${formatPeso(p.monthlyVat)} VAT = ${formatPeso(p.monthlyTotal)} a month`)
+          .join(', and ')}. Each confirmed payment has an invoice in the Owner app (Billing & payments) that shows the VAT.`,
+      };
+    }
+    if (item.dynamic === 'overdue' && billing?.suspendAfterDays && billing?.downgradeAfterDays) {
+      const grace = billing.graceDays > 0 ? `Stores receive a ${billing.graceDays}-day grace period with full access. ` : '';
+      return {
+        ...item,
+        a: `${grace}From day ${billing.suspendAfterDays} to ${billing.downgradeAfterDays - 1}, cloud features (Owner dashboard, sync, AI insights) pause while offline Cashier sales keep working. At day ${billing.downgradeAfterDays}+, the store moves to the Free plan. The free month is used once, so the store stays paused until it pays; all data is kept.`,
+      };
+    }
+    return item;
+  });
+}
+
+function renderFaqAccordion(plansData) {
   return `
   <div class="accordion-list">
-    ${FAQ_ITEMS.map(
+    ${faqItems(plansData).map(
       (item, idx) => `
       <div class="accordion-item">
         <button type="button" class="accordion-trigger" aria-expanded="${idx === 0 ? 'true' : 'false'}" data-accordion-btn>
@@ -377,7 +415,7 @@ function renderFaqAccordion() {
   </div>`;
 }
 
-function renderHelpPage() {
+function renderHelpPage({ plansData } = {}) {
   return `
   <section class="section section-surface">
     <div class="container container-narrow">
@@ -402,13 +440,13 @@ function renderHelpPage() {
       </div>
       <div style="margin-top:40px;" data-reveal>
         <h2 style="font-size:1.3rem;margin-bottom:16px;">Top Questions</h2>
-        ${renderFaqAccordion()}
+        ${renderFaqAccordion(plansData)}
       </div>
     </div>
   </section>`;
 }
 
-function renderFaqPage() {
+function renderFaqPage({ plansData } = {}) {
   return `
   <section class="section section-surface">
     <div class="container container-narrow">
@@ -417,7 +455,7 @@ function renderFaqPage() {
         <h1 class="display-title" style="margin-top:14px;">Frequently Asked Questions</h1>
         <p class="lead">Clear answers about plans, payments, offline reliability, and Android setup.</p>
       </div>
-      <div data-reveal>${renderFaqAccordion()}</div>
+      <div data-reveal>${renderFaqAccordion(plansData)}</div>
     </div>
   </section>`;
 }

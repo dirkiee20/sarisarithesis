@@ -105,7 +105,8 @@ router.get(
 router.get('/policies', (_req, res) => {
   res.json({
     billing: BILLING_POLICY,
-    violations: VIOLATION_RULES.map((rule) => ({
+    // Retired rules stay on old records but no longer apply.
+    violations: VIOLATION_RULES.filter((rule) => rule.active !== false).map((rule) => ({
       ...rule,
       penalties: rule.penalties.map((key) => PENALTY_ACTIONS[key].label),
     })),
