@@ -296,6 +296,40 @@ class _OnShiftState extends State<_OnShift> {
     });
   }
 
+  /// Frees checkout on this phone so it can be taken on another phone. Every
+  /// waiting sale is sent first; this phone stops selling until it takes
+  /// checkout again.
+  Future<void> _handOver(BuildContext context, ShiftService service) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hand over checkout?'),
+        content: const Text(
+          'This phone sends all its sales, then stops selling. Your shift stays open, and checkout can be '
+          'taken on another phone with Take checkout. You need internet for this.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            key: const Key('hand-over-confirm'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hand over'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await service.handOverCheckout();
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Checkout is free. Take checkout on the other phone to keep selling.'),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(_error(e))));
+    }
+  }
+
   /// Money taken from this drawer to pay for something (ice, delivery).
   Future<void> _payOut() async {
     final saved = await showDialog(context: context, builder: (_) => const AddExpenseDialog());
@@ -342,9 +376,15 @@ class _OnShiftState extends State<_OnShift> {
                       style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Text(service.checkoutStatus),
-                  if (service.canSell)
-                    const Text('End this shift online to hand over checkout after all sales sync.')
-                  else
+                  if (service.canSell) ...[
+                    const SizedBox(height: 4),
+                    TextButton.icon(
+                      key: const Key('hand-over-checkout'),
+                      icon: const Icon(Icons.swap_horiz_rounded),
+                      label: const Text('Hand over checkout'),
+                      onPressed: () => _handOver(context, service),
+                    ),
+                  ] else
                     TextButton.icon(
                       icon: const Icon(Icons.point_of_sale),
                       label: const Text('Take checkout'),

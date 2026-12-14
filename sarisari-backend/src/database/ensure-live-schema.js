@@ -119,6 +119,9 @@ async function ensureLiveSchema() {
   await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS legacy_sales BOOLEAN NOT NULL DEFAULT TRUE');
   await pool.query('ALTER TABLE shifts ALTER COLUMN legacy_sales SET DEFAULT FALSE');
   await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS selling_device UUID');
+  // The selling phone of a shift the owner closed because that phone was lost
+  // or not working; its unsent sales are still taken when it comes back.
+  await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS lost_device UUID');
   await pool.query(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_branch_seller
     ON shifts(branch_id) WHERE status = 'open' AND selling_device IS NOT NULL
