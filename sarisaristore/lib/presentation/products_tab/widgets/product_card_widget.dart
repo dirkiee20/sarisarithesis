@@ -278,8 +278,12 @@ class ProductCardWidget extends StatelessWidget {
                           ),
                       ],
                     ),
-                    // More Options Button
+                    // More options: only when there is something to offer.
+                    // Cashiers can't change products, so they get no button
+                    // (a tap on the card still opens the product's details).
+                    if (_hasMenu)
                     IconButton(
+                      key: Key('product-menu-${product["id"]}'),
                       onPressed: () => _showContextMenu(context),
                       icon: CustomIconWidget(
                         iconName: 'more_vert',
