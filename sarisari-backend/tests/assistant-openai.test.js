@@ -21,10 +21,20 @@ test.before(async () => {
         res.statusCode = 400;
         return res.end(JSON.stringify({ error: { message: 'Function tools with reasoning_effort are not supported.' } }));
       }
-      res.end(JSON.stringify({
-        model: body.model,
-        choices: [{ message: { role: 'assistant', content: 'Walang benta pa ngayon.' } }],
-      }));
+      // First turn: look up today's sales. Second turn: answer from it.
+      const looked = body.messages.some((m) => m.role === 'tool');
+      const message = looked
+        ? { role: 'assistant', content: 'Walang benta pa ngayon.' }
+        : {
+            role: 'assistant',
+            content: null,
+            tool_calls: [{
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'get_sales_summary', arguments: JSON.stringify({ period: 'today' }) },
+            }],
+          };
+      res.end(JSON.stringify({ model: body.model, choices: [{ message }] }));
     });
   });
   await new Promise((resolve) => fake.listen(0, '127.0.0.1', resolve));
@@ -55,8 +65,10 @@ test('ChatGPT answers a store question with tools and reasoning_effort none', as
   });
   assert.equal(res.status, 200, JSON.stringify(res.data));
   assert.equal(res.data.answer, 'Walang benta pa ngayon.');
-  const sent = requests.at(-1);
-  assert.ok(sent.tools.length > 0);
-  assert.equal(sent.reasoning_effort, 'none');
-  assert.equal(sent.model, 'test-reasoning-model');
+  assert.equal(requests.length, 2);
+  for (const sent of requests) {
+    assert.ok(sent.tools.length > 0);
+    assert.equal(sent.reasoning_effort, 'none');
+    assert.equal(sent.model, 'test-reasoning-model');
+  }
 });
