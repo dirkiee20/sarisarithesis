@@ -292,10 +292,30 @@ function renderChangelogPage() {
       <article class="card" data-reveal>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
           <div>
+            <h2>Version 1.0.2</h2>
+            <p class="form-hint">Released December 15, 2026 &bull; Stable Channel</p>
+          </div>
+          <span class="pill pill-success">Latest</span>
+        </div>
+        <p class="form-hint">Version 1.0.2 installs over 1.0.1, so there is no need to uninstall first.</p>
+        <h3 style="font-size:1rem;margin-top:16px;">RetailPro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
+        <ul class="split-list" style="margin-top:10px;">
+          <li>${checkSvg()}<span>New name and icon: the app is now RetailPro</span></li>
+          <li>${checkSvg()}<span>Notices from the RetailPro team, such as planned maintenance, show at the counter</span></li>
+        </ul>
+        <h3 style="font-size:1rem;margin-top:24px;">RetailPro — Owner (<code>com.sarisaripro.sarisari_owner</code>)</h3>
+        <ul class="split-list" style="margin-top:10px;">
+          <li>${checkSvg()}<span>New name and icon: the app is now RetailPro Owner</span></li>
+          <li>${checkSvg()}<span>Phone notifications for support replies and notices from the RetailPro team</span></li>
+          <li>${checkSvg()}<span>Help &amp; support: message the RetailPro team and follow your tickets in the app</span></li>
+        </ul>
+      </article>
+      <article class="card" data-reveal style="margin-top:24px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
+          <div>
             <h2>Version 1.0.1</h2>
             <p class="form-hint">Released December 12, 2026 &bull; Stable Channel</p>
           </div>
-          <span class="pill pill-success">Latest</span>
         </div>
         <p class="form-hint">If version 1.0.0 is on your phone, uninstall it before installing 1.0.1. Version 1.0.1 is signed with the store's own release key, so Android can't install it over 1.0.0. Uninstalling deletes what the app keeps on the phone, including sales not yet synced to the server, so sync first.</p>
         <h3 style="font-size:1rem;margin-top:16px;">RetailPro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
