@@ -334,7 +334,7 @@ router.get(
 
     const usersResult = await pool.query(
       `SELECT u.id, u.email, u.full_name, u.role, u.is_active, u.last_login_at,
-              u.created_at, b.name AS branch_name
+              u.created_at, u.branch_id, b.name AS branch_name
        FROM users u
        LEFT JOIN branches b ON b.id = u.branch_id
        WHERE u.tenant_id = $1

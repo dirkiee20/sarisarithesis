@@ -10,6 +10,7 @@ import RestockRecommendationsPanel from '@/components/RestockRecommendationsPane
 import TenantProducts from '@/components/tenant/TenantProducts';
 import TenantBilling from '@/components/tenant/TenantBilling';
 import TenantTax from '@/components/tenant/TenantTax';
+import TenantStaff from '@/components/tenant/TenantStaff';
 import RoleComparison from '@/components/RoleComparison';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
@@ -33,12 +34,6 @@ const STATUS_COLORS = {
   inactive: 'badge-gray',
   suspended: 'badge-red',
   cancelled: 'badge-amber',
-};
-
-const ROLE_COLORS = {
-  owner: 'badge-purple',
-  manager: 'badge-blue',
-  cashier: 'badge-gray',
 };
 
 function formatDate(value) {
@@ -318,49 +313,7 @@ export default function TenantDetailPage() {
           </div>
         </div>
 
-        <div className="card flush">
-          <div className="card-header" style={{ paddingBottom: 14 }}>
-            <div className="card-title">Staff</div>
-            <span className="muted">{users?.length || 0} accounts</span>
-          </div>
-          <div className="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Role</th>
-                  <th>Branch</th>
-                  <th>Status</th>
-                  <th>Last sign-in</th>
-                  <th>Joined</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(users || []).map((user) => (
-                  <tr key={user.id}>
-                    <td>
-                      <div className="cell-title">{user.full_name}</div>
-                      <div className="cell-sub">{user.email}</div>
-                    </td>
-                    <td>
-                      <span className={`badge ${ROLE_COLORS[user.role] || 'badge-gray'}`}>{user.role}</span>
-                    </td>
-                    <td>
-                      {user.role === 'owner' ? <span className="muted">All branches</span> : user.branch_name || '—'}
-                    </td>
-                    <td>
-                      <span className={`badge ${user.is_active ? 'badge-green' : 'badge-red'}`}>
-                        {user.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className="muted">{formatDateTime(user.last_login_at)}</td>
-                    <td className="muted">{formatDate(user.created_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <TenantStaff tenantId={tenant.id} users={users || []} branches={branches} onChanged={reloadTenant} />
 
         <RoleComparison collapsible />
       </>)}

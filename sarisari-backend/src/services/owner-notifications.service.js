@@ -2,6 +2,7 @@ const pool = require('../config/database');
 const { PENALTY_ACTIONS, VIOLATION_POLICY, getViolationRule } = require('../config/policies');
 const announcements = require('./announcements.service');
 const { NOTICE_KIND, describeAdminProductNotice } = require('./admin-product-changes.service');
+const staffChanges = require('./admin-staff-changes.service');
 const { getPlan } = require('../config/plans');
 
 function dateKey(value) {
@@ -78,6 +79,7 @@ function describeNotice(row) {
   if (row.kind === 'announcement') return describeAnnouncement(row);
   // A product change made from the admin web: no violation, its own words.
   if (row.kind === NOTICE_KIND) return describeAdminProductNotice(row);
+  if (row.kind === staffChanges.NOTICE_KIND) return staffChanges.describeAdminStaffNotice(row);
   if (/^(plan|rule)_change/.test(String(row.kind))) return describeChangeNotice(row);
   if (!row.violation_id) return describeOtherNotice(row);
   const rule = getViolationRule(row.rule_code);

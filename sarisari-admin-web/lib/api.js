@@ -125,6 +125,16 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
+  // A store's staff (not the owner): deactivate, role, branch, reset link.
+  updateTenantStaff: (tenantId, userId, data) =>
+    request(`/api/admin/tenants/${tenantId}/staff/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+
+  createStaffResetLink: (tenantId, userId) =>
+    request(`/api/admin/tenants/${tenantId}/staff/${userId}/reset-link`, { method: 'POST' }),
+
   // Products synced by the store's cashier app
   getTenantProducts: (id, params = {}) => {
     const qs = new URLSearchParams(
