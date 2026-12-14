@@ -1,6 +1,8 @@
 const pool = require('../config/database');
 const monitor = require('./system-monitor.service');
 const backups = require('./backups.service');
+const push = require('./push.service');
+const email = require('./email.service');
 
 /**
  * System Health: only what this server measures itself. Each component is
@@ -138,18 +140,44 @@ async function health() {
   }
   components.push({ key: 'enforcement', name: 'Subscription enforcement', status: enforcementStatus, detail: enforcementDetail, metrics: { lastRun: lastEnforcement || null } });
 
-  // Notifications: stored in the database and read by the apps. There is no
-  // push service to check, so this reports what was delivered to inboxes.
+  // Notifications: in-app notices, plus push and email where they are set up.
   const notices = await pool.query(
-    `SELECT COUNT(*)::int AS last_24h, MAX(created_at) AS last_at FROM owner_notifications
-     WHERE created_at > NOW() - INTERVAL '24 hours'`
+    `SELECT COUNT(*)::int AS last_24h, MAX(created_at) AS last_at,
+            COUNT(*) FILTER (WHERE delivered_at IS NULL AND created_at < NOW() - INTERVAL '5 minutes')::int AS stuck
+     FROM owner_notifications WHERE created_at > NOW() - INTERVAL '24 hours'`
   );
+  const [pushStatus, emailStatus] = await Promise.all([push.status(), email.status()]);
+  const stuck = notices.rows[0].stuck;
   components.push({
     key: 'notifications',
     name: 'Notification service',
-    status: 'ok',
-    detail: `In-app notices only (no push service). ${notices.rows[0].last_24h} notices created in the last 24 hours.`,
+    status: stuck > 0 ? 'warning' : 'ok',
+    detail: `${notices.rows[0].last_24h} in-app notices in the last 24 hours.${
+      stuck ? ` ${stuck} waited over 5 minutes to be sent by push and email.` : ''
+    }`,
     metrics: notices.rows[0],
+  });
+  components.push({
+    key: 'push',
+    name: 'Push notifications',
+    status: !pushStatus.configured ? 'unknown' : pushStatus.failed24h > 0 && pushStatus.sent24h === 0 ? 'warning' : 'ok',
+    detail: !pushStatus.configured
+      ? 'Not set up: FIREBASE_SERVICE_ACCOUNT is not set on the server, so owners only see notices in the app.'
+      : `${pushStatus.sent24h} sent and ${pushStatus.failed24h} failed in the last 24 hours, to ${pushStatus.devices} owner phones.${
+          pushStatus.failed24h && pushStatus.lastError ? ` Last error: ${pushStatus.lastError}.` : ''
+        }`,
+    metrics: pushStatus,
+  });
+  components.push({
+    key: 'email',
+    name: 'Email',
+    status: !emailStatus.configured ? 'unknown' : emailStatus.failed24h > 0 ? 'warning' : 'ok',
+    detail: !emailStatus.configured
+      ? 'Not set up: RESEND_API_KEY and EMAIL_FROM are not set, so admins pass reset links on by hand.'
+      : `${emailStatus.sent24h} sent and ${emailStatus.failed24h} failed in the last 24 hours.${
+          emailStatus.failed24h && emailStatus.lastError ? ` Last error: ${emailStatus.lastError}.` : ''
+        }`,
+    metrics: emailStatus,
   });
 
   // Database backup (Railway).
@@ -181,6 +209,14 @@ async function health() {
     if (c.status === 'down') alerts.push({ severity: 'critical', component: c.key, message: `${c.name}: ${c.detail}` });
     else if (c.status === 'warning') alerts.push({ severity: 'warning', component: c.key, message: `${c.name}: ${c.detail}` });
   }
+  const crashes = await pool.query(
+    `SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '24 hours')::int AS last_24h,
+            COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 hour')::int AS last_hour
+     FROM app_crashes WHERE created_at > NOW() - INTERVAL '24 hours'`
+  );
+  if (crashes.rows[0].last_hour >= 5) {
+    alerts.push({ severity: 'warning', component: 'crashes', message: `${crashes.rows[0].last_hour} phone app crashes in the last hour.` });
+  }
   if (errors.rows[0].last_hour >= 10) {
     alerts.push({ severity: 'warning', component: 'errors', message: `${errors.rows[0].last_hour} server errors in the last hour.` });
   }
@@ -191,6 +227,7 @@ async function health() {
     components,
     uptime: { day: uptime24, week: uptime7d, month: uptime30d },
     errors: errors.rows[0],
+    crashes: crashes.rows[0],
     alerts,
   };
 }

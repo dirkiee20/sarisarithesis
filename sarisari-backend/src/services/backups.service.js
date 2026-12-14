@@ -224,7 +224,7 @@ async function assessImpact(point, tenantId = null) {
      HAVING BOOL_OR(c.column_name = 'created_at')`
   );
   // Monitoring tables are not business data.
-  const skip = new Set(['health_samples', 'job_runs', 'system_events', 'app_errors', 'sync_events', 'admin_audit_log']);
+  const skip = new Set(['health_samples', 'job_runs', 'system_events', 'app_errors', 'app_crashes', 'sync_events', 'admin_audit_log']);
   const rows = [];
   for (const t of tables.rows) {
     if (skip.has(t.table_name)) continue;

@@ -26,6 +26,7 @@ const adminPlatformRoutes = require('./routes/admin-platform.routes');
 const { supportRouter, announcementsRouter, transfersRouter } = require('./routes/owner-platform.routes');
 const ensureAdminSchema = require('./database/ensure-admin-schema');
 const monitor = require('./services/system-monitor.service');
+const crashReports = require('./services/crash-reports.service');
 const { auditAdminChanges } = require('./services/audit.service');
 const ensureBaseSchema = require('./database/ensure-base-schema');
 const ensureSummarySchema = require('./database/ensure-summary-schema');
@@ -35,7 +36,7 @@ const ensureLiveSchema = require('./database/ensure-live-schema');
 const { startEnforcementSchedule } = require('./services/enforcement.service');
 const { PHOTO_RESTOCK_ENABLED } = require('./config/plans');
 
-const { errorHandler } = require('./middleware/error.middleware');
+const { errorHandler, asyncHandler } = require('./middleware/error.middleware');
 const { createOriginChecker } = require('./config/cors');
 
 const app = express();
@@ -109,6 +110,42 @@ app.get('/health', async (_req, res) => {
   });
 });
 
+// Crash reports from the phone apps. Works signed out too, so a crash on the
+// sign-in screen still reaches System Health; its own limit keeps one phone
+// in a crash loop from flooding it.
+const crashLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  skip: skipRateLimit,
+  message: { error: 'Too many crash reports from this device.' },
+});
+app.post(
+  '/api/crash-reports',
+  crashLimiter,
+  asyncHandler(async (req, res) => {
+    const result = await crashReports.record(req);
+    if (result.error) return res.status(400).json({ error: result.error });
+    res.status(201).json({ ok: true });
+  })
+);
+// Owner app phones sign up for push notifications after sign-in.
+const push = require('./services/push.service');
+const { authenticateForBilling: authForPush } = require('./middleware/auth.middleware');
+app.post(
+  '/api/push/devices',
+  authForPush,
+  asyncHandler(async (req, res) => {
+    if (req.user.role !== 'owner') return res.status(403).json({ error: 'Push notifications are for store owners.' });
+    const result = await push.registerDevice(req.user, req.body);
+    if (result.error) return res.status(400).json({ error: result.error });
+    res.status(201).json(result);
+  })
+);
+app.delete(
+  '/api/push/devices',
+  authForPush,
+  asyncHandler(async (req, res) => res.json(await push.unregisterDevice(req.user, req.body)))
+);
 app.use('/api/public', publicRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/checkout', checkoutRoutes);
@@ -189,6 +226,26 @@ function startMonitoring() {
     monitor.runJob('transfer_expiry', () => transfers.expireOld()).catch(() => {});
   });
   every(24 * 60 * 60 * 1000, () => monitor.runJob('monitoring_cleanup', () => monitor.pruneOld()).catch(() => {}));
+
+  // Push and email for new notices. Runs often, so only runs that sent
+  // something are kept in the job history.
+  const delivery = require('./services/notice-delivery.service');
+  let delivering = false;
+  every(delivery.DELIVERY_EVERY_MS, async () => {
+    if (delivering) return;
+    delivering = true;
+    try {
+      const result = await delivery.deliverAll();
+      if (result.notices || result.announcements) {
+        await monitor.runJob('notice_delivery', async () => result).catch(() => {});
+      }
+    } catch (err) {
+      await monitor.runJob('notice_delivery', async () => { throw err; }).catch(() => {});
+    } finally {
+      delivering = false;
+    }
+  });
+  every(60 * 60 * 1000, () => monitor.runJob('backup_alerts', () => delivery.alertAdmins()).catch(() => {}));
 }
 
 async function startServer() {

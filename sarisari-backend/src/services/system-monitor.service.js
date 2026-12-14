@@ -263,7 +263,7 @@ const pendingDbEvents = [];
 
 /** Deletes monitoring rows older than 30 days. */
 async function pruneOld() {
-  const tables = ['sync_events', 'app_errors', 'health_samples', 'job_runs', 'system_events'];
+  const tables = ['sync_events', 'app_errors', 'app_crashes', 'health_samples', 'job_runs', 'system_events'];
   const removed = {};
   for (const table of tables) {
     const col = table === 'job_runs' ? 'started_at' : 'created_at';

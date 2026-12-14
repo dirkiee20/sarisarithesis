@@ -2,7 +2,7 @@ const pool = require('../config/database');
 const { getPlan } = require('../config/plans');
 const { PENALTY_ACTIONS, VIOLATION_RULES } = require('../config/policies');
 const { DAYS_OVERDUE_SQL, describeBilling, logStatusEvent } = require('./enforcement.service');
-const { createResetToken, resetLink } = require('./password-reset');
+const { createResetToken, resetLink, emailResetLink } = require('./password-reset');
 const transfers = require('./ownership-transfer.service');
 
 /**
@@ -381,12 +381,16 @@ async function recoveryLink(tenantId, admin, body) {
     reason: `Owner reset link created. Identity check: ${note}`,
     actor: admin.email,
   });
+  const base = { expiresAt: expiresAt.toISOString(), email: o.email, name: o.full_name, businessName: o.business_name };
+  // With email set up, the link goes straight to the owner and the admin
+  // never sees it.
+  const mailed = await emailResetLink({ to: o.email, name: o.full_name, rawToken, validFor: '24 hours', requestedBy: 'admin' });
+  if (mailed.sent) return { ...base, sent: true };
   return {
+    ...base,
+    sent: false,
     url: resetLink(rawToken),
-    expiresAt: expiresAt.toISOString(),
-    email: o.email,
-    name: o.full_name,
-    businessName: o.business_name,
+    emailError: mailed.reason === 'not_configured' ? null : mailed.reason,
   };
 }
 

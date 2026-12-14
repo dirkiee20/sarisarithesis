@@ -8,9 +8,10 @@ const support = require('../services/support.service');
 const announcements = require('../services/announcements.service');
 const transfers = require('../services/ownership-transfer.service');
 const health = require('../services/system-health.service');
+const crashReports = require('../services/crash-reports.service');
 const backups = require('../services/backups.service');
 const { listAudit } = require('../services/audit.service');
-const { createResetToken, resetLink } = require('../services/password-reset');
+const { createResetToken, resetLink, emailResetLink } = require('../services/password-reset');
 
 /**
  * The admin web's platform modules: Subscribers, Support tickets,
@@ -166,11 +167,19 @@ router.post(
     );
     res.locals.auditSummary = `Reset link created for ${user.rows[0].email}`;
     res.locals.auditTenantId = ticket.rows[0].tenant_id;
+    const base = { expiresAt: expiresAt.toISOString(), email: user.rows[0].email, name: user.rows[0].full_name };
+    const mailed = await emailResetLink({
+      to: user.rows[0].email, name: user.rows[0].full_name, rawToken, validFor: '24 hours', requestedBy: 'admin',
+    });
+    if (mailed.sent) {
+      res.locals.auditSummary = `Reset link emailed to ${user.rows[0].email}`;
+      return res.json({ ...base, sent: true });
+    }
     res.json({
+      ...base,
+      sent: false,
       url: resetLink(rawToken),
-      expiresAt: expiresAt.toISOString(),
-      email: user.rows[0].email,
-      name: user.rows[0].full_name,
+      emailError: mailed.reason === 'not_configured' ? null : mailed.reason,
     });
   })
 );
@@ -226,6 +235,7 @@ router.post(
 router.get('/system/health', asyncHandler(async (_req, res) => res.json(await health.health())));
 router.get('/system/sync', asyncHandler(async (req, res) => res.json(await health.syncStatus(req.query))));
 router.get('/system/errors', asyncHandler(async (_req, res) => res.json(await health.recentErrors())));
+router.get('/system/crashes', asyncHandler(async (req, res) => res.json(await crashReports.overview(req.query))));
 router.get('/system/jobs', asyncHandler(async (_req, res) => res.json(await health.jobHistory())));
 router.get('/system/interruptions', asyncHandler(async (_req, res) => res.json(await health.interruptions())));
 router.get('/system/samples', asyncHandler(async (req, res) => res.json(await health.samples(req.query.hours))));

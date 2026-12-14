@@ -346,6 +346,24 @@ async function notifyOwner(db, ticket, kind, data = {}) {
   );
 }
 
+/**
+ * Someone without a store account (from the website) can't read replies in
+ * the Owner app, so with email set up the reply itself goes to them.
+ * Store owners get a notice instead (sent by push and email elsewhere).
+ */
+function emailReplyToGuest(ticket, text) {
+  const email = require('./email.service');
+  if (!email.configured() || !ticket.email) return;
+  email
+    .send({
+      kind: 'ticket_reply_guest',
+      to: ticket.email,
+      subject: `Re: ${ticket.subject || 'your request'} [#${ticket.ticket_no}]`,
+      text: `Hi ${ticket.name || 'there'},\n\n${text}\n\nSariSari Pro Support\n\nThe SariSari Pro team never asks for your password.`,
+    })
+    .catch(() => {});
+}
+
 /** A reply or an internal note from support. */
 async function addAdminMessage(ticketId, admin, body) {
   const text = cleanText(body.body ?? body.message, 4000);
@@ -388,6 +406,7 @@ async function addAdminMessage(ticketId, admin, body) {
       await client.query('UPDATE support_requests SET updated_at = NOW() WHERE id = $1', [ticketId]);
     }
     await client.query('COMMIT');
+    if (!internal && !ticket.tenant_id) emailReplyToGuest(ticket, text);
     return { messageId: msg.rows[0].id, ticket };
   } catch (err) {
     await client.query('ROLLBACK');

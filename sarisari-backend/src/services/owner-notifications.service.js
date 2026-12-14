@@ -137,7 +137,7 @@ function describeAnnouncement(a) {
 }
 
 const NOTICE_SELECT = `
-  SELECT n.id, n.kind, n.data, n.created_at, n.read_at, n.violation_id,
+  SELECT n.id, n.tenant_id, n.kind, n.data, n.created_at, n.read_at, n.violation_id,
          v.rule_code, v.offense_number, v.action, v.action_applied, v.action_ends_at,
          v.details, v.status, v.resolution_notes, v.resolved_at,
          v.created_at AS violation_created_at,
@@ -219,4 +219,11 @@ async function markAllRead(tenantId, userId) {
   return marked;
 }
 
-module.exports = { describeNotice, listNotifications, unreadCount, markRead, markAllRead };
+/** Stored notices by id, described the same way the apps show them. */
+async function noticesByIds(ids) {
+  if (!ids.length) return [];
+  const rows = await pool.query(`${NOTICE_SELECT} WHERE n.id = ANY($1::uuid[])`, [ids]);
+  return rows.rows.map((row) => ({ ...describeNotice(row), tenantId: row.tenant_id, data: row.data || {} }));
+}
+
+module.exports = { describeNotice, listNotifications, unreadCount, markRead, markAllRead, noticesByIds };

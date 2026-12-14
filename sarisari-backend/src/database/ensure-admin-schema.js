@@ -244,6 +244,25 @@ async function ensureAdminSchema() {
   `);
   await pool.query('CREATE INDEX IF NOT EXISTS idx_app_errors_created ON app_errors(created_at DESC)');
 
+  // Crashes and uncaught errors reported by the owner and cashier phone apps.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS app_crashes (
+      id BIGSERIAL PRIMARY KEY,
+      app TEXT NOT NULL,
+      app_version TEXT,
+      platform TEXT,
+      fatal BOOLEAN NOT NULL DEFAULT FALSE,
+      message TEXT NOT NULL,
+      stack TEXT,
+      fingerprint TEXT NOT NULL,
+      tenant_id UUID,
+      user_id UUID,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_app_crashes_created ON app_crashes(created_at DESC)');
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_app_crashes_fingerprint ON app_crashes(fingerprint, created_at DESC)');
+
   // Server starts, database check failures and recoveries, outages.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS system_events (
@@ -332,6 +351,67 @@ async function ensureAdminSchema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+
+  // ── Email, push and alert delivery ──────────────────────────────────────
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS email_log (
+      id BIGSERIAL PRIMARY KEY,
+      kind TEXT NOT NULL,
+      recipient TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+      error TEXT,
+      provider_id TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_email_log_created ON email_log(created_at DESC)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS push_devices (
+      token TEXT PRIMARY KEY,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      app TEXT NOT NULL DEFAULT 'owner',
+      platform TEXT NOT NULL DEFAULT 'android',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      disabled_at TIMESTAMPTZ,
+      failure_reason TEXT
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_push_devices_tenant ON push_devices(tenant_id)');
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS push_log (
+      id BIGSERIAL PRIMARY KEY,
+      status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+      error TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_push_log_created ON push_log(created_at DESC)');
+  // One alert email per problem per day.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_alerts_sent (
+      alert_key TEXT PRIMARY KEY,
+      sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  // Notices and announcements sent by email and push. Rows that existed
+  // before delivery was added count as delivered, so nothing old is sent.
+  const delivered = await pool.query(
+    `SELECT 1 FROM information_schema.columns WHERE table_name = 'owner_notifications' AND column_name = 'delivered_at'`
+  );
+  if (delivered.rows.length === 0) {
+    await pool.query('ALTER TABLE owner_notifications ADD COLUMN delivered_at TIMESTAMPTZ');
+    await pool.query('UPDATE owner_notifications SET delivered_at = created_at');
+  }
+  const pushed = await pool.query(
+    `SELECT 1 FROM information_schema.columns WHERE table_name = 'announcements' AND column_name = 'pushed_at'`
+  );
+  if (pushed.rows.length === 0) {
+    await pool.query('ALTER TABLE announcements ADD COLUMN pushed_at TIMESTAMPTZ');
+    await pool.query('UPDATE announcements SET pushed_at = NOW()');
+  }
 }
 
 module.exports = ensureAdminSchema;
