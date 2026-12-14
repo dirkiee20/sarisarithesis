@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../data/repositories/product_repository.dart';
 import '../data/repositories/stock_adjustment_repository.dart';
@@ -56,6 +60,7 @@ class ProductService {
 
     final result = await _productRepository.createProduct(product);
     await _shareProduct(result, initialStock: product.stock);
+    await _shareImage(result, product.imagePath);
     unawaited(_summarySyncService.syncToday());
     return result;
   }
@@ -83,6 +88,7 @@ class ProductService {
     final before = await _productRepository.getProductById(product.id!);
     final result = await _productRepository.updateProduct(product);
     await _shareProduct(product.id!);
+    if (product.imagePath != before?.imagePath) await _shareImage(product.id!, product.imagePath);
     if (before != null && before.stock != product.stock) {
       await _shareStockChange(product.id!, product.stock - before.stock, 'adjustment', reference: 'Edited product');
     }
@@ -240,6 +246,29 @@ class ProductService {
     LiveSyncService.instance.kick();
   }
 
+  /// Queues a picture picked on this device (a file on a phone, a blob: URL
+  /// on the web) so the owner app and the other phones get it. Pictures
+  /// that are already online (http) or not JPG/PNG/WebP are left alone.
+  Future<void> _shareImage(int productId, String? path) async {
+    if (path == null || path.trim().isEmpty || path.startsWith('http')) return;
+    final live = await LiveContext.load();
+    if (live == null) return;
+    final String? dataUrl;
+    try {
+      dataUrl = productImageDataUrl(await XFile(path).readAsBytes());
+    } catch (e) {
+      debugPrint('Could not read the product picture: $e');
+      return;
+    }
+    if (dataUrl == null) return;
+    final image = dataUrl;
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      await Outbox.addProductImage(txn, productId, image, branchKey: live.branchKey);
+    });
+    LiveSyncService.instance.kick();
+  }
+
   /// Queues a stock change (+ in, - out) for the server.
   Future<void> _shareStockChange(int productId, int delta, String reason, {String? reference}) async {
     if (delta == 0) return;
@@ -263,4 +292,24 @@ class ProductService {
     });
     LiveSyncService.instance.kick();
   }
+}
+
+/// The bytes of a JPG, PNG or WebP picture as a data: URL the server takes,
+/// or null for another kind of file or one over the server's 2 MB limit.
+@visibleForTesting
+String? productImageDataUrl(List<int> bytes) {
+  bool starts(List<int> sig, [int at = 0]) =>
+      bytes.length >= at + sig.length && List.generate(sig.length, (i) => bytes[at + i] == sig[i]).every((b) => b);
+  final String mime;
+  if (starts(const [0xFF, 0xD8, 0xFF])) {
+    mime = 'image/jpeg';
+  } else if (starts(const [0x89, 0x50, 0x4E, 0x47])) {
+    mime = 'image/png';
+  } else if (starts(const [0x52, 0x49, 0x46, 0x46]) && starts(const [0x57, 0x45, 0x42, 0x50], 8)) {
+    mime = 'image/webp';
+  } else {
+    return null;
+  }
+  if (bytes.isEmpty || bytes.length > 2 * 1024 * 1024) return null;
+  return 'data:$mime;base64,${base64Encode(bytes)}';
 }

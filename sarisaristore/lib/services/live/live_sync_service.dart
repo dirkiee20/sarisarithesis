@@ -130,6 +130,19 @@ class Outbox {
         if (initialStock != null) 'initialStock': initialStock,
       };
 
+  /// Queues a product's picture (a data: URL) for the server. It is sent
+  /// after the product itself, in outbox order, by [LiveSyncService].
+  static Future<void> addProductImage(
+    sqflite.DatabaseExecutor db,
+    int localProductId,
+    String dataUrl, {
+    required String branchKey,
+  }) =>
+      add(db, productImageKind, {'localId': localProductId, 'image': dataUrl}, branchKey: branchKey);
+
+  /// Not sent with /live/push: uploaded on its own to the product's image.
+  static const productImageKind = 'productImage';
+
   /// The product's server id, giving it one if it has none yet.
   static Future<String> serverIdFor(sqflite.DatabaseExecutor db, int productId) async {
     final rows = await db.query('products', columns: ['server_id'], where: 'id = ?', whereArgs: [productId], limit: 1);
@@ -153,6 +166,11 @@ class LiveSyncService extends ChangeNotifier {
   static final LiveSyncService instance = LiveSyncService._();
 
   LiveApi api = const DioLiveApi();
+
+  /// Uploads a product's picture (owners and managers only on the server).
+  Future<void> Function(String productId, String dataUrl) uploadImage = (productId, dataUrl) async {
+    await apiClient.put('/live/products/$productId/image', data: {'image': dataUrl});
+  };
   sqflite.Database? databaseOverride;
   Duration interval = const Duration(seconds: 10);
 
@@ -310,8 +328,15 @@ class LiveSyncService extends ChangeNotifier {
     while (true) {
       final rows = await db.query('sync_outbox', orderBy: 'seq', limit: 200);
       if (rows.isEmpty) return;
+      if (rows.first['kind'] == Outbox.productImageKind) {
+        if (!await _sendImage(db, rows.first)) return; // try again next time
+        continue;
+      }
       final branchKey = rows.first['branch_key'] as String? ?? '';
-      final batch = rows.takeWhile((r) => (r['branch_key'] as String? ?? '') == branchKey).toList();
+      final batch = rows
+          .takeWhile((r) =>
+              (r['branch_key'] as String? ?? '') == branchKey && r['kind'] != Outbox.productImageKind)
+          .toList();
       final items = batch
           .map((r) => {...jsonDecode(r['payload'] as String) as Map<String, dynamic>, 'kind': r['kind']})
           .toList();
@@ -343,6 +368,36 @@ class LiveSyncService extends ChangeNotifier {
         await db.delete('sync_outbox', where: 'seq = ?', whereArgs: [row['seq']]);
       }
     }
+  }
+
+  /// Sends one queued product picture. False when it should be tried again
+  /// later (offline, server busy); a refusal (no permission, a deleted
+  /// product, a bad file) drops it so the queue moves on.
+  Future<bool> _sendImage(sqflite.Database db, Map<String, Object?> row) async {
+    final payload = jsonDecode(row['payload'] as String) as Map<String, dynamic>;
+    final local = await db.query('products',
+        columns: ['server_id'], where: 'id = ?', whereArgs: [payload['localId']], limit: 1);
+    final serverId = local.isEmpty ? null : local.first['server_id'] as String?;
+    if (serverId != null && serverId.isNotEmpty) {
+      try {
+        await uploadImage(serverId, payload['image'] as String);
+      } on DioException catch (e) {
+        final code = e.response?.statusCode;
+        if (code == null || code == 401 || code == 429 || code >= 500) {
+          await db.update(
+            'sync_outbox',
+            {'attempts': (row['attempts'] as int) + 1, 'last_error': '${e.message}'},
+            where: 'seq = ?',
+            whereArgs: [row['seq']],
+          );
+          return false;
+        }
+        rejected++;
+        debugPrint('Server refused the product picture: ${e.response?.data}');
+      }
+    }
+    await db.delete('sync_outbox', where: 'seq = ?', whereArgs: [row['seq']]);
+    return true;
   }
 
   Future<int> productCount() async {
