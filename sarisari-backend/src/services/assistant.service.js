@@ -1,6 +1,6 @@
 const Anthropic = require('@anthropic-ai/sdk');
 const pool = require('../config/database');
-const { toolsFor, runTool, localDate, TIMEZONE } = require('./assistant-tools');
+const { toolsFor, runTool, localDate, TIMEZONE, utangFromData } = require('./assistant-tools');
 const { checkAnswer, ONLY_STORE_DATA, NOT_IN_DATA } = require('./assistant-grounding');
 
 /**
@@ -12,11 +12,19 @@ const { checkAnswer, ONLY_STORE_DATA, NOT_IN_DATA } = require('./assistant-groun
  * the model's text. Actions (record a payment, add a customer) are only
  * prepared; the app asks the user to confirm and does them itself.
  *
- * Provider, like photo restock:
- *   ASSISTANT_PROVIDER  claude | openai (default: RECOGNITION_PROVIDER, then
- *                       whichever key is set, Claude if both)
+ * Provider:
+ *   ASSISTANT_PROVIDER  openai | claude. When it isn't set, OpenAI (ChatGPT)
+ *                       is used whenever OPENAI_API_KEY is set; otherwise
+ *                       RECOGNITION_PROVIDER, then Claude.
  *   ASSISTANT_MODEL     Claude model (default claude-opus-5-5)
  *   ASSISTANT_OPENAI_MODEL  OpenAI model (default OPENAI_MODEL)
+ *   ASSISTANT_OPENAI_API    responses (default) | chat. OpenAI's newer
+ *                       reasoning models only take function tools on the
+ *                       Responses API; "chat" is for OpenAI-compatible
+ *                       servers that only have /chat/completions.
+ *
+ * If the AI model can't answer (not set up, rejected, unreachable), utang
+ * questions are still answered straight from the store's data.
  *   ASSISTANT_DAILY_LIMIT   questions per store per day (default 200)
  */
 
@@ -24,6 +32,7 @@ const MODEL = process.env.ASSISTANT_MODEL || 'claude-opus-5-5';
 const EFFORT = process.env.ASSISTANT_EFFORT || 'low';
 const OPENAI_MODEL = process.env.ASSISTANT_OPENAI_MODEL || process.env.OPENAI_MODEL || 'gpt-6.2-sol';
 const OPENAI_BASE_URL = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+const OPENAI_API = String(process.env.ASSISTANT_OPENAI_API || 'responses').trim().toLowerCase() === 'chat' ? 'chat' : 'responses';
 const DAILY_LIMIT = Math.max(1, Number(process.env.ASSISTANT_DAILY_LIMIT) || 200);
 const MAX_ROUNDS = 6;
 const MAX_QUESTION = 500;
@@ -40,14 +49,29 @@ function claudeConfigured() {
   return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_BASE_URL);
 }
 
-function provider() {
-  const chosen = String(process.env.ASSISTANT_PROVIDER || process.env.RECOGNITION_PROVIDER || '').trim().toLowerCase();
+function pick(value) {
+  const chosen = String(value || '').trim().toLowerCase();
   // A scripted model for the API tests; never available outside NODE_ENV=test.
   if (chosen === 'scripted' && process.env.NODE_ENV === 'test') return 'scripted';
   if (['openai', 'chatgpt', 'gpt'].includes(chosen)) return 'openai';
   if (['claude', 'anthropic'].includes(chosen)) return 'claude';
-  if (!claudeConfigured() && process.env.OPENAI_API_KEY) return 'openai';
-  return 'claude';
+  return null;
+}
+
+function provider() {
+  const own = pick(process.env.ASSISTANT_PROVIDER);
+  if (own) return own;
+  // The store assistant runs on OpenAI (ChatGPT) whenever its key is set.
+  if (process.env.OPENAI_API_KEY) return 'openai';
+  return pick(process.env.RECOGNITION_PROVIDER) || 'claude';
+}
+
+/** The model the assistant will ask, for /status and the startup log. */
+function modelName() {
+  const p = provider();
+  if (p === 'openai') return OPENAI_MODEL;
+  if (p === 'claude') return MODEL;
+  return p;
 }
 
 function isConfigured() {
@@ -202,6 +226,97 @@ async function askClaude(ctx, question, history, collected) {
 // ── OpenAI ──────────────────────────────────────────────────────────────────
 
 async function askOpenAI(ctx, question, history, collected) {
+  return OPENAI_API === 'chat'
+    ? askOpenAIChat(ctx, question, history, collected)
+    : askOpenAIResponses(ctx, question, history, collected);
+}
+
+/** Turns an OpenAI error reply into the message the app shows. */
+function openAIFailure(status, payload, statusText) {
+  const message = payload?.error?.message || statusText;
+  console.error(`Assistant OpenAI error ${status}:`, message);
+  if (status === 401 || status === 403) return httpError(503, 'The assistant is not configured correctly on the server.');
+  if (status === 429) return httpError(503, 'The assistant is busy right now. Please try again in a minute.');
+  return httpError(502, 'The assistant is temporarily unavailable. Please try again.');
+}
+
+/**
+ * OpenAI's Responses API. Newer reasoning models (like gpt-6.2-sol) only
+ * accept function tools here, not on /chat/completions. Nothing is stored at
+ * OpenAI (store: false); the model's reasoning comes back encrypted and is
+ * sent along with the tool results so it can carry on.
+ */
+async function askOpenAIResponses(ctx, question, history, collected) {
+  const tools = toolsFor(ctx.user.role).map((t) => ({
+    type: 'function',
+    name: t.name,
+    description: t.description,
+    parameters: t.input_schema,
+    strict: false,
+  }));
+  const input = [
+    ...history.map((t) => ({ role: t.role, content: t.text })),
+    { role: 'user', content: question },
+  ];
+
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    let res;
+    try {
+      res = await fetch(`${OPENAI_BASE_URL}/responses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+        body: JSON.stringify({
+          model: OPENAI_MODEL,
+          instructions: systemPrompt(ctx),
+          input,
+          tools,
+          max_output_tokens: 4000,
+          store: false,
+          include: ['reasoning.encrypted_content'],
+        }),
+        signal: AbortSignal.timeout(60000),
+      });
+    } catch (err) {
+      console.error('Assistant could not reach OpenAI:', err.message);
+      throw httpError(502, 'The assistant is temporarily unavailable. Please try again.');
+    }
+    const payload = await res.json().catch(() => null);
+    if (!res.ok) throw openAIFailure(res.status, payload, res.statusText);
+    collected.model = payload?.model || OPENAI_MODEL;
+
+    const output = Array.isArray(payload?.output) ? payload.output : [];
+    const calls = output.filter((item) => item?.type === 'function_call');
+    if (!calls.length) {
+      const parts = output
+        .filter((item) => item?.type === 'message')
+        .flatMap((item) => (Array.isArray(item.content) ? item.content : []));
+      if (parts.some((p) => p?.type === 'refusal')) {
+        return 'Sorry, I can\'t help with that one. I can answer questions about the store\'s sales, stock and utang.';
+      }
+      const text = parts.filter((p) => p?.type === 'output_text').map((p) => p.text || '').join('').trim();
+      return text || String(payload?.output_text || '').trim() || 'Sorry, I couldn\'t find an answer to that.';
+    }
+
+    input.push(...output);
+    for (const call of calls) {
+      let args = {};
+      try {
+        args = JSON.parse(call.arguments || '{}');
+      } catch {
+        args = {};
+      }
+      input.push({
+        type: 'function_call_output',
+        call_id: call.call_id,
+        output: await callTool(ctx, collected, call.name, args),
+      });
+    }
+  }
+  return 'Sorry, that question needed too many lookups. Please ask it in a simpler way.';
+}
+
+/** OpenAI's older Chat Completions API, for OpenAI-compatible servers. */
+async function askOpenAIChat(ctx, question, history, collected) {
   const tools = toolsFor(ctx.user.role).map((t) => ({
     type: 'function',
     function: { name: t.name, description: t.description, parameters: t.input_schema },
@@ -226,13 +341,7 @@ async function askOpenAI(ctx, question, history, collected) {
       throw httpError(502, 'The assistant is temporarily unavailable. Please try again.');
     }
     const payload = await res.json().catch(() => null);
-    if (!res.ok) {
-      const message = payload?.error?.message || res.statusText;
-      console.error(`Assistant OpenAI error ${res.status}:`, message);
-      if (res.status === 401 || res.status === 403) throw httpError(503, 'The assistant is not configured correctly on the server.');
-      if (res.status === 429) throw httpError(503, 'The assistant is busy right now. Please try again in a minute.');
-      throw httpError(502, 'The assistant is temporarily unavailable. Please try again.');
-    }
+    if (!res.ok) throw openAIFailure(res.status, payload, res.statusText);
     collected.model = payload.model || OPENAI_MODEL;
     const message = payload?.choices?.[0]?.message;
     if (!message) throw httpError(502, 'The assistant is temporarily unavailable. Please try again.');
@@ -290,6 +399,8 @@ async function ask(ctx, { question, history } = {}) {
   const q = String(question || '').trim().slice(0, MAX_QUESTION);
   if (!q) throw httpError(400, 'Ask a question.');
   if (!isConfigured()) {
+    const fromData = await answerFromData(ctx, q);
+    if (fromData) return fromData;
     throw httpError(503, 'The smart assistant is not set up on the server yet.', { notConfigured: true });
   }
   if ((await usedToday(ctx.tenantId)) >= DAILY_LIMIT) {
@@ -301,7 +412,18 @@ async function ask(ctx, { question, history } = {}) {
   const run = p === 'scripted' ? askScripted : p === 'openai' ? askOpenAI : askClaude;
   const started = Date.now();
   const turns = cleanHistory(history);
-  const modelAnswer = await run(ctx, q, turns, collected);
+  let modelAnswer;
+  try {
+    modelAnswer = await run(ctx, q, turns, collected);
+  } catch (err) {
+    // The AI model failed. Utang questions can still be answered from the
+    // store's own data, so the app isn't left without an answer.
+    if (!err.statusCode || err.statusCode < 500) throw err;
+    const fromData = await answerFromData(ctx, q);
+    if (!fromData) throw err;
+    await logUsage(ctx, { tools: fromData.tools, model: null, ms: Date.now() - started, role: ctx.user.role, fallback: 'store_data' });
+    return fromData;
+  }
 
   // Whatever the model wrote, keep only an answer that the store's data backs.
   const checked = checkAnswer({
@@ -326,8 +448,25 @@ async function ask(ctx, { question, history } = {}) {
     actions: collected.actions,
     tools: collected.tools,
     asOf: new Date().toISOString(),
+    provider: p,
+    model: collected.model,
     ...(p === 'scripted' ? { outputs: collected.outputs } : {}),
   };
 }
 
-module.exports = { ask, isConfigured, provider, cleanHistory, systemPrompt, DAILY_LIMIT };
+/** An utang answer straight from the store's data, with no AI model. */
+async function answerFromData(ctx, question) {
+  const reply = await utangFromData(ctx, question);
+  if (!reply) return null;
+  return {
+    answer: reply.answer,
+    cards: reply.cards,
+    actions: [],
+    tools: reply.tools,
+    asOf: new Date().toISOString(),
+    provider: 'store_data',
+    model: null,
+  };
+}
+
+module.exports = { ask, isConfigured, provider, modelName, cleanHistory, systemPrompt, DAILY_LIMIT };

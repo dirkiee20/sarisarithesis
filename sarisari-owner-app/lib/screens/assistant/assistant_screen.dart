@@ -180,7 +180,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       ));
     } on SmartAssistantUnavailable catch (e) {
       _addReply(_ChatMessage(
-        text: '${_phoneFallback(text, local)}${_unavailableNote(e)}',
+        text: '${_phoneFallback(text, local, e.reason)}${_unavailableNote(e)}',
         isAssistant: true,
         sentAt: DateTime.now(),
       ));
@@ -194,9 +194,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
   /// When the server can't be reached, the phone answers only what its own
   /// summary really holds, so it never passes off today's figures as an
   /// answer about utang or another day.
-  String _phoneFallback(String text, AssistantReply local) {
+  String _phoneFallback(String text, AssistantReply local, [SmartUnavailableReason? reason]) {
     if (local.intent != AssistantIntent.unknown && !needsStoreLookup(text)) return local.message;
-    return "I can't answer that from this phone's summary, and the store server isn't available right now. "
+    final why = switch (reason) {
+      SmartUnavailableReason.offline || null => "the store server can't be reached right now",
+      SmartUnavailableReason.notSetUp => "the online assistant isn't set up on the server yet",
+      _ => "the online assistant couldn't answer just now. Please try again in a moment",
+    };
+    return "I can't answer that from this phone's summary, and $why. "
         '${local.intent == AssistantIntent.unknown ? local.message : ''}'.trim();
   }
 

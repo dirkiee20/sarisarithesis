@@ -370,6 +370,71 @@ async function listCustomersOwing(ctx, { sort = 'balance', limit = 10 } = {}) {
   };
 }
 
+// ── Utang answers without an AI model ───────────────────────────────────────
+
+const UTANG_WORDS = /\b(utang|owe|owes|owed|owing|debt|debts|listahan|pautang|inutang|nautang|balance|balanse|credit|suki)\b/i;
+const NOT_NAMES = new Set(['who', 'sino', 'the', 'most', 'utang', 'owe', 'owes', 'owed', 'owing', 'how', 'much', 'magkano',
+  'does', 'do', 'what', 'is', 'my', 'ang', 'ng', 'pinakamalaki', 'may', 'customer', 'customers', 'balance', 'credit',
+  'debt', 'list', 'all', 'lahat', 'store', 'today', 'and', 'for', 'have', 'has', 'with', 'biggest', 'largest', 'top']);
+
+function pesoText(value) {
+  const n = money(value);
+  const [whole, cents] = Math.abs(n).toFixed(2).split('.');
+  return `${n < 0 ? '-' : ''}₱${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${cents}`;
+}
+
+/** The customers the question names, best match first. */
+function customersNamedIn(question, customers) {
+  const words = new Set(normalizeName(question).filter((w) => !NOT_NAMES.has(w)));
+  const found = [];
+  for (const c of customers) {
+    const parts = normalizeName(c.name).filter((w) => w.length >= 3 && !NOT_NAMES.has(w));
+    const hits = parts.filter((w) => words.has(w)).length;
+    if (hits) found.push({ customer: c, hits, full: hits === parts.length });
+  }
+  return found.sort((a, b) => b.hits - a.hits || Number(b.full) - Number(a.full));
+}
+
+/**
+ * Answers an utang question from the store's data alone: who owes the most,
+ * or one named customer's balance. Returns null for any other question.
+ * Used when the AI model is not set up or fails, so utang is never left
+ * unanswered.
+ */
+async function utangFromData(ctx, question) {
+  const q = String(question || '');
+  if (!UTANG_WORDS.test(q)) return null;
+  const customers = await customersInScope(ctx);
+  const named = customersNamedIn(q, customers);
+
+  if (named.length) {
+    const top = named.filter((n) => n.hits === named[0].hits && n.full === named[0].full);
+    if (top.length > 1) {
+      const names = top.slice(0, 4).map((n) => `${n.customer.name} (${pesoText(n.customer.balance)})`).join(', ');
+      return { answer: `More than one customer fits: ${names}. Which one do you mean?`, cards: [], tools: ['find_customers'] };
+    }
+    const result = await getCustomerUtang(ctx, { customer_id: named[0].customer.id });
+    const d = result.data;
+    let answer = d.balance > 0.004 ? `${d.name} owes ${pesoText(d.balance)}.` : `${d.name} has no utang right now.`;
+    if (d.over_limit) answer += ` That is over their ${pesoText(d.credit_limit)} limit.`;
+    if (d.last_payment) answer += ` Their last payment was ${pesoText(d.last_payment.amount)} on ${d.last_payment.date}.`;
+    return { answer, cards: [result.card], tools: ['find_customers', 'get_customer_utang'] };
+  }
+
+  const owing = await listCustomersOwing(ctx, { sort: 'balance', limit: 10 });
+  const d = owing.data;
+  if (!d.customers_owing) {
+    return { answer: 'No customer owes utang right now.', cards: [], tools: ['list_customers_owing'] };
+  }
+  const first = d.customers[0];
+  let answer = `${first.name} owes the most utang: ${pesoText(first.balance)}.`;
+  if (d.customers_owing > 1) {
+    answer += ` ${d.customers_owing} customers owe ${pesoText(d.total_outstanding)} in total.`;
+  }
+  if (d.over_limit) answer += ` ${d.over_limit} ${d.over_limit === 1 ? 'is' : 'are'} over their limit.`;
+  return { answer, cards: [owing.card], tools: ['list_customers_owing'] };
+}
+
 // ── Sales ───────────────────────────────────────────────────────────────────
 
 async function salesTotals(ctx, start, end) {
@@ -1082,4 +1147,6 @@ module.exports = {
   listCustomersOwing,
   restockForecast,
   getShiftCash,
+  // utang answers when the AI model can't answer
+  utangFromData,
 };
