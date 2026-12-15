@@ -164,7 +164,9 @@ test('an admin reads utang, sales and stock history, and each look is logged', a
       items: [
         { kind: 'customer', id: customerId, name: 'Aling Rosa', creditLimit: 300 },
         { kind: 'creditEntry', id: crypto.randomUUID(), customerId, type: 'credit', ...seller, amount: 90, reference: 'TXN-U-1', occurredAt: new Date().toISOString() },
-        { kind: 'product', id: productId, name: `Coffee ${unique()}`, category: 'Drinks', costPrice: 8, sellingPrice: 10, initialStock: 12 },
+        { kind: 'product', id: productId, name: `Coffee ${unique()}`, category: 'Drinks', costPrice: 8, sellingPrice: 10, initialStock: 0 },
+        { kind: 'movement', id: crypto.randomUUID(), productId, delta: 12, reason: 'restock', reference: 'Delivery 1', occurredAt: new Date(Date.now() - 60000).toISOString() },
+        { kind: 'movement', id: crypto.randomUUID(), productId, delta: -2, reason: 'sale', ...seller, reference: 'TXN-M-1', occurredAt: new Date().toISOString() },
       ],
     },
   });
@@ -196,7 +198,8 @@ test('an admin reads utang, sales and stock history, and each look is logged', a
 
   const moves = await as('GET', `/products/${productId}/movements`);
   assert.equal(moves.status, 200, JSON.stringify(moves.data));
-  assert.equal(moves.data.movements[0].delta, 12);
+  assert.deepEqual(moves.data.movements.map((m) => m.delta), [-2, 12]);
+  assert.equal(moves.data.product.name.startsWith('Coffee'), true);
 
   assert.ok(await audited('store.utang_viewed'));
   assert.ok(await audited('store.utang_customer_viewed'));
