@@ -442,12 +442,14 @@ class LiveService {
   }
 
   /// Add or remove units ([delta]) or set the counted stock ([count]).
-  Future<int> changeStock(String id, String branchId, {int? delta, int? count, String? reason}) async {
+  Future<int> changeStock(String id, String branchId,
+      {int? delta, int? count, String? reason, String? note}) async {
     final r = await apiClient.post('/live/products/$id/stock', data: {
       'branchId': branchId,
       if (count != null) 'count': count,
       if (delta != null) 'delta': delta,
       if (reason != null) 'reason': reason,
+      if (note != null) 'note': note,
     });
     return _int(_map(r.data)['stock']);
   }

@@ -20,7 +20,34 @@ import './widgets/product_image_picker_widget.dart';
 import './widgets/product_scan_card.dart';
 import './widgets/stock_quantity_picker_widget.dart';
 
+/// What Restock by photo found for a product that is not in the store's
+/// list yet. Add product opens with it filled in.
+class RestockPrefill {
+  /// The name read from the packaging, with its size when one was read.
+  final String name;
+
+  /// The restock photo, used as the product picture.
+  final XFile? photo;
+
+  /// Units counted in the photo, used as the starting stock.
+  final int quantity;
+
+  /// What the scan said to check, if anything.
+  final String? note;
+
+  const RestockPrefill({
+    required this.name,
+    this.photo,
+    this.quantity = 0,
+    this.note,
+  });
+}
+
 class AddProductScreen extends StatefulWidget {
+  /// Filled in from Restock by photo. When set, saving returns to the
+  /// restock screen (pops with `true`) instead of opening Stock.
+  final RestockPrefill? prefill;
+
   /// Optional overrides, used by tests. Defaults use the real camera,
   /// local database and backend.
   final Future<XFile?> Function(picker.ImageSource source)? pickImage;
@@ -36,6 +63,7 @@ class AddProductScreen extends StatefulWidget {
     this.productScanner,
     this.productService,
     this.loadPlan,
+    this.prefill,
   });
 
   @override
@@ -80,7 +108,31 @@ class _AddProductScreenState extends State<AddProductScreen> {
   void initState() {
     super.initState();
     _quantityController.text = '0';
+    final prefill = widget.prefill;
+    if (prefill != null) _applyPrefill(prefill);
     _addFormListeners();
+  }
+
+  /// Fills the form from Restock by photo: name, picture and the count.
+  /// The cashier still picks the category and enters the prices.
+  void _applyPrefill(RestockPrefill prefill) {
+    final notes = <String>['Name: ${prefill.name}'];
+    _nameController.text = prefill.name;
+    final photo = prefill.photo;
+    if (photo != null && photo.path.isNotEmpty) {
+      _selectedImage = photo;
+      notes.add('Product photo: the restock photo you took');
+    }
+    if (prefill.quantity > 0) {
+      _quantityController.text = prefill.quantity.toString();
+      notes.add('Starting stock: ${prefill.quantity} '
+          'unit${prefill.quantity == 1 ? '' : 's'} counted in the photo');
+    }
+    _scanNotes = notes;
+    _scanWarning = [
+      if (prefill.note != null && prefill.note!.trim().isNotEmpty) prefill.note!.trim(),
+      'Pick a category and add the prices, then save.',
+    ].join(' ');
   }
 
   @override
@@ -512,8 +564,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
           ),
         );
 
-        // Navigate back to stock management tab
-        Navigator.pushReplacementNamed(context, '/stock-management-tab');
+        if (widget.prefill != null) {
+          // Opened from Restock by photo: go back to its results.
+          Navigator.pop(context, true);
+        } else {
+          // Navigate back to stock management tab
+          Navigator.pushReplacementNamed(context, '/stock-management-tab');
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -630,11 +687,17 @@ class _AddProductScreenState extends State<AddProductScreen> {
             controller: _scrollController,
             padding: AppTheme.formCardPadding,
             children: [
-              if (FeatureFlags.photoRestock) ...[
+              if (FeatureFlags.photoRestock || widget.prefill != null) ...[
                 ProductScanCard(
+                  key: widget.prefill != null ? const Key('restock-prefill-card') : null,
                   scanning: _isScanning,
                   notes: _scanNotes,
                   warning: _scanWarning,
+                  title: widget.prefill != null ? 'Filled from your restock photo' : null,
+                  subtitle: widget.prefill != null
+                      ? 'Check what was filled in before you save.'
+                      : null,
+                  showButtons: widget.prefill == null,
                   onTakePhoto: () => _scanProduct(picker.ImageSource.camera),
                   onChooseFromGallery: () => _scanProduct(picker.ImageSource.gallery),
                 ),
