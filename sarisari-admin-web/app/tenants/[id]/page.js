@@ -11,6 +11,12 @@ import TenantProducts from '@/components/tenant/TenantProducts';
 import TenantBilling from '@/components/tenant/TenantBilling';
 import TenantTax from '@/components/tenant/TenantTax';
 import TenantStaff from '@/components/tenant/TenantStaff';
+import TenantSales from '@/components/tenant/TenantSales';
+import TenantShifts from '@/components/tenant/TenantShifts';
+import TenantExpenses from '@/components/tenant/TenantExpenses';
+import TenantUtang from '@/components/tenant/TenantUtang';
+import { BranchModal, StoreDetailsModal } from '@/components/tenant/StoreEditors';
+import { useCanManage } from '@/components/ui';
 import RoleComparison from '@/components/RoleComparison';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
@@ -19,6 +25,10 @@ import { BILLING_BADGES } from '@/lib/format';
 const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'products', label: 'Products' },
+  { key: 'sales', label: 'Sales' },
+  { key: 'shifts', label: 'Shifts' },
+  { key: 'expenses', label: 'Expenses' },
+  { key: 'utang', label: 'Utang' },
   { key: 'billing', label: 'Billing' },
   { key: 'tax', label: 'Tax' },
 ];
@@ -78,6 +88,9 @@ export default function TenantDetailPage() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState('overview');
   const [policies, setPolicies] = useState(null);
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [editingBranch, setEditingBranch] = useState(null);
+  const canManage = useCanManage();
 
   useEffect(() => {
     api.getPolicies().then(setPolicies).catch(console.error);
@@ -208,6 +221,10 @@ export default function TenantDetailPage() {
       {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={branches} />}
       {tab === 'billing' && <TenantBilling data={data} policies={policies} onChanged={reloadTenant} />}
       {tab === 'tax' && <TenantTax tenant={tenant} onChanged={reloadTenant} />}
+      {tab === 'sales' && <TenantSales tenantId={tenant.id} branches={branches} />}
+      {tab === 'shifts' && <TenantShifts tenantId={tenant.id} branches={branches} />}
+      {tab === 'expenses' && <TenantExpenses tenantId={tenant.id} branches={branches} />}
+      {tab === 'utang' && <TenantUtang tenantId={tenant.id} branches={branches} />}
 
       {tab === 'overview' && (<>
         <div className="kpi-grid">
@@ -225,9 +242,13 @@ export default function TenantDetailPage() {
           <div className="card">
             <div className="card-header">
               <div className="card-title">Details</div>
+              {canManage && (
+                <button className="btn btn-ghost btn-sm" onClick={() => setEditingDetails(true)}>Edit</button>
+              )}
             </div>
             <div className="detail-grid" style={{ gridTemplateColumns: '1fr' }}>
               {[
+                { label: 'Store name', value: tenant.business_name },
                 { label: 'Owner email', value: tenant.owner_email || '—' },
                 { label: 'Phone', value: tenant.phone || '—' },
                 { label: 'Address', value: tenant.address || '—' },
@@ -259,7 +280,12 @@ export default function TenantDetailPage() {
               <div className="card-title">Branches</div>
               <div className="card-subtitle">Open a branch to see and change its products, prices and stock.</div>
             </div>
-            <span className="muted">{branches.filter((b) => b.is_active).length} open of {branches.length}</span>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <span className="muted">{branches.filter((b) => b.is_active).length} open of {branches.length}</span>
+              {canManage && (
+                <button className="btn btn-primary btn-sm" onClick={() => setEditingBranch('new')}>Add branch</button>
+              )}
+            </div>
           </div>
           <div className="table-wrapper">
             <table>
@@ -305,7 +331,18 @@ export default function TenantDetailPage() {
                     <td className="num">{formatCurrency(b.total_revenue)}</td>
                     <td className="muted">{formatDateTime(b.last_sync_at)}</td>
                     <td className="muted">{formatDate(b.created_at)}</td>
-                    <td className="num"><Icon name="chevronRight" /></td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                      {canManage && (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          style={{ marginRight: 6 }}
+                          onClick={(event) => { event.stopPropagation(); setEditingBranch(b); }}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <Icon name="chevronRight" />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -317,6 +354,18 @@ export default function TenantDetailPage() {
 
         <RoleComparison collapsible />
       </>)}
+
+      {editingDetails && (
+        <StoreDetailsModal tenant={tenant} onClose={() => setEditingDetails(false)} onSaved={reloadTenant} />
+      )}
+      {editingBranch && (
+        <BranchModal
+          tenantId={tenant.id}
+          branch={editingBranch === 'new' ? null : editingBranch}
+          onClose={() => setEditingBranch(null)}
+          onSaved={reloadTenant}
+        />
+      )}
 
       {showDelete && (
         <DeleteStoreModal

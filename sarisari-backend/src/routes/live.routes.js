@@ -11,7 +11,14 @@ const {
   isUuid,
   resolveBranchScope,
 } = require('../services/branch-scope');
-const { itemsForEntries, openCredits, saveCreditItems } = require('../services/utang-items');
+const { saveCreditItems } = require('../services/utang-items');
+const {
+  customerHistory,
+  customerRows,
+  forceCloseShift,
+  receivables,
+  shiftHistory,
+} = require('../services/store-records.service');
 const {
   LOW_STOCK,
   canonicalProductId,
@@ -335,22 +342,6 @@ router.post(
 );
 
 // ── Pull ────────────────────────────────────────────────────────────────────
-
-async function customerRows(where, params) {
-  const result = await pool.query(
-    `SELECT c.id, c.branch_id, c.name, c.contact, c.note, c.credit_limit::float, c.is_archived,
-            c.created_at, c.updated_at, c.seq,
-            COALESCE(SUM(CASE WHEN e.entry_type = 'credit' THEN e.amount ELSE -e.amount END), 0)::float AS balance,
-            MAX(e.occurred_at) AS last_activity_at,
-            MAX(e.occurred_at) FILTER (WHERE e.entry_type = 'payment') AS last_payment_at
-     FROM credit_customers c
-     LEFT JOIN credit_entries e ON e.customer_id = c.id
-     WHERE ${where}
-     GROUP BY c.id`,
-    params
-  );
-  return result.rows;
-}
 
 /** A cashier's shift, or a manager's (the owner selling counts as a manager). */
 const shiftKindFor = (user) => (['owner', 'manager'].includes(user.role) ? 'manager' : 'cashier');
@@ -706,26 +697,14 @@ router.post(
     if (phoneLost && req.user.role !== 'owner') {
       throw httpError(403, 'Only the owner can close a shift without its selling phone.');
     }
-    const given = text(req.body?.reason, 300);
     const closer = req.user.role === 'owner' ? 'the owner' : (req.user.full_name || 'the manager');
-    const reason = phoneLost
-      ? `Closed by ${closer} without the selling phone (lost or not working)${given ? `: ${given}` : ''}`
-      : given || `Closed by ${closer}`;
-    const result = await pool.query(
-      `UPDATE shifts SET status = 'closed', ended_at = NOW(), closed_by = $2, close_reason = $3,
-              lost_device = CASE WHEN $4 THEN selling_device ELSE lost_device END,
-              selling_device = CASE WHEN $4 THEN NULL ELSE selling_device END,
-              updated_at = NOW(), seq = nextval('live_change_seq')
-       WHERE id = $1 AND status = 'open' AND ($4 OR selling_device IS NULL) RETURNING *`,
-      [shift.id, req.user.id, reason, phoneLost]
-    );
-    if (!result.rowCount) {
-      const error = httpError(409, `${shift.cashier_name || 'The cashier'}'s phone still has checkout. `
-        + 'End the shift on that phone, or hand over checkout there first.');
-      error.code = 'SELLING_PHONE';
-      throw error;
-    }
-    res.json({ shift: shiftOut(result.rows[0]) });
+    const row = await forceCloseShift(shift, {
+      closedBy: req.user.id,
+      closer,
+      reason: text(req.body?.reason, 300),
+      phoneLost,
+    });
+    res.json({ shift: shiftOut(row) });
   })
 );
 
@@ -736,45 +715,7 @@ router.get(
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     // Dates are Philippine dates; the default is the last 14 days.
-    const manilaToday = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-    const end = req.query.endDate ? String(req.query.endDate).slice(0, 10) : manilaToday;
-    const start = req.query.startDate
-      ? String(req.query.startDate).slice(0, 10)
-      : new Date(Date.parse(`${end}T00:00:00Z`) - 13 * 86400000).toISOString().slice(0, 10);
-    const params = [req.tenantId, start, end];
-    let branchFilter = '';
-    if (req.branchScope) {
-      params.push(req.branchScope);
-      branchFilter = `AND s.branch_id = $${params.length}`;
-    }
-    const result = await pool.query(
-      `SELECT s.id, s.branch_id, b.name AS branch_name, s.user_id, s.cashier_name, s.status,
-              s.opening_cash::float, s.started_at, s.ended_at, s.transaction_count,
-              s.sales_total::float, s.cash_sales::float, s.gcash_sales::float, s.credit_sales::float,
-              s.credit_collected_cash::float, s.cash_expenses::float, s.expected_cash::float,
-              s.counted_cash::float, s.cash_difference::float, s.notes, s.close_reason,
-              s.shift_kind, s.totals_updated_at, s.selling_device IS NOT NULL AS selling,
-              closer.full_name AS closed_by_name
-       FROM shifts s
-       JOIN branches b ON b.id = s.branch_id
-       LEFT JOIN users closer ON closer.id = s.closed_by
-       WHERE s.tenant_id = $1 ${branchFilter}
-         AND (s.status = 'open' OR (s.started_at AT TIME ZONE 'Asia/Manila')::date BETWEEN $2 AND $3)
-       ORDER BY (s.status = 'open') DESC, s.started_at DESC
-       LIMIT 200`,
-      params
-    );
-    const closed = result.rows.filter((s) => s.status === 'closed' && s.counted_cash !== null);
-    res.json({
-      period: { startDate: start, endDate: end },
-      shifts: result.rows,
-      totals: {
-        shifts: result.rows.length,
-        open: result.rows.filter((s) => s.status === 'open').length,
-        short: money(closed.filter((s) => s.cash_difference < 0).reduce((sum, s) => sum + s.cash_difference, 0)),
-        over: money(closed.filter((s) => s.cash_difference > 0).reduce((sum, s) => sum + s.cash_difference, 0)),
-      },
-    });
+    res.json(await shiftHistory(req.tenantId, req.branchScope, req.query));
   })
 );
 
@@ -1011,45 +952,7 @@ router.get(
   requireRole('owner', 'manager'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
-    const params = [req.tenantId];
-    let where = 'c.tenant_id = $1';
-    if (req.branchScope) {
-      params.push(req.branchScope);
-      where += ` AND c.branch_id = $${params.length}`;
-    }
-    const rows = await customerRows(where, params);
-    const branches = await pool.query('SELECT id, name FROM branches WHERE tenant_id = $1', [req.tenantId]);
-    const branchName = Object.fromEntries(branches.rows.map((b) => [b.id, b.name]));
-    const customers = rows
-      .filter((c) => !c.is_archived || c.balance !== 0)
-      .map((c) => ({
-        ...c,
-        branch_name: branchName[c.branch_id],
-        days_since_payment: c.last_payment_at
-          ? Math.floor((Date.now() - new Date(c.last_payment_at)) / 86400000)
-          : null,
-      }))
-      .sort((a, b) => b.balance - a.balance || a.name.localeCompare(b.name));
-    const owing = customers.filter((c) => c.balance > 0);
-
-    const month = await pool.query(
-      `SELECT COALESCE(SUM(amount) FILTER (WHERE entry_type = 'credit'), 0)::float AS given,
-              COALESCE(SUM(amount) FILTER (WHERE entry_type = 'payment'), 0)::float AS collected
-       FROM credit_entries
-       WHERE tenant_id = $1 ${req.branchScope ? 'AND branch_id = $2' : ''}
-         AND occurred_at >= DATE_TRUNC('month', NOW())`,
-      req.branchScope ? [req.tenantId, req.branchScope] : [req.tenantId]
-    );
-    res.json({
-      customers,
-      totals: {
-        outstanding: money(owing.reduce((s, c) => s + c.balance, 0)),
-        customersOwing: owing.length,
-        overLimit: owing.filter((c) => c.credit_limit && c.balance > c.credit_limit).length,
-        givenThisMonth: month.rows[0].given,
-        collectedThisMonth: month.rows[0].collected,
-      },
-    });
+    res.json(await receivables(req.tenantId, req.branchScope));
   })
 );
 
@@ -1065,23 +968,7 @@ router.get(
       const own = req.user.branch_id || (await getMainBranchId(req.tenantId));
       if (customer.branch_id !== own) throw httpError(403, 'That customer is in another branch.');
     }
-    const branch = await pool.query('SELECT name FROM branches WHERE id = $1', [customer.branch_id]);
-    customer.branch_name = branch.rows[0]?.name || null;
-    const entries = await pool.query(
-      `SELECT id, entry_type, amount::float, payment_method, reference, note, cashier_name, occurred_at
-       FROM credit_entries WHERE customer_id = $1 ORDER BY occurred_at DESC`,
-      [customer.id]
-    );
-    // Each credit entry carries its products; `unpaid` says how much of it is
-    // still owed, matching payments to the oldest utang first.
-    const items = await itemsForEntries(pool, req.tenantId, entries.rows);
-    const unpaid = new Map(openCredits(entries.rows).map((c) => [c.entry.id, c.remaining]));
-    const out = entries.rows.slice(0, 200).map((e) => (
-      e.entry_type === 'credit'
-        ? { ...e, items: items.get(e.id) || [], unpaid: unpaid.get(e.id) || 0 }
-        : e
-    ));
-    res.json({ customer, entries: out });
+    res.json(await customerHistory(req.tenantId, customer));
   })
 );
 

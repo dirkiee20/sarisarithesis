@@ -398,6 +398,12 @@ async function ensureAdminSchema() {
       sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // An expense an admin recorded or corrected from the admin web: who, so
+  // the owner app and the admin web show "RetailPro team" for it.
+  await pool.query(`
+    ALTER TABLE expenses
+      ADD COLUMN IF NOT EXISTS recorded_by_admin UUID REFERENCES platform_admins(id) ON DELETE SET NULL
+  `);
   // Notices and announcements sent by email and push. Rows that existed
   // before delivery was added count as delivered, so nothing old is sent.
   const delivered = await pool.query(

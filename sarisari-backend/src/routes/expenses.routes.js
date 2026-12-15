@@ -4,6 +4,7 @@ const pool = require('../config/database');
 const { authenticate, requireRole } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { findBranch, resolveBranchScope } = require('../services/branch-scope');
+const { ADMIN_ACTOR_LABEL } = require('../services/live-catalog');
 
 const router = express.Router();
 router.use(authenticate);
@@ -67,14 +68,17 @@ router.get(
       `SELECT COUNT(*) FROM expenses e ${whereClause}`, params
     );
     const expResult = await pool.query(
-      `SELECT e.*, u.full_name AS recorded_by_name, b.name AS branch_name
+      // An expense an admin recorded or corrected shows as the RetailPro team's.
+      `SELECT e.*,
+              COALESCE(u.full_name, CASE WHEN e.recorded_by_admin IS NOT NULL THEN $${paramIndex + 2}::text END) AS recorded_by_name,
+              b.name AS branch_name
        FROM expenses e
        LEFT JOIN users u ON u.id = e.recorded_by
        LEFT JOIN branches b ON b.id = e.branch_id
        ${whereClause}
        ORDER BY e.expense_date DESC
        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
-      [...params, parseInt(limit), offset]
+      [...params, parseInt(limit), offset, ADMIN_ACTOR_LABEL]
     );
 
     const total = parseInt(countResult.rows[0].count);
