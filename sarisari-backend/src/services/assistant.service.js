@@ -23,8 +23,12 @@ const { checkAnswer, ONLY_STORE_DATA, NOT_IN_DATA } = require('./assistant-groun
  *                       Responses API; "chat" is for OpenAI-compatible
  *                       servers that only have /chat/completions.
  *
- * If the AI model can't answer (not set up, rejected, unreachable), utang
- * questions are still answered straight from the store's data.
+ * The rule-based assistant goes first: utang questions it understands (who
+ * owes the most, a named customer's balance) are answered straight from the
+ * store's data with no AI model. The model is only the backup for what the
+ * rules can't answer, and its answer is checked against the data
+ * (assistant-grounding.js). If the model fails, utang questions still get
+ * the rule-based answer.
  *   ASSISTANT_DAILY_LIMIT   questions per store per day (default 200)
  */
 
@@ -398,8 +402,17 @@ async function askScripted(ctx, question, _history, collected) {
 async function ask(ctx, { question, history } = {}) {
   const q = String(question || '').trim().slice(0, MAX_QUESTION);
   if (!q) throw httpError(400, 'Ask a question.');
+  const p = provider();
+
+  // The rule-based assistant answers first. The AI model is only the backup
+  // for questions the rules can't answer.
+  if (p !== 'scripted') {
+    const fromRules = await answerFromData(ctx, q, { strict: true });
+    if (fromRules) return fromRules;
+  }
+
   if (!isConfigured()) {
-    const fromData = await answerFromData(ctx, q);
+    const fromData = await answerFromData(ctx, q, { strict: false });
     if (fromData) return fromData;
     throw httpError(503, 'The smart assistant is not set up on the server yet.', { notConfigured: true });
   }
@@ -408,7 +421,6 @@ async function ask(ctx, { question, history } = {}) {
   }
 
   const collected = { cards: [], actions: [], tools: [], toolOutputs: [], model: null };
-  const p = provider();
   const run = p === 'scripted' ? askScripted : p === 'openai' ? askOpenAI : askClaude;
   const started = Date.now();
   const turns = cleanHistory(history);
@@ -416,12 +428,11 @@ async function ask(ctx, { question, history } = {}) {
   try {
     modelAnswer = await run(ctx, q, turns, collected);
   } catch (err) {
-    // The AI model failed. Utang questions can still be answered from the
-    // store's own data, so the app isn't left without an answer.
-    if (!err.statusCode || err.statusCode < 500) throw err;
-    const fromData = await answerFromData(ctx, q);
+    // The AI model failed. An utang question the rules passed on (like what
+    // a customer took) still gets the customer's balance from the data.
+    if (!err.statusCode || err.statusCode < 500 || p === 'scripted') throw err;
+    const fromData = await answerFromData(ctx, q, { strict: false });
     if (!fromData) throw err;
-    await logUsage(ctx, { tools: fromData.tools, model: null, ms: Date.now() - started, role: ctx.user.role, fallback: 'store_data' });
     return fromData;
   }
 
@@ -454,9 +465,9 @@ async function ask(ctx, { question, history } = {}) {
   };
 }
 
-/** An utang answer straight from the store's data, with no AI model. */
-async function answerFromData(ctx, question) {
-  const reply = await utangFromData(ctx, question);
+/** A rule-based answer straight from the store's data, with no AI model. */
+async function answerFromData(ctx, question, options) {
+  const reply = await utangFromData(ctx, question, options);
   if (!reply) return null;
   return {
     answer: reply.answer,
@@ -464,7 +475,7 @@ async function answerFromData(ctx, question) {
     actions: [],
     tools: reply.tools,
     asOf: new Date().toISOString(),
-    provider: 'store_data',
+    provider: 'rules',
     model: null,
   };
 }

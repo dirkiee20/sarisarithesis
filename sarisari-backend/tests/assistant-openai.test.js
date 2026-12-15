@@ -1,5 +1,5 @@
-// The store assistant on OpenAI (ChatGPT), and utang answers when the AI
-// model fails. OpenAI is replaced by a local stand-in for its Responses API,
+// The store assistant: the rule-based answers go first, and OpenAI
+// (ChatGPT) is only the backup, limited to the store's data. OpenAI is replaced by a local stand-in for its Responses API,
 // so these tests check what the server sends and how it reads the reply
 // without calling a real AI service.
 const test = require('node:test');
@@ -87,32 +87,51 @@ test('status says the assistant runs on OpenAI and which model', async () => {
   assert.equal(res.data.model, 'gpt-test');
 });
 
-test('"Who owes the most utang?" goes to OpenAI\'s Responses API with the store\'s tools', async () => {
+test('rules answer first: "Who owes the most utang?" is answered from the data without OpenAI', async () => {
+  const res = await ask('Who owes the most utang?');
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.provider, 'rules');
+  assert.equal(res.data.model, null);
+  assert.equal(res.data.answer, 'Maria Santos owes the most utang: ₱150.00. 2 customers owe ₱210.00 in total. 1 is over their limit.');
+  assert.equal(res.data.cards[0].type, 'customer_list');
+  assert.equal(res.data.cards[0].rows.length, 2);
+  assert.equal(requests.length, 0);
+});
+
+test('rules answer first: a named customer\'s utang, in Filipino', async () => {
+  const res = await ask('Magkano utang ni Nena?');
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.provider, 'rules');
+  assert.match(res.data.answer, /^Aling Nena Cruz owes ₱60\.00\. Their last payment was ₱20\.00 on \d{4}-\d{2}-\d{2}\.$/);
+  assert.equal(res.data.cards[0].type, 'customer_utang');
+  assert.equal(res.data.cards[0].balance, 60);
+  assert.equal(requests.length, 0);
+});
+
+test('OpenAI is the backup: a question the rules can\'t answer goes to the Responses API with the store\'s tools', async () => {
   replies = [
     {
       body: {
         model: 'gpt-test-2026',
         output: [
           { id: 'rs_1', type: 'reasoning', summary: [], encrypted_content: 'secret-reasoning' },
-          { id: 'fc_1', type: 'function_call', call_id: 'call_1', name: 'list_customers_owing', arguments: '{"sort":"balance","limit":5}' },
+          { id: 'fc_1', type: 'function_call', call_id: 'call_1', name: 'find_customers', arguments: '{"name":"nena"}' },
         ],
       },
     },
     {
       body: {
         model: 'gpt-test-2026',
-        output: [{ id: 'msg_1', type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Maria Santos owes the most: ₱150.00.' }] }],
+        output: [{ id: 'msg_1', type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Aling Nena Cruz owes ₱60.00.' }] }],
       },
     },
   ];
-  const res = await ask('Who owes the most utang?');
+  const res = await ask('What did Nena take on utang?');
   assert.equal(res.status, 200, JSON.stringify(res.data));
-  assert.equal(res.data.answer, 'Maria Santos owes the most: ₱150.00.');
+  assert.equal(res.data.answer, 'Aling Nena Cruz owes ₱60.00.');
   assert.equal(res.data.provider, 'openai');
   assert.equal(res.data.model, 'gpt-test-2026');
-  assert.deepEqual(res.data.tools, ['list_customers_owing']);
-  assert.equal(res.data.cards[0].type, 'customer_list');
-  assert.equal(res.data.cards[0].rows[0].name, 'Maria Santos');
+  assert.deepEqual(res.data.tools, ['find_customers']);
 
   assert.equal(requests.length, 2);
   const [first, second] = requests;
@@ -121,12 +140,12 @@ test('"Who owes the most utang?" goes to OpenAI\'s Responses API with the store\
   assert.equal(first.body.model, 'gpt-test');
   assert.equal(first.body.store, false);
   assert.deepEqual(first.body.include, ['reasoning.encrypted_content']);
-  assert.match(first.body.instructions, /RetailPro/);
+  assert.match(first.body.instructions, /Answer only from what the tools return/);
   assert.equal(first.body.reasoning_effort, undefined);
-  const tool = first.body.tools.find((t) => t.name === 'list_customers_owing');
+  const tool = first.body.tools.find((t) => t.name === 'find_customers');
   assert.equal(tool.type, 'function');
   assert.equal(tool.parameters.type, 'object');
-  assert.deepEqual(first.body.input.at(-1), { role: 'user', content: 'Who owes the most utang?' });
+  assert.deepEqual(first.body.input.at(-1), { role: 'user', content: 'What did Nena take on utang?' });
 
   // The model's reasoning and call go back with the tool's result.
   const input = second.body.input;
@@ -134,29 +153,38 @@ test('"Who owes the most utang?" goes to OpenAI\'s Responses API with the store\
   assert.ok(input.some((i) => i.type === 'function_call' && i.call_id === 'call_1'));
   const result = input.find((i) => i.type === 'function_call_output');
   assert.equal(result.call_id, 'call_1');
-  const data = JSON.parse(result.output);
-  assert.equal(data.customers[0].name, 'Maria Santos');
-  assert.equal(data.customers[0].balance, 150);
+  assert.equal(JSON.parse(result.output).matches[0].name, 'Aling Nena Cruz');
 });
 
-test('when OpenAI rejects the request, "who owes the most utang" is answered from the store\'s data', async () => {
-  replies = [REJECTED];
-  const res = await ask('Who owes the most utang?');
+test('OpenAI answers only from store data: a general-knowledge answer is replaced', async () => {
+  replies = [{
+    body: { model: 'gpt-test', output: [{ type: 'message', content: [{ type: 'output_text', text: 'The capital of the Philippines is Manila, with 1.8 million people.' }] }] },
+  }];
+  const res = await ask('What is the capital of the Philippines?');
   assert.equal(res.status, 200, JSON.stringify(res.data));
-  assert.equal(res.data.provider, 'store_data');
-  assert.equal(res.data.answer, 'Maria Santos owes the most utang: ₱150.00. 2 customers owe ₱210.00 in total. 1 is over their limit.');
+  assert.equal(res.data.provider, 'openai');
+  assert.equal(res.data.answer, "I can only answer questions about your store's data, like sales, stock, utang and expenses.");
+});
+
+test('OpenAI answers only from store data: a number the data doesn\'t have is replaced', async () => {
+  replies = [
+    { body: { model: 'gpt-test', output: [{ type: 'function_call', call_id: 'c1', name: 'list_customers_owing', arguments: '{"sort":"longest_unpaid"}' }] } },
+    { body: { model: 'gpt-test', output: [{ type: 'message', content: [{ type: 'output_text', text: 'Maria Santos owes ₱999.00 and has not paid in 45 days.' }] }] } },
+  ];
+  const res = await ask('Who has not paid their utang for the longest time?');
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.provider, 'openai');
+  assert.equal(res.data.answer, "Here is what your store's data shows.");
   assert.equal(res.data.cards[0].type, 'customer_list');
-  assert.equal(res.data.cards[0].rows.length, 2);
 });
 
-test('when OpenAI fails, a named customer\'s utang is answered from the store\'s data', async () => {
-  replies = [{ status: 500, body: { error: { message: 'server error' } } }];
-  const res = await ask('Magkano utang ni Nena?');
+test('when OpenAI fails, an utang question it was asked still gets the balance from the data', async () => {
+  replies = [REJECTED];
+  const res = await ask('What did Nena take on utang?');
   assert.equal(res.status, 200, JSON.stringify(res.data));
-  assert.equal(res.data.provider, 'store_data');
-  assert.match(res.data.answer, /^Aling Nena Cruz owes ₱60\.00\. Their last payment was ₱20\.00 on \d{4}-\d{2}-\d{2}\.$/);
-  assert.equal(res.data.cards[0].type, 'customer_utang');
-  assert.equal(res.data.cards[0].balance, 60);
+  assert.equal(res.data.provider, 'rules');
+  assert.match(res.data.answer, /^Aling Nena Cruz owes ₱60\.00\./);
+  assert.equal(requests.length, 1);
 });
 
 test('when OpenAI fails, other questions still say the assistant is unavailable', async () => {

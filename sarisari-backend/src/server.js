@@ -286,7 +286,7 @@ async function startServer() {
     `Store assistant: ${
       storeAssistant.isConfigured()
         ? `${{ openai: 'OpenAI', claude: 'Claude' }[storeAssistant.provider()] || storeAssistant.provider()} (${storeAssistant.modelName()})`
-        : 'no AI key set; utang questions answered from store data'
+        : 'rule-based only (no AI key set)'
     }`
   );
   console.log('Available endpoints:');
