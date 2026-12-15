@@ -1,9 +1,11 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sarisari_pro/core/api_client.dart';
 import 'package:sarisari_pro/data/models/product_model.dart';
@@ -83,7 +85,33 @@ class _FakeRecognitionService extends StockRecognitionService {
   }
 }
 
+/// google_fonts looks for Inter in the app's assets before downloading it;
+/// tests cannot download, so serve it (as Roboto from the Flutter SDK).
+void _serveInterFont() {
+  const weights = ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black'];
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '';
+  final font = File('$root/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf');
+  final bytes = font.existsSync() ? font.readAsBytesSync() : Uint8List(0);
+  final manifest = {
+    for (final w in weights) 'fonts/Inter-$w.ttf': [{'asset': 'fonts/Inter-$w.ttf'}],
+  };
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (message) async {
+    final key = Uri.decodeFull(utf8.decode(message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes)));
+    if (key == 'AssetManifest.bin') return const StandardMessageCodec().encodeMessage(manifest);
+    if (key.startsWith('fonts/Inter-')) return ByteData.sublistView(bytes);
+    return null;
+  });
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // No font downloads in tests: a late font load relayouts after the test ends.
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    _serveInterFont();
+    rootBundle.clear();
+  });
+
   group('StockRecognitionService', () {
     setUp(() {
       SharedPreferences.setMockInitialValues({'auth_token': 'token-123'});
@@ -304,6 +332,8 @@ void main() {
 
       expect(find.text('No products from your list were found'), findsOneWidget);
       await tester.scrollUntilVisible(find.byKey(const Key('add-unmatched-0')), 200);
+      await tester.ensureVisible(find.byKey(const Key('add-unmatched-0')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add-unmatched-0')));
       await tester.pumpAndSettle();
 
@@ -344,7 +374,12 @@ void main() {
       await pumpScreen(tester, products: products, recognizer: recognizer);
       expect(find.text('Part of the shelf is cut off.'), findsOneWidget);
 
-      await tester.tap(find.byType(Checkbox).at(1));
+      // The bigger photo pushes the second line down, so scroll to it first.
+      final coke = find.ancestor(of: find.text('Coca-Cola Mismo'), matching: find.byType(Card));
+      await tester.scrollUntilVisible(find.text('Coca-Cola Mismo'), 200);
+      await tester.ensureVisible(coke);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: coke, matching: find.byType(Checkbox)));
       await tester.pump();
       await tester.tap(find.text('Add 2 to stock (1 item)'));
       await tester.pumpAndSettle();

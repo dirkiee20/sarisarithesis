@@ -11,6 +11,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:sarisari_pro/core/api_client.dart';
 import 'package:sarisari_pro/data/models/product_model.dart';
 import 'package:sarisari_pro/presentation/add_product_screen/add_product_screen.dart';
+import 'package:sarisari_pro/presentation/add_product_screen/widgets/stock_quantity_picker_widget.dart';
 import 'package:sarisari_pro/services/plan_service.dart';
 import 'package:sarisari_pro/services/product_scan_service.dart';
 import 'package:sarisari_pro/services/product_service.dart';
@@ -300,7 +301,8 @@ void main() {
       expect(find.textContaining('Pick a category and add the prices'), findsOneWidget);
       expect(find.text('Tap to change the photo'), findsOneWidget);
       expect(await _fieldText(tester, 'Enter product name'), "Nature's Spring Purified Drinking Water, 350 mL bottle");
-      expect(await _fieldText(tester, '0'), '2');
+      await tester.scrollUntilVisible(find.byType(StockQuantityPickerWidget), 200, scrollable: find.byType(Scrollable).first);
+      expect(tester.widget<StockQuantityPickerWidget>(find.byType(StockQuantityPickerWidget)).controller.text, '2');
       await _settleFonts(tester);
     });
 

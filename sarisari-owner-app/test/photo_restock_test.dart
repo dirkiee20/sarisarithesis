@@ -190,7 +190,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Added to your products with 1 in stock.'), findsOneWidget);
 
+    // Let late font loads finish before the tree goes away.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 30));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
   });
 }
