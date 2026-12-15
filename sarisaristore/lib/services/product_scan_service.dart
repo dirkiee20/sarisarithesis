@@ -226,11 +226,49 @@ class OnDeviceProductScanner implements ProductScanner {
       'The photo has more than one product; this is $name. Photograph one product at a time.';
 }
 
-/// Uses the trained model on the phone when one is bundled, otherwise the
-/// cloud (which needs an AI key on the server and uses a photo scan).
+/// Scan product with the trained model first. When the model finds none of
+/// its products, the photo goes to the cloud, which can read any packaging.
+/// Offline, or when the cloud can't read it, the model's answer stands.
+class ModelThenCloudProductScanner implements ProductScanner {
+  final ProductScanner model;
+  final ProductScanner cloud;
+
+  ModelThenCloudProductScanner({required this.model, required this.cloud});
+
+  @override
+  Future<ProductScanResult> scan({
+    required Uint8List imageBytes,
+    required String mediaType,
+    required List<String> categories,
+    required List<ProductModel> catalog,
+  }) async {
+    final local = await model.scan(
+      imageBytes: imageBytes,
+      mediaType: mediaType,
+      categories: categories,
+      catalog: catalog,
+    );
+    if (local.product != null) return local;
+    try {
+      return await cloud.scan(
+        imageBytes: imageBytes,
+        mediaType: mediaType,
+        categories: categories,
+        catalog: catalog,
+      );
+    } on StockRecognitionException {
+      return local;
+    }
+  }
+}
+
+/// Uses the trained model on the phone when one is bundled, with the cloud
+/// for photos it doesn't know; otherwise only the cloud (which needs an AI key
+/// on the server and uses a photo scan).
 Future<ProductScanner> resolveProductScanner() async {
-  if (await OnDeviceStockRecognizer.isModelBundled()) {
-    return OnDeviceProductScanner(await resolveStockRecognizer());
+  final model = await bundledOnDeviceRecognizer();
+  if (model != null) {
+    return ModelThenCloudProductScanner(model: OnDeviceProductScanner(model), cloud: ProductScanService());
   }
   return ProductScanService();
 }
