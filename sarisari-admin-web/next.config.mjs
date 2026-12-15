@@ -20,6 +20,9 @@ function getLocalDevOrigins() {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   allowedDevOrigins: getLocalDevOrigins(),
+  async redirects() {
+    return [{ source: '/subscribers/:path*', destination: '/tenants/:path*', permanent: false }];
+  },
   async rewrites() {
     return [
       {

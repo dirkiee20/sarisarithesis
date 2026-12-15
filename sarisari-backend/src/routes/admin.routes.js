@@ -157,6 +157,17 @@ router.get(
       params.push(status);
     }
 
+    const { billing } = req.query;
+    if (['active', 'upcoming', 'overdue'].includes(billing)) {
+      whereClause += " AND t.archived_at IS NULL AND t.subscription_tier <> 'free'";
+      if (billing === 'overdue') {
+        whereClause += " AND t.subscription_status IN ('active', 'suspended') AND t.next_due_date < CURRENT_DATE";
+      } else {
+        whereClause += " AND t.subscription_status = 'active'";
+        if (billing === 'upcoming') whereClause += ' AND t.next_due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30';
+      }
+    }
+    const byDueDate = billing === 'upcoming' || billing === 'overdue';
     const countResult = await pool.query(
       `SELECT COUNT(*) FROM tenants t ${whereClause}`, params
     );
@@ -181,7 +192,7 @@ router.get(
        LEFT JOIN v_store_summary_totals summary ON summary.tenant_id = t.id
        LEFT JOIN LATERAL (${latestInventoryAggregateSql('t.id')}) inventory ON TRUE
        ${whereClause}
-       ORDER BY t.created_at DESC
+       ORDER BY ${byDueDate ? 't.next_due_date ASC' : 't.created_at DESC'}, t.id
        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`,
       [...params, parseInt(limit), offset]
     );
@@ -307,7 +318,7 @@ router.get(
          FROM subscription_payments p
          LEFT JOIN payment_submissions s ON s.payment_id = p.id
          WHERE p.tenant_id = $1
-         ORDER BY p.paid_at DESC LIMIT 24`,
+         ORDER BY p.paid_at DESC LIMIT 50`,
         [req.params.id]
       ),
       pool.query(

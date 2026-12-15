@@ -61,7 +61,7 @@ export default function BranchProductsPage() {
     load();
   };
 
-  const parent = { href: `/tenants/${id}`, label: data?.store?.name || 'Store' };
+  const parent = { href: `/tenants/${id}?tab=branches`, label: data?.store?.name || 'Store' };
 
   if (loading) {
     return (
@@ -75,7 +75,7 @@ export default function BranchProductsPage() {
     return (
       <AppShell title="Branch" parent={parent}>
         <div className="error-banner">{error || 'Branch not found.'}</div>
-        <button className="btn btn-ghost" onClick={() => router.push(`/tenants/${id}`)}>Back to the store</button>
+        <button className="btn btn-ghost" onClick={() => router.push(`/tenants/${id}?tab=branches`)}>Back to the store</button>
       </AppShell>
     );
   }

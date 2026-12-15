@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import AppShell from '@/components/AppShell';
 import api from '@/lib/api';
 import Link from 'next/link';
+import { useCanManage } from '@/components/ui';
 import KpiCard from '@/components/KpiCard';
 import { BILLING_BADGES, formatCurrency, formatDate, formatNumber } from '@/lib/format';
 import PaymentSubmissions from '@/components/PaymentSubmissions';
@@ -16,6 +17,12 @@ const STATUS_COLORS = { active: 'badge-green', inactive: 'badge-gray', suspended
 
 
 export default function SubscriptionsPage() {
+  const canManage = useCanManage();
+  const [billing, setBilling] = useState('');
+  const [total, setTotal] = useState(0);
+  const [revision, setRevision] = useState(0);
+  const [error, setError] = useState('');
+  const [summaryError, setSummaryError] = useState('');
   const [tenants, setTenants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState(null);
@@ -25,23 +32,40 @@ export default function SubscriptionsPage() {
   const [change, setChange] = useState(null); // { tenant, tier }
   const terms = usePlanTerms();
 
-  const load = () =>
-    Promise.all([
-      api.getTenants({ limit: 100 }),
-      api.getPlatformStats(),
-      api.getPaymentSubmissions('pending'),
-    ])
-      .then(([t, s, p]) => {
-        setTenants(t.tenants || []);
+  const PAGE_SIZE = 15;
+  const load = () => setRevision((value) => value + 1);
+  useEffect(() => {
+    let cancelled = false;
+    setSummaryError('');
+    Promise.all([api.getPlatformStats(), api.getPaymentSubmissions('pending')])
+      .then(([s, p]) => {
+        if (cancelled) return;
         setStats(s.stats || {});
         setSubmissions(p.submissions || []);
       })
-      .catch(console.error)
-      .finally(() => setLoading(false));
+      .catch((err) => { if (!cancelled) setSummaryError(err.message); });
+    return () => { cancelled = true; };
+  }, [revision]);
 
   useEffect(() => {
-    load();
-  }, []);
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api.getTenants({ page, limit: PAGE_SIZE, search: search.trim(), billing });
+        if (cancelled) return;
+        setTenants(result.tenants);
+        setTotal(result.pagination.total);
+        if (page > 1 && !result.tenants.length) setPage(Math.max(result.pagination.totalPages, 1));
+      } catch (err) {
+        if (!cancelled) setError(err.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, search ? 300 : 0);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [page, search, billing, revision]);
 
   const priceOf = (tier) => terms?.plans?.[tier]?.monthlyPrice || 0;
   const estimatedMRR =
@@ -56,16 +80,11 @@ export default function SubscriptionsPage() {
     { label: 'Suspended', value: formatNumber(stats?.suspended_tenants), alert: Number(stats?.suspended_tenants) > 0, href: '/tenants?status=suspended' },
   ];
 
-  const PAGE_SIZE = 15;
-  const query = search.trim().toLowerCase();
-  const filtered = query
-    ? tenants.filter((t) => `${t.business_name} ${t.owner_email}`.toLowerCase().includes(query))
-    : tenants;
-  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
-  const visible = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
   return (
-    <AppShell title="Subscriptions">
+    <AppShell title="Subscriptions" actions={
+      <Link href="/reports?type=subscriptions" className="btn btn-ghost btn-sm">Payment history</Link>
+    }>
+      {summaryError && <div className="error-banner">{summaryError}</div>}
       <div className="kpi-grid">
         {kpis.map((kpi) => <KpiCard key={kpi.label} {...kpi} />)}
       </div>
@@ -73,9 +92,15 @@ export default function SubscriptionsPage() {
       <PaymentSubmissions submissions={submissions} onChanged={load} />
 
       <div className="card flush">
-        <div className="card-header" style={{ paddingBottom: 14 }}>
-          <div className="card-title">All subscriptions</div>
-          <div className="search-bar" style={{ width: 280 }}>
+        <div className="card-header" style={{ paddingBottom: 14, flexWrap: 'wrap' }}>
+          <select className="form-select" aria-label="Billing filter" style={{ width: 240 }}
+            value={billing} onChange={(e) => { setBilling(e.target.value); setPage(1); }}>
+            <option value="">All subscriptions</option>
+            <option value="active">Active paid plans</option>
+            <option value="upcoming">Renewals due within 30 days</option>
+            <option value="overdue">Past due</option>
+          </select>
+          <div className="search-bar" style={{ width: 280, maxWidth: '100%' }}>
             <span className="search-icon"><Icon name="search" size={15} /></span>
             <input
               type="text"
@@ -86,6 +111,7 @@ export default function SubscriptionsPage() {
           </div>
         </div>
 
+        {error && <div className="error-banner">{error}</div>}
         <div className="table-wrapper">
           <table>
             <thead>
@@ -106,13 +132,15 @@ export default function SubscriptionsPage() {
                     <div className="spinner" style={{ margin: '0 auto' }} />
                   </td>
                 </tr>
+              ) : error ? null : tenants.length === 0 ? (
+                <tr><td colSpan={7} className="muted">No subscriptions match.</td></tr>
               ) : (
-                visible.map((t) => {
+                tenants.map((t) => {
                   const price = priceOf(t.subscription_tier);
                   return (
                     <tr key={t.id}>
                       <td>
-                        <Link href={`/tenants/${t.id}`} className="cell-title">{t.business_name}</Link>
+                        <Link href={`/tenants/${t.id}?tab=billing`} className="cell-title">{t.business_name}</Link>
                         <div className="cell-sub">{t.owner_email}</div>
                       </td>
                       <td><span className={`badge ${TIER_COLORS[t.subscription_tier]}`}>{t.subscription_tier}</span></td>
@@ -121,11 +149,14 @@ export default function SubscriptionsPage() {
                         {t.billing ? (
                           <span className={`badge plain ${BILLING_BADGES[t.billing.state] || 'badge-gray'}`}>{t.billing.label}</span>
                         ) : <span className="muted">—</span>}
+                        {t.billing?.nextDueDate && <div className="cell-sub">Due {formatDate(t.billing.nextDueDate)}</div>}
                       </td>
                       <td className="num">{price > 0 ? formatCurrency(price, { decimals: 0 }) : <span className="muted">—</span>}</td>
                       <td className="muted">{formatDate(t.created_at)}</td>
                       <td>
-                        <TierQuickChange tenant={t} onPick={(tier) => setChange({ tenant: t, tier })} />
+                        {canManage && !t.archived_at
+                          ? <TierQuickChange tenant={t} onPick={(tier) => setChange({ tenant: t, tier })} />
+                          : t.archived_at ? 'Archived' : '—'}
                       </td>
                     </tr>
                   );
@@ -134,7 +165,7 @@ export default function SubscriptionsPage() {
             </tbody>
           </table>
         </div>
-        <Pagination page={page} pageSize={PAGE_SIZE} total={filtered.length} totalPages={totalPages} onPage={setPage} />
+        <Pagination page={page} pageSize={PAGE_SIZE} total={total} totalPages={Math.ceil(total / PAGE_SIZE)} onPage={setPage} />
       </div>
 
       {change && (
