@@ -122,10 +122,19 @@ async function ensureLiveSchema() {
   // The selling phone of a shift the owner closed because that phone was lost
   // or not working; its unsent sales are still taken when it comes back.
   await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS lost_device UUID');
+  // Each open shift has one selling phone. Only updated manager clients
+  // that obtain approval before each local sale may share a branch.
+  await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS online_checkout BOOLEAN NOT NULL DEFAULT FALSE');
+  await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS checkout_seen_at TIMESTAMPTZ');
   await pool.query(`
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_branch_seller
-    ON shifts(branch_id) WHERE status = 'open' AND selling_device IS NOT NULL
+    CREATE TABLE IF NOT EXISTS shift_sale_approvals (
+      shift_id UUID NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+      device_id UUID NOT NULL,
+      item_id UUID NOT NULL,
+      PRIMARY KEY (shift_id, device_id, item_id)
+    )
   `);
+  await pool.query('DROP INDEX IF EXISTS idx_branch_seller');
   // Running totals the phone on shift reports, so a manager or the owner can
   // see an open shift's sales before it ends.
   await pool.query('ALTER TABLE shifts ADD COLUMN IF NOT EXISTS totals_updated_at TIMESTAMPTZ');

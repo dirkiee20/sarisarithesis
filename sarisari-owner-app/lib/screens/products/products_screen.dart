@@ -43,10 +43,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Timer? _timer;
+  int _request = 0;
 
   bool get _hasLiveStock => _products.any((p) => p['liveId'] != null);
 
   Future<void> _loadProducts({bool quiet = false}) async {
+    final request = ++_request;
     if (!quiet) {
       setState(() {
         _loading = true;
@@ -56,16 +58,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     try {
       final products = await _dataService.loadProducts();
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _products = products;
+        _error = null;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
-      if (quiet && _products.isNotEmpty) return;
+      if (!mounted || request != _request) return;
+      if (quiet && !_loading && _products.isNotEmpty) return;
       setState(() {
-        _error = 'Unable to load product summaries.';
+        _error = 'Unable to load products.';
         _loading = false;
       });
     }
@@ -128,6 +131,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         actions: [
+          IconButton(
+            tooltip: 'Refresh products',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loading ? null : () => _loadProducts(),
+          ),
           BranchSwitcher(onChanged: _loadProducts),
           const SizedBox(width: 12),
         ],

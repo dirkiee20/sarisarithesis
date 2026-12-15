@@ -19,6 +19,7 @@ class TransactionRepository {
     List<TransactionItemModel> items, {
     LiveContext? live,
     String? shiftId,
+    Future<void> Function(List<String>)? approveSale,
     String? customerId,
   }) async {
     final db = await _dbHelper.database;
@@ -27,10 +28,12 @@ class TransactionRepository {
       // The same transaction locks the register through the inventory write
       // and outbox inserts. A handover either precedes or follows all of it.
       String? deviceId;
+      bool solo = false;
       if (live != null) {
         final register = await txn.query('checkout_device',
-            columns: ['device'], where: 'id = 1 AND selling_shift = ?', whereArgs: [shiftId]);
+            columns: ['device', 'mode'], where: "id = 1 AND selling_shift = ? AND mode IN ('active','solo')", whereArgs: [shiftId]);
         if (register.isEmpty) throw Exception('Checkout has moved. Take checkout before selling.');
+        solo = register.single['mode'] == 'solo';
         deviceId = register.single['device'] as String;
       }
       double totalAmount = 0;
@@ -136,14 +139,17 @@ class TransactionRepository {
         whereArgs: [transactionId],
       );
 
+      final saleIds = <String>[];
       if (live != null) {
         final now = DateTime.now().toIso8601String();
         for (final item in resolvedItems) {
+          final movementId = newLiveId();
+          saleIds.add(movementId);
           await Outbox.add(
             txn,
             'movement',
             {
-              'id': newLiveId(),
+              'id': movementId,
               'productId': await Outbox.serverIdFor(txn, item.productId),
               'delta': -item.quantity,
               'reason': 'sale',
@@ -170,11 +176,14 @@ class TransactionRepository {
               'subtotal': item.subtotal,
             });
           }
+          final creditId = newLiveId();
+          saleIds.add(creditId);
           await UtangService().addCredit(
             customerId!,
             owed,
             reference: transaction.transactionNumber,
             items: lines,
+            entryId: creditId,
             sellingDevice: deviceId,
             sellingShift: shiftId,
             executor: txn,
@@ -183,6 +192,8 @@ class TransactionRepository {
         }
       }
 
+      // A refusal rolls back the receipt, inventory, utang and queue together.
+      if (!solo && approveSale != null) await approveSale(saleIds);
       return transactionId;
     });
   }

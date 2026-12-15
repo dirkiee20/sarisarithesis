@@ -250,9 +250,9 @@ class _Taken extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               shift.isManagerShift
-                  ? 'One manager at a time, alongside one cashier, and only one of you takes sales at a time. Ask ${shift.cashierName} to end their shift '
+                  ? 'One manager can be on shift at a time. Ask ${shift.cashierName} to end their shift '
                       'so you can take over, or ask the owner to close it.'
-                  : 'One cashier at a time, alongside one manager, and only one of you takes sales at a time. Ask ${shift.cashierName} to end their shift '
+                  : 'One cashier can be on shift at a time. Ask ${shift.cashierName} to end their shift '
                       'so you can take over, or ask a manager or the owner to close it.',
               textAlign: TextAlign.center,
               style: GoogleFonts.inter(height: 1.45),
@@ -365,7 +365,7 @@ class _OnShiftState extends State<_OnShift> {
         ),
         const SizedBox(height: 16),
         ListenableBuilder(
-          listenable: ShiftService.instance,
+          listenable: Listenable.merge([ShiftService.instance, LiveSyncService.instance]),
           builder: (context, _) {
             final service = ShiftService.instance;
             return Card(
@@ -376,7 +376,7 @@ class _OnShiftState extends State<_OnShift> {
                       style: GoogleFonts.inter(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Text(service.checkoutStatus),
-                  if (service.canSell) ...[
+                  if (service.holdsCheckout) ...[
                     const SizedBox(height: 4),
                     TextButton.icon(
                       key: const Key('hand-over-checkout'),

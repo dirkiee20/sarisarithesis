@@ -43,7 +43,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
       title: 'Manager',
       description: 'Cashier app: everything a cashier does, plus products, prices, stock changes, '
           'expenses, profit, analytics for any dates and all reports for their branch, and every shift in it. '
-          'Can be on shift alongside a cashier, but only one person in the branch sells at a time.',
+          'Can sell offline when working alone. With a cashier on shift, both can sell together while online.',
       icon: Icons.manage_accounts_outlined,
     ),
   ];

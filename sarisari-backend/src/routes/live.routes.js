@@ -121,14 +121,16 @@ async function applyProduct(db, req, item) {
 
   const existingId = await canonicalProductId(db, tenantId, item.id);
   if (existingId) {
-    await db.query(
+    // A queued edit from an offline phone must not undo a catalog deletion.
+    const updated = await db.query(
       `UPDATE live_products SET
          name = $3, category = $4, barcode = $5, description = $6,
          cost_price = $7, selling_price = $8, is_deleted = $9, updated_by = $10,
          updated_at = NOW(), seq = nextval('live_change_seq')
-       WHERE id = $1 AND tenant_id = $2`,
+       WHERE id = $1 AND tenant_id = $2 AND NOT is_deleted`,
       [existingId, tenantId, ...fields]
     );
+    if (!updated.rowCount && !item.isDeleted) throw httpError(409, 'This product was deleted.');
     if (!item.isDeleted) await ensureStockRow(db, tenantId, branchId, existingId, item.initialStock);
     return { id: item.id, productId: existingId };
   }
@@ -171,7 +173,7 @@ async function applyProduct(db, req, item) {
 // when the phone needs to reconnect under the correct shift.
 async function requireSeller(db, req, item) {
   const match = await db.query(
-    `SELECT id FROM shifts
+    `SELECT id, online_checkout FROM shifts
      WHERE id = $1 AND branch_id = $2 AND user_id = $3
        AND ((status = 'open' AND (selling_device = $4 OR (legacy_sales AND $4 IS NULL)))
          -- A lost phone back online: its shift was closed without it.
@@ -180,6 +182,15 @@ async function requireSeller(db, req, item) {
     [isUuid(item.shiftId) ? item.shiftId : null, req.liveBranch.id, req.user.id,
       isUuid(item.deviceId) ? item.deviceId : null]
   );
+  // An approved sale may arrive after a disconnect. Consume each event ID
+  // in the same transaction as its stock movement or credit entry.
+  if (match.rows[0]?.online_checkout) {
+    const approval = await db.query(
+      `DELETE FROM shift_sale_approvals WHERE shift_id = $1 AND device_id = $2 AND item_id = $3`,
+      [item.shiftId, item.deviceId, item.id]
+    );
+    if (!approval.rowCount) throw httpError(409, 'Get online approval before recording a manager sale.');
+  }
   if (!match.rowCount) {
     const error = httpError(409, 'Sync from the selling device on its original shift.');
     error.retry = true;
@@ -346,7 +357,11 @@ router.post(
 /** A cashier's shift, or a manager's (the owner selling counts as a manager). */
 const shiftKindFor = (user) => (['owner', 'manager'].includes(user.role) ? 'manager' : 'cashier');
 
-const OPEN_SHIFT_FIELDS = `id, branch_id, user_id, cashier_name, shift_kind, opening_cash::float, started_at, status, selling_device IS NOT NULL AS selling`;
+// The cashier phone pulls every 10 seconds. Allow two missed check-ins
+// plus network jitter. Presence never transfers a device's checkout.
+const CHECKOUT_ONLINE = `(selling_device IS NOT NULL AND
+  COALESCE(checkout_seen_at >= clock_timestamp() - INTERVAL '25 seconds', FALSE))`;
+const OPEN_SHIFT_FIELDS = `id, branch_id, user_id, cashier_name, shift_kind, opening_cash::float, started_at, status, online_checkout, selling_device IS NOT NULL AS selling, ${CHECKOUT_ONLINE} AS checkout_online`;
 
 /** Every open shift in the branch: at most one cashier's and one manager's. */
 async function openShifts(branchId) {
@@ -383,6 +398,16 @@ router.get(
     const from = Math.max(0, since - PULL_OVERLAP);
     const branchId = req.liveBranch.id;
     const t = req.tenantId;
+
+    const device = req.get('X-Checkout-Device');
+    if (isUuid(device) && shiftKindFor(req.user) === 'cashier') {
+      await pool.query(
+        `UPDATE shifts SET checkout_seen_at = clock_timestamp()
+         WHERE branch_id = $1 AND user_id = $2 AND status = 'open'
+           AND shift_kind = 'cashier' AND selling_device = $3`,
+        [branchId, req.user.id, device]
+      );
+    }
 
     const [products, aliases, customers, entries, open, initialized] = await Promise.all([
       pool.query(
@@ -521,11 +546,19 @@ async function loadShift(req) {
   return shift;
 }
 
-// One selling phone per branch. No timeout: the holder may be offline.
+// One selling phone per shift. The cashier retains offline checkout.
 // A returning phone can safely repeat a claim after losing the response.
 router.post('/shifts/:id/selling', resolveLiveBranch, asyncHandler(async (req, res) => {
   const shift = await loadShift(req);
-  const { deviceId, release } = req.body || {};
+  const { deviceId, release, saleIds, onlineCheckout } = req.body || {};
+  // Only an explicit request by the manager phone after syncing may
+  // surrender solo checkout. A missed heartbeat cannot revoke it.
+  const adaptive = req.body?.adaptiveCheckout === true && saleIds === undefined;
+  let managerOffline = false;
+  if (saleIds !== undefined && (release || onlineCheckout !== true || shift.shift_kind !== 'manager'
+      || !Array.isArray(saleIds) || !saleIds.length || !saleIds.every(isUuid))) {
+    throw httpError(400, 'Provide the manager sale event IDs.');
+  }
   if (!isUuid(deviceId)) throw httpError(400, 'A selling device is required.');
   if (shift.user_id !== req.user.id || shift.branch_id !== req.liveBranch.id) {
     throw httpError(403, 'Use your own shift in this branch.');
@@ -535,31 +568,58 @@ router.post('/shifts/:id/selling', resolveLiveBranch, asyncHandler(async (req, r
     await db.query('BEGIN');
     await db.query('SELECT id FROM branches WHERE id = $1 FOR UPDATE', [shift.branch_id]);
     const { rows } = await db.query(
-      `SELECT id, shift_kind, selling_device, cashier_name, legacy_sales
+      `SELECT id, shift_kind, selling_device, online_checkout, legacy_sales, ${CHECKOUT_ONLINE} AS checkout_online
        FROM shifts WHERE branch_id = $1 AND status = 'open' ORDER BY id FOR UPDATE`, [shift.branch_id]);
     const mine = rows.find(s => s.id === shift.id);
     if (!mine) throw httpError(409, 'This shift has ended.');
-    const holder = rows.find(s => s.selling_device);
+    const cashier = rows.find(s => s.shift_kind === 'cashier');
+    const manager = rows.find(s => s.shift_kind === 'manager');
     if (release === true) {
       if (mine.selling_device && mine.selling_device !== deviceId) {
         throw httpError(409, 'Only the selling device can hand over checkout.');
       }
-      await db.query('UPDATE shifts SET selling_device = NULL WHERE id = $1', [mine.id]);
+      await db.query('UPDATE shifts SET selling_device = NULL, checkout_seen_at = NULL, online_checkout = FALSE WHERE id = $1', [mine.id]);
+      await db.query('DELETE FROM shift_sale_approvals WHERE shift_id = $1', [mine.id]);
     } else {
-      if (holder && (holder.id !== mine.id || holder.selling_device !== deviceId)) {
-        throw httpError(409, holder.cashier_name + ' has checkout on another device. Wait for handover.');
+      if (mine.selling_device && mine.selling_device !== deviceId) {
+        throw httpError(409, 'This shift has checkout on another device. Wait for handover.');
       }
       if (rows.some(s => s.legacy_sales && s.id !== mine.id)) {
         throw httpError(409, 'Sync and end the other pre-update shift first.');
       }
-      if (mine.shift_kind === 'manager' && rows.some(s => s.shift_kind === 'cashier')) {
-        throw httpError(409, 'The cashier is on duty. Checkout is reserved for the cashier until their shift ends.');
+      const onlineManager = mine.shift_kind === 'manager' && (adaptive ? !!cashier : onlineCheckout === true);
+      managerOffline = mine.shift_kind === 'manager' && !onlineManager;
+      if (mine.shift_kind === 'cashier' && manager?.selling_device && !manager.online_checkout) {
+        if (adaptive) {
+          await db.query('COMMIT');
+          return res.json({ selling: false, waitingForManager: true });
+        }
+        throw httpError(409, 'Wait for the manager to sync and hand over offline checkout.');
       }
-      await db.query('UPDATE shifts SET selling_device = $2, legacy_sales = FALSE WHERE id = $1',
-        [mine.id, deviceId]);
+      if (mine.shift_kind === 'manager' && cashier) {
+        if (!onlineManager) throw httpError(409, 'Update the app to sell alongside a cashier.');
+        if (!adaptive && !cashier.checkout_online) {
+          throw httpError(409, 'The cashier is offline or has not taken checkout. Wait for them to reconnect or end their shift.');
+        }
+      }
+      if (saleIds && mine.selling_device !== deviceId) {
+        throw httpError(409, 'Take checkout on this device first.');
+      }
+      await db.query(
+        `UPDATE shifts SET selling_device = $2, legacy_sales = FALSE,
+           online_checkout = $3, checkout_seen_at = clock_timestamp() WHERE id = $1`,
+        [mine.id, deviceId, onlineManager]
+      );
+      if (saleIds) {
+        await db.query(
+          `INSERT INTO shift_sale_approvals (shift_id, device_id, item_id)
+           SELECT $1, $2, unnest($3::uuid[]) ON CONFLICT DO NOTHING`,
+          [mine.id, deviceId, saleIds]
+        );
+      }
     }
     await db.query('COMMIT');
-    res.json({ selling: release !== true });
+    res.json({ selling: release !== true, approved: !!saleIds, managerOffline });
   } catch (error) {
     await db.query('ROLLBACK');
     throw error;
@@ -754,8 +814,14 @@ router.get(
       params
     );
     const products = result.rows;
+    // Even a deleted row establishes that this store uses live inventory.
+    // An empty branch must not fall back to historical cashier summaries.
+    const hasLiveCatalog = products.length > 0 || (await pool.query(
+      'SELECT 1 FROM live_products WHERE tenant_id = $1 LIMIT 1', [req.tenantId]
+    )).rowCount > 0;
     res.json({
       products,
+      hasLiveCatalog,
       totals: {
         products: products.length,
         units: products.reduce((s, p) => s + p.stock, 0),

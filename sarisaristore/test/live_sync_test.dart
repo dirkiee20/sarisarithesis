@@ -1,10 +1,12 @@
-// Two phones in one branch, against a running backend:
+// Three phones in one branch, against a running backend:
 //   flutter test test/live_sync_test.dart --dart-define=API_BASE_URL=http://localhost:4100/api
+// Pass TEST_ADMIN_TOKEN for the test server to activate Pro before adding staff.
 // Skipped when API_BASE_URL is not given.
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sarisari_pro/core/api_client.dart';
 import 'package:sarisari_pro/data/database/database_helper.dart';
 import 'package:sarisari_pro/services/live/live_sync_service.dart';
 import 'package:sarisari_pro/services/shift_service.dart';
@@ -74,7 +76,7 @@ void main() {
     return Map<String, dynamic>.from(r.data as Map);
   }
 
-  test('two cashiers share branch stock and utang, one shift at a time', () async {
+  test('cashiers hand over shifts and share stock and utang with an online manager', () async {
     sqfliteFfiInit();
     final stamp = DateTime.now().millisecondsSinceEpoch;
 
@@ -83,12 +85,19 @@ void main() {
       'businessName': 'Phones $stamp', 'ownerName': 'Olive Owner', 'email': 'ph$stamp@t.local',
       'password': 'secret123', 'subscriptionTier': 'pro',
     });
-    final ot = owner['accessToken'] as String;
+    const admin = String.fromEnvironment('TEST_ADMIN_TOKEN');
+    if (admin.isNotEmpty) {
+      final plan = await http.patch('/admin/tenants/${(owner['tenant'] as Map)['id']}/subscription',
+        data: {'tier': 'pro', 'status': 'active', 'reason': 'test setup', 'notifyOwner': false},
+        options: Options(headers: {'Authorization': 'Bearer $admin'}));
+      expect(plan.statusCode, 200);
+    }
+    final ot = (await post('/auth/login', {'email': 'ph$stamp@t.local', 'password': 'secret123'}))['accessToken'] as String;
     final branch = (await post('/branches', {'name': 'Poblacion'}, ot))['branch'] as Map;
-    for (final c in [('pa', 'Ana Cashier'), ('pb', 'Ben Cashier')]) {
+    for (final c in [('pa', 'Ana Cashier'), ('pb', 'Ben Cashier'), ('pm', 'Mara Manager')]) {
       await post('/users/invite', {
         'email': '${c.$1}$stamp@t.local', 'fullName': c.$2, 'password': 'secret123',
-        'role': 'cashier', 'branchId': branch['id'],
+        'role': c.$1 == 'pm' ? 'manager' : 'cashier', 'branchId': branch['id'],
       }, ot);
     }
     final ana = await post('/auth/login', {'email': 'pa$stamp@t.local', 'password': 'secret123'});
@@ -98,15 +107,15 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final counter = Phone('counter', await DatabaseHelper.instance.openForTesting(databaseFactoryFfi, '${dir.path}/counter.db'), {});
     final backup = Phone('backup', await DatabaseHelper.instance.openForTesting(databaseFactoryFfi, '${dir.path}/backup.db'), {});
-    final now = DateTime.now().toIso8601String();
+
     for (final p in [('Ligo Sardines', 'Canned Goods', 20, 25.0), ('Coke 1L', 'Drinks', 12, 60.0)]) {
-      await counter.db.insert('products', {
-        'name': p.$1, 'category': p.$2, 'cost_price': p.$4 * 0.8, 'selling_price': p.$4,
-        'stock': p.$3, 'created_at': now, 'updated_at': now,
-      });
+      await post('/live/products', {
+        'name': p.$1, 'category': p.$2, 'costPrice': p.$4 * 0.8, 'sellingPrice': p.$4,
+        'stock': [{'branchId': branch['id'], 'quantity': p.$3}],
+      }, ot);
     }
 
-    // ── Ana on the counter phone: its catalog becomes the branch's stock.
+    // ── Ana on the counter phone: pull the branch catalog.
     await use(counter);
     await signIn(ana);
     expect(await LiveSyncService.instance.syncNow(), isTrue, reason: '${LiveSyncService.instance.lastError}');
@@ -214,8 +223,105 @@ void main() {
     expect((stock['products'] as List).firstWhere((p) => p['name'] == 'Ligo Sardines')['stock'], 15);
     final receivables = await get('/live/receivables', ot);
     expect((receivables['totals'] as Map)['outstanding'], 70);
-    final shifts = await get('/live/shifts', ot);
-    expect((shifts['shifts'] as List).map((s) => s['cashier_name']), ['Ben Cashier', 'Ana Cashier']);
+    final history = await get('/live/shifts', ot);
+    expect((history['shifts'] as List).map((s) => s['cashier_name']), ['Ben Cashier', 'Ana Cashier']);
+
+    // The manager can sell on a different register during Ben's shift.
+    final manager = await post('/auth/login', {'email': 'pm$stamp@t.local', 'password': 'secret123'});
+    final office = Phone('office', await DatabaseHelper.instance.openForTesting(databaseFactoryFfi, '${dir.path}/office.db'), {});
+    await use(office);
+    await signIn(manager);
+    await ShiftService.instance.start(100);
+    expect(ShiftService.instance.canSell, isTrue);
+    Future<int> managerSale() async => TransactionService().createTransaction(
+      [{'productId': await productId('Ligo Sardines'), 'quantity': 1}],
+      paymentMethod: 'credit', paymentAmount: 0, customerId: rosa.id,
+    );
+
+    // Lose the connection after pulling stock but before the sale commits.
+    final disconnect = InterceptorsWrapper(onRequest: (request, handler) {
+      if (request.path.endsWith('/selling') && request.data['saleIds'] != null) {
+        return handler.reject(DioException(requestOptions: request, type: DioExceptionType.connectionError));
+      }
+      handler.next(request);
+    });
+    apiClient.interceptors.add(disconnect);
+    try {
+      await expectLater(managerSale(), throwsA(predicate((e) => '$e'.contains('Connect to the internet'))));
+    } finally {
+      apiClient.interceptors.remove(disconnect);
+    }
+    expect(await office.db.query('transactions'), isEmpty);
+    expect(await office.db.query('sync_outbox'), isEmpty);
+    expect(await stockOf('Ligo Sardines'), 15);
+    expect((await UtangService().customer(rosa.id))!.balance, 70);
+
+    await managerSale();
+    await LiveSyncService.instance.idle();
+    expect(await LiveSyncService.instance.syncNow(), isTrue);
+    expect(LiveSyncService.instance.pending, 0);
+    await use(counter);
+    await LiveSyncService.instance.syncNow();
+    expect(ShiftService.instance.canSell, isTrue);
+    expect(await stockOf('Ligo Sardines'), 14);
+    expect((await UtangService().customer(rosa.id))!.balance, 95);
+
+    // After Ben closes, the manager can sell alone even after an offline restart.
+    final shifts = ShiftService.instance;
+    final sync = LiveSyncService.instance;
+    await shifts.end(countedCash: 650);
+    await use(office);
+    expect(await sync.syncNow(), isTrue);
+    expect(shifts.managerOffline, isTrue);
+    final offline = InterceptorsWrapper(onRequest: (request, handler) {
+      handler.reject(DioException(requestOptions: request, type: DioExceptionType.connectionError));
+    });
+    apiClient.interceptors.add(offline);
+    try {
+      await use(office);
+      expect(await sync.syncNow(), isFalse);
+      expect(shifts.canSell, isTrue);
+      await managerSale();
+      await sync.idle();
+      expect(sync.pending, greaterThan(0));
+      expect(await stockOf('Ligo Sardines'), 13);
+    } finally {
+      apiClient.interceptors.remove(offline);
+    }
+
+    // Ben starts while the manager has unsent sales. He must wait.
+    await use(counter);
+    await shifts.start(650);
+    expect(shifts.onShift, isTrue);
+    expect(shifts.canSell, isFalse);
+    expect(shifts.checkoutStatus, contains('Waiting for the manager'));
+    await use(office);
+    expect(await sync.syncNow(), isTrue);
+    expect(sync.pending, 0);
+    expect(shifts.managerOffline, isFalse);
+    await use(counter);
+    expect(await sync.syncNow(), isTrue);
+    expect(shifts.canSell, isTrue);
+    expect(await stockOf('Ligo Sardines'), 13);
+    await use(office);
+    expect(await sync.syncNow(), isTrue);
+    expect(shifts.canSell, isTrue);
+    await managerSale();
+    await sync.idle();
+
+    // In shared mode the manager loses checkout when disconnected.
+    apiClient.interceptors.add(offline);
+    try {
+      expect(await sync.syncNow(), isFalse);
+      expect(shifts.canSell, isFalse);
+      await expectLater(managerSale(), throwsException);
+    } finally {
+      apiClient.interceptors.remove(offline);
+    }
+    await use(counter);
+    expect(shifts.canSell, isTrue);
+    expect(await sync.syncNow(), isTrue);
+    expect(await stockOf('Ligo Sardines'), 12);
   }, skip: api.isEmpty ? 'needs --dart-define=API_BASE_URL' : false, timeout: const Timeout(Duration(minutes: 2)));
 }
 

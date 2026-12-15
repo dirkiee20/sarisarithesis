@@ -52,6 +52,16 @@ class TransactionService {
 
     // The repository resolves prices and updates stock inside one local DB transaction.
     final shifts = ShiftService.instance;
+    // Refresh branch stock before validating a manager's cart. A new
+    // checkout already does this when it claims the device.
+    if (shifts.current?.isManagerShift == true && shifts.holdsCheckout && !shifts.managerOffline) {
+      final sync = LiveSyncService.instance;
+      await sync.idle();
+      if (!await sync.syncNow()) {
+        throw Exception('Connect and sync before making a manager sale.');
+      }
+      if (!shifts.canSell) throw Exception(shifts.checkoutStatus);
+    }
     await shifts.takeCheckout();
     final live = await LiveContext.load();
     final shift = shifts.current;
@@ -64,6 +74,7 @@ class TransactionService {
       transactionItems,
       live: live,
       shiftId: shift.id,
+      approveSale: shift.isManagerShift ? (ids) => shifts.approveManagerSale(shift, ids) : null,
       customerId: customerId,
     );
 

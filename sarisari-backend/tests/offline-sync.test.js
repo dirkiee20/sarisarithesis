@@ -1,4 +1,4 @@
-// Two phones see the last item, but only the assigned phone can sell it.
+// Offline checkout stays on its assigned device, including during app upgrades.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -68,7 +68,7 @@ test('both phones start with one item in stock', async () => {
   assert.equal(await stockOf(phoneB), 1);
 });
 
-test('cashier priority, device binding, no remote takeover, and synchronized handover', async () => {
+test('pre-update manager phones require exclusive checkout and synchronized handover', async () => {
   const seller = await require('./helpers').startSelling(api, phoneA);
   const manager = await api('POST', '/api/live/shifts/start', { token: managerPhone, body: { deviceId: crypto.randomUUID(), openingCash: 0 } });
   assert.equal(manager.status, 201);
