@@ -163,9 +163,9 @@ void main() {
       expect(ProductScan.fromJson({'product': {'name': 'x', 'srp': 0}}).srp, isNull);
     });
 
-    test('no model is bundled in the test build', () async {
+    test('the trained model is bundled', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      expect(await isProductModelBundled(), isFalse);
+      expect(await isProductModelBundled(), isTrue);
     });
   });
 

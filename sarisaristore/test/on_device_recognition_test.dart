@@ -217,8 +217,8 @@ void main() {
     });
   });
 
-  test('no model is bundled by default, so the app falls back to cloud recognition', () async {
+  test('the trained model is bundled, so the app recognizes on the phone first', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    expect(await OnDeviceStockRecognizer.isModelBundled(), isFalse);
+    expect(await OnDeviceStockRecognizer.isModelBundled(), isTrue);
   });
 }
