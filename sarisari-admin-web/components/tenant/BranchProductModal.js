@@ -105,6 +105,8 @@ export function EditProductModal({ tenantId, branch, summary, categories, onClos
   const [reason, setReason] = useState('restock');
   const [note, setNote] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [fullHistory, setFullHistory] = useState(null);
+  const [historyError, setHistoryError] = useState('');
 
   const product = detail?.product || summary;
   const branchStock = detail
@@ -322,6 +324,21 @@ export function EditProductModal({ tenantId, branch, summary, categories, onClos
                   ))}
                   {detail.movements.length === 0 && <li className="muted">None yet.</li>}
                 </ul>
+                {detail.movements.length > 0 && (
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    style={{ marginTop: 8 }}
+                    onClick={() => {
+                      setHistoryError('');
+                      api.getProductMovements(tenantId, summary.id, { branchId: branch.id, limit: 500 })
+                        .then((d) => setFullHistory(d.movements))
+                        .catch((e) => setHistoryError(e.message));
+                    }}
+                  >
+                    See full stock history
+                  </button>
+                )}
+                {historyError && <div className="error-banner" style={{ marginTop: 8 }}>{historyError}</div>}
               </div>
               <div>
                 <div className="modal-section-title">Changes by admins</div>
@@ -336,6 +353,33 @@ export function EditProductModal({ tenantId, branch, summary, categories, onClos
                 </ul>
               </div>
             </div>
+          </div>
+        )}
+
+        {fullHistory && (
+          <div className="modal-section" data-testid="full-stock-history">
+            <div className="modal-section-title">
+              Full stock history at {branch.name} <span className="muted" style={{ fontWeight: 400 }}>· {fullHistory.length} change{fullHistory.length === 1 ? '' : 's'}{fullHistory.length >= 500 ? ', newest 500' : ''}</span>
+            </div>
+            <div className="table-wrapper" style={{ maxHeight: 320, overflowY: 'auto' }}>
+              <table>
+                <thead>
+                  <tr><th>When</th><th>Change</th><th>Reason</th><th>By</th><th>Reference</th></tr>
+                </thead>
+                <tbody>
+                  {fullHistory.map((m) => (
+                    <tr key={m.id}>
+                      <td className="muted">{formatDateTime(m.occurred_at)}</td>
+                      <td><span className={m.delta > 0 ? 'delta-up' : 'delta-down'}>{m.delta > 0 ? `+${m.delta}` : m.delta}</span></td>
+                      <td>{REASON_LABELS[m.reason] || m.reason}</td>
+                      <td>{m.user_name || '—'}</td>
+                      <td className="muted">{m.reference || ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <button className="btn btn-ghost btn-sm" style={{ marginTop: 8 }} onClick={() => setFullHistory(null)}>Hide full history</button>
           </div>
         )}
 

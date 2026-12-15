@@ -4,6 +4,7 @@ import { useState } from 'react';
 import api from '@/lib/api';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { Modal, useCanManage } from '@/components/ui';
+import { AddStaffModal } from '@/components/tenant/StoreEditors';
 
 const ROLE_COLORS = {
   owner: 'badge-purple',
@@ -20,12 +21,16 @@ const ROLE_COLORS = {
 export default function TenantStaff({ tenantId, users = [], branches = [], onChanged }) {
   const canManage = useCanManage();
   const [editing, setEditing] = useState(null);
+  const [adding, setAdding] = useState(false);
 
   return (
     <div className="card flush">
       <div className="card-header" style={{ paddingBottom: 14 }}>
         <div className="card-title">Staff</div>
-        <span className="muted">{users.length} accounts</span>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <span className="muted">{users.length} accounts</span>
+          {canManage && <button className="btn btn-primary btn-sm" onClick={() => setAdding(true)}>Add staff</button>}
+        </div>
       </div>
       <div className="table-wrapper">
         <table>
@@ -78,6 +83,9 @@ export default function TenantStaff({ tenantId, users = [], branches = [], onCha
           onClose={() => setEditing(null)}
           onChanged={onChanged}
         />
+      )}
+      {adding && (
+        <AddStaffModal tenantId={tenantId} branches={branches} onClose={() => setAdding(false)} onSaved={onChanged} />
       )}
     </div>
   );

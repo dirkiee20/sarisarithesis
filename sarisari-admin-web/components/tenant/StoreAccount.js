@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Modal, ReasonModal, SUBSCRIBER_BADGES, TICKET_STATUS, TICKET_CATEGORY, useCanManage } from '@/components/ui';
 import api from '@/lib/api';
+import { StoreDetailsModal } from '@/components/tenant/StoreEditors';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 
 const TRANSFER_STATUS = {
@@ -96,7 +97,7 @@ export default function StoreAccount({ data, onChanged }) {
       {notice && <div className="note-panel" style={{ marginBottom: 16 }}>{notice}</div>}
       {error && <div className="error-banner" style={{ marginBottom: 16 }}>{error}</div>}
 
-      <Overview data={data} />
+      <Overview data={data} canManage={canManage} onEdit={() => setDialog('details')} />
 
       {dialog === 'suspend' && (
         <ReasonModal
@@ -148,6 +149,9 @@ export default function StoreAccount({ data, onChanged }) {
           }}
         />
       )}
+      {dialog === 'details' && (
+        <StoreDetailsModal tenant={tenant} onClose={() => setDialog(null)} onSaved={() => onChanged()} />
+      )}
       {dialog === 'recovery' && <RecoveryModal id={id} owner={owner} onClose={() => setDialog(null)} />}
       {dialog === 'transfer' && (
         <TransferModal
@@ -174,7 +178,7 @@ function Info({ rows }) {
   );
 }
 
-function Overview({ data }) {
+function Overview({ data, canManage, onEdit }) {
   const { tenant, owner, plan, billing } = data;
   return (
     <div className="grid-2 section">
@@ -192,7 +196,10 @@ function Overview({ data }) {
         />
       </div>
       <div className="card">
-        <div className="card-title" style={{ marginBottom: 8 }}>Business</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <div className="card-title">Business</div>
+          {canManage && <button className="btn btn-ghost btn-sm" onClick={onEdit}>Edit</button>}
+        </div>
         <Info
           rows={[
             ['Business name', tenant.business_name],

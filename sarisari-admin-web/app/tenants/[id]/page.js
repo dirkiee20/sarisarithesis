@@ -12,6 +12,11 @@ import StoreAccount, { Activity, SupportHistory } from '@/components/tenant/Stor
 import TenantBilling, { TenantViolations } from '@/components/tenant/TenantBilling';
 import TenantTax from '@/components/tenant/TenantTax';
 import TenantStaff from '@/components/tenant/TenantStaff';
+import TenantSales from '@/components/tenant/TenantSales';
+import TenantShifts from '@/components/tenant/TenantShifts';
+import TenantExpenses from '@/components/tenant/TenantExpenses';
+import TenantUtang from '@/components/tenant/TenantUtang';
+import { BranchModal } from '@/components/tenant/StoreEditors';
 import RoleComparison from '@/components/RoleComparison';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
@@ -21,6 +26,10 @@ const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'branches', label: 'Branches & staff' },
   { key: 'products', label: 'Products' },
+  { key: 'sales', label: 'Sales' },
+  { key: 'shifts', label: 'Shifts' },
+  { key: 'expenses', label: 'Expenses' },
+  { key: 'utang', label: 'Utang' },
   { key: 'billing', label: 'Subscription & billing' },
   { key: 'tax', label: 'Tax' },
   { key: 'support', label: 'Support history' },
@@ -94,6 +103,7 @@ export default function TenantDetailPage() {
     router.replace(`/tenants/${id}?${params}`, { scroll: false });
   };
   const [policies, setPolicies] = useState(null);
+  const [editingBranch, setEditingBranch] = useState(null);
 
   useEffect(() => {
     api.getPolicies().then(setPolicies).catch(console.error);
@@ -218,6 +228,10 @@ export default function TenantDetailPage() {
       {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={branches} onChanged={reloadTenant} />}
       {tab === 'billing' && <TenantBilling data={data} onChanged={reloadTenant} />}
       {tab === 'tax' && <TenantTax tenant={tenant} onChanged={reloadTenant} />}
+      {tab === 'sales' && <TenantSales tenantId={tenant.id} branches={branches} />}
+      {tab === 'shifts' && <TenantShifts tenantId={tenant.id} branches={branches} />}
+      {tab === 'expenses' && <TenantExpenses tenantId={tenant.id} branches={branches} />}
+      {tab === 'utang' && <TenantUtang tenantId={tenant.id} branches={branches} />}
 
       {tab === 'overview' && (<>
         <div className="kpi-grid">
@@ -247,7 +261,12 @@ export default function TenantDetailPage() {
               <div className="card-title">Branches</div>
               <div className="card-subtitle">Open a branch to see and change its products, prices and stock.</div>
             </div>
-            <span className="muted">{branches.filter((b) => b.is_active).length} open of {branches.length}</span>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <span className="muted">{branches.filter((b) => b.is_active).length} open of {branches.length}</span>
+              {canManage && (
+                <button className="btn btn-primary btn-sm" onClick={() => setEditingBranch('new')}>Add branch</button>
+              )}
+            </div>
           </div>
           <div className="table-wrapper">
             <table>
@@ -293,7 +312,18 @@ export default function TenantDetailPage() {
                     <td className="num">{formatCurrency(b.total_revenue)}</td>
                     <td className="muted">{formatDateTime(b.last_sync_at)}</td>
                     <td className="muted">{formatDate(b.created_at)}</td>
-                    <td className="num"><Icon name="chevronRight" /></td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                      {canManage && (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          style={{ marginRight: 6 }}
+                          onClick={(event) => { event.stopPropagation(); setEditingBranch(b); }}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <Icon name="chevronRight" />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -305,6 +335,15 @@ export default function TenantDetailPage() {
 
         <RoleComparison collapsible />
       </>)}
+
+      {editingBranch && (
+        <BranchModal
+          tenantId={tenant.id}
+          branch={editingBranch === 'new' ? null : editingBranch}
+          onClose={() => setEditingBranch(null)}
+          onSaved={reloadTenant}
+        />
+      )}
 
       {showDelete && (
         <DeleteStoreModal

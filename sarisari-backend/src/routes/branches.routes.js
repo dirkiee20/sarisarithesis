@@ -7,20 +7,13 @@ const { upgradeError } = require('../middleware/plan.middleware');
 const { getLimit, getPlan } = require('../config/plans');
 const { findBranch } = require('../services/branch-scope');
 const { latestInventorySelect } = require('../services/summary.service');
+const { activeBranchCount, branchCloseBlocker, branchNameTaken: nameTaken } = require('../services/store-records.service');
 
 const router = express.Router();
 router.use(authenticate);
 
 function dateParam(value) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : null;
-}
-
-async function activeBranchCount(tenantId) {
-  const result = await pool.query(
-    'SELECT COUNT(*)::int AS count FROM branches WHERE tenant_id = $1 AND is_active',
-    [tenantId]
-  );
-  return result.rows[0].count;
 }
 
 function branchLimitError(res, req, limit) {
@@ -108,15 +101,6 @@ const branchValidators = [
   body('phone').optional({ nullable: true }).trim().isLength({ max: 40 }),
 ];
 
-async function nameTaken(tenantId, name, exceptId = null) {
-  const result = await pool.query(
-    `SELECT 1 FROM branches
-     WHERE tenant_id = $1 AND LOWER(name) = LOWER($2) AND ($3::uuid IS NULL OR id <> $3::uuid)`,
-    [tenantId, name, exceptId]
-  );
-  return result.rows.length > 0;
-}
-
 // ── POST /api/branches ─────────────────────────────────────────────────────
 router.post(
   '/',
@@ -164,18 +148,10 @@ router.put(
     }
 
     if (isActive === false && branch.is_active) {
-      if (branch.is_main) {
-        return res.status(409).json({ error: 'The main branch cannot be closed.' });
-      }
-      const staff = await pool.query(
-        'SELECT COUNT(*)::int AS count FROM users WHERE branch_id = $1 AND is_active',
-        [branch.id]
-      );
-      if (staff.rows[0].count > 0) {
-        return res.status(409).json({
-          error: `Move or deactivate this branch's ${staff.rows[0].count} active staff before closing it.`,
-          activeStaff: staff.rows[0].count,
-        });
+      const blocker = await branchCloseBlocker(branch);
+      if (blocker) {
+        const { status, ...payload } = blocker;
+        return res.status(status).json(payload);
       }
     }
     if (isActive === true && !branch.is_active) {

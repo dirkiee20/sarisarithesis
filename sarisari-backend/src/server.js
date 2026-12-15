@@ -15,6 +15,7 @@ const usersRoutes = require('./routes/users.routes');
 const adminRoutes = require('./routes/admin.routes');
 const adminProductsRoutes = require('./routes/admin-products.routes');
 const adminStaffRoutes = require('./routes/admin-staff.routes');
+const adminStoreRoutes = require('./routes/admin-store.routes');
 const summariesRoutes = require('./routes/summaries.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
 const notificationsRoutes = require('./routes/notifications.routes');
@@ -198,7 +199,7 @@ app.use('/api/support', supportRouter);
 app.use('/api/announcements', announcementsRouter);
 app.use('/api/ownership-transfers', transfersRouter);
 // Every change an admin makes is written to the audit log.
-app.use('/api/admin', auditAdminChanges, adminProductsRoutes, adminStaffRoutes, adminRoutes, adminPlatformRoutes);
+app.use('/api/admin', auditAdminChanges, adminProductsRoutes, adminStaffRoutes, adminStoreRoutes, adminRoutes, adminPlatformRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
