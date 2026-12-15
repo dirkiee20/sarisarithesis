@@ -9,6 +9,10 @@ class ProductCardWidget extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+
+  /// Stops selling the product at this branch only; the other branches keep
+  /// it. Set for the owner and managers when the store's phones sync.
+  final VoidCallback? onRemoveFromBranch;
   final VoidCallback? onStockUpdate;
   final VoidCallback? onAddToCart;
   final VoidCallback? onRemoveFromCart;
@@ -24,6 +28,7 @@ class ProductCardWidget extends StatelessWidget {
     this.onTap,
     this.onEdit,
     this.onDelete,
+    this.onRemoveFromBranch,
     this.onStockUpdate,
     this.onAddToCart,
     this.onRemoveFromCart,
@@ -33,7 +38,11 @@ class ProductCardWidget extends StatelessWidget {
   });
 
   /// Edit, stock and delete are for managers and the owner.
-  bool get _hasMenu => onEdit != null || onStockUpdate != null || onDelete != null;
+  bool get _hasMenu =>
+      onEdit != null || onStockUpdate != null || onDelete != null || onRemoveFromBranch != null;
+
+  /// With a branch-only choice beside it, delete says it reaches every branch.
+  String get _deleteLabel => onRemoveFromBranch != null ? 'Delete from every branch' : 'Delete Product';
 
   @override
   Widget build(BuildContext context) {
@@ -337,13 +346,41 @@ class ProductCardWidget extends StatelessWidget {
     );
   }
 
-  Future<bool> _showDeleteConfirmation(BuildContext context) async {
+  Future<bool> _showRemoveConfirmation(BuildContext context) async {
     return await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text('Delete Product'),
-            content:
-                Text('Are you sure you want to delete "${product["name"]}"?'),
+            title: const Text('Remove from this branch?'),
+            content: Text(
+                '"${product["name"]}" stops selling at this branch only. Other branches keep it, '
+                'with their own stock and price. The owner can add it back later.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppTheme.errorLight,
+                ),
+                child: const Text('Remove here'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<bool> _showDeleteConfirmation(BuildContext context) async {
+    final everywhere = onRemoveFromBranch != null;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(everywhere ? 'Delete from every branch?' : 'Delete Product'),
+            content: Text(everywhere
+                ? '"${product["name"]}" is deleted from the store, so no branch can sell it.'
+                : 'Are you sure you want to delete "${product["name"]}"?'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
@@ -408,15 +445,33 @@ class ProductCardWidget extends StatelessWidget {
                 onStockUpdate?.call();
               },
             ),
+            if (onDelete != null || onRemoveFromBranch != null) const Divider(),
+            if (onRemoveFromBranch != null)
+            ListTile(
+              key: const Key('product-remove-branch'),
+              leading: CustomIconWidget(
+                iconName: 'remove_circle_outline',
+                color: AppTheme.warningLight,
+                size: 24,
+              ),
+              title: const Text('Remove from this branch'),
+              subtitle: const Text('Other branches keep selling it'),
+              onTap: () async {
+                Navigator.pop(context);
+                final confirmed = await _showRemoveConfirmation(context);
+                if (confirmed) {
+                  onRemoveFromBranch?.call();
+                }
+              },
+            ),
             if (onDelete != null) ...[
-            const Divider(),
             ListTile(
               leading: CustomIconWidget(
                 iconName: 'delete',
                 color: AppTheme.errorLight,
                 size: 24,
               ),
-              title: const Text('Delete Product'),
+              title: Text(_deleteLabel),
               onTap: () async {
                 Navigator.pop(context);
                 final confirmed = await _showDeleteConfirmation(context);

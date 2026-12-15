@@ -66,7 +66,10 @@ class ProductService {
   }
 
   /// Update product
-  Future<int> updateProduct(ProductModel product) async {
+  ///
+  /// [priceScope] says where a changed selling price applies for a store
+  /// that syncs: 'branch' (this branch only) or 'store' (every branch).
+  Future<int> updateProduct(ProductModel product, {String? priceScope}) async {
     if (product.id == null) {
       throw Exception('Product ID is required for update');
     }
@@ -87,7 +90,20 @@ class ProductService {
 
     final before = await _productRepository.getProductById(product.id!);
     final result = await _productRepository.updateProduct(product);
-    await _shareProduct(product.id!);
+    final priceChanged = before != null && before.sellingPrice != product.sellingPrice;
+    final scope = priceChanged ? priceScope : null;
+    if (scope == 'store') {
+      // Every branch sells at this price now, this one included.
+      final db = await DatabaseHelper.instance.database;
+      await db.update('products', {'store_price': null}, where: 'id = ?', whereArgs: [product.id]);
+    } else if (scope == 'branch') {
+      final db = await DatabaseHelper.instance.database;
+      await db.rawUpdate(
+        'UPDATE products SET store_price = COALESCE(store_price, ?) WHERE id = ?',
+        [before!.sellingPrice, product.id],
+      );
+    }
+    await _shareProduct(product.id!, priceScope: scope);
     if (product.imagePath != before?.imagePath) await _shareImage(product.id!, product.imagePath);
     if (before != null && before.stock != product.stock) {
       await _shareStockChange(product.id!, product.stock - before.stock, 'adjustment', reference: 'Edited product');
@@ -201,6 +217,39 @@ class ProductService {
     return result;
   }
 
+  /// Stops selling a product in this branch only: it leaves this phone and
+  /// the branch's other phones, while other branches keep selling it. On a
+  /// phone that does not sync, this is the same as [deleteProduct].
+  Future<void> removeFromBranch(int id) async {
+    final live = await LiveContext.load();
+    final db = await DatabaseHelper.instance.database;
+    final row = (await db.query('products', where: 'id = ?', whereArgs: [id], limit: 1)).firstOrNull;
+    final serverId = row?['server_id'] as String?;
+    if (live == null || serverId == null || serverId.isEmpty) {
+      await deleteProduct(id);
+      return;
+    }
+    await db.transaction((txn) async {
+      await txn.delete('products', where: 'id = ?', whereArgs: [id]);
+      await Outbox.addBranchRemoval(txn, serverId, branchKey: live.branchKey);
+    });
+    LiveSyncService.instance.kick();
+    unawaited(_summarySyncService.syncToday());
+  }
+
+  /// The store's price when this branch sells [id] at its own price, else
+  /// null (the branch uses the store price).
+  Future<double?> storePriceIfBranchPriced(int id) async {
+    final db = await DatabaseHelper.instance.database;
+    final row = (await db.query('products',
+            columns: ['selling_price', 'store_price'], where: 'id = ?', whereArgs: [id], limit: 1))
+        .firstOrNull;
+    final store = (row?['store_price'] as num?)?.toDouble();
+    final selling = (row?['selling_price'] as num?)?.toDouble();
+    if (store == null || selling == null || (store - selling).abs() < 0.005) return null;
+    return store;
+  }
+
   /// Get product count
   Future<int> getProductCount() async {
     return await _productRepository.getProductCount();
@@ -224,7 +273,12 @@ class ProductService {
 
   /// Queues the product's details (and, for a new product, its starting
   /// stock) for the server.
-  Future<void> _shareProduct(int productId, {int? initialStock, Map<String, Object?>? deletedRow}) async {
+  Future<void> _shareProduct(
+    int productId, {
+    int? initialStock,
+    Map<String, Object?>? deletedRow,
+    String? priceScope,
+  }) async {
     final live = await LiveContext.load();
     if (live == null) return;
     final db = await DatabaseHelper.instance.database;
@@ -239,7 +293,7 @@ class ProductService {
       await Outbox.add(
         txn,
         'product',
-        Outbox.productPayload({...row, 'server_id': serverId}, initialStock: initialStock),
+        Outbox.productPayload({...row, 'server_id': serverId}, initialStock: initialStock, priceScope: priceScope),
         branchKey: live.branchKey,
       );
     });

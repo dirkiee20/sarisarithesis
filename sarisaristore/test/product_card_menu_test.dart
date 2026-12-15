@@ -18,7 +18,8 @@ const product = {
   'image': '',
 };
 
-Future<void> showCard(WidgetTester tester, {required bool canManage}) async {
+Future<void> showCard(WidgetTester tester,
+    {required bool canManage, bool deleteEverywhere = true, bool branchOnly = false}) async {
   await tester.pumpWidget(Sizer(
     builder: (context, orientation, deviceType) => MaterialApp(
       home: Scaffold(
@@ -27,7 +28,8 @@ Future<void> showCard(WidgetTester tester, {required bool canManage}) async {
           onTap: () {},
           onEdit: canManage ? () {} : null,
           onStockUpdate: canManage ? () {} : null,
-          onDelete: canManage ? () {} : null,
+          onDelete: canManage && deleteEverywhere ? () {} : null,
+          onRemoveFromBranch: canManage && branchOnly ? () {} : null,
           showMargin: canManage,
           onAddToCart: () {},
         ),
@@ -60,5 +62,26 @@ void main() {
     expect(find.text('Edit Product'), findsOneWidget);
     expect(find.text('Update Stock'), findsOneWidget);
     expect(find.text('Delete Product'), findsOneWidget);
+  });
+
+  testWidgets('with synced branches the owner chooses this branch or every branch', (tester) async {
+    await showCard(tester, canManage: true, branchOnly: true);
+    await tester.tap(find.byKey(const Key('product-menu-7')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove from this branch'), findsOneWidget);
+    expect(find.text('Delete from every branch'), findsOneWidget);
+    expect(find.text('Delete Product'), findsNothing);
+  });
+
+  testWidgets('a manager of a synced branch can only remove it from their branch', (tester) async {
+    await showCard(tester, canManage: true, deleteEverywhere: false, branchOnly: true);
+    await tester.tap(find.byKey(const Key('product-menu-7')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove from this branch'), findsOneWidget);
+    expect(find.text('Delete from every branch'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('product-remove-branch')));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove from this branch?'), findsOneWidget);
   });
 }
