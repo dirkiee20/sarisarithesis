@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sarisari_pro/core/api_client.dart';
 import 'package:sarisari_pro/data/models/product_model.dart';
+import 'package:sarisari_pro/presentation/add_product_screen/add_product_screen.dart';
 import 'package:sarisari_pro/presentation/photo_restock/photo_restock_screen.dart';
+import 'package:sarisari_pro/presentation/photo_restock/photo_viewer_screen.dart';
 import 'package:sarisari_pro/services/product_service.dart';
 import 'package:sarisari_pro/services/stock_recognition_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -237,6 +239,88 @@ void main() {
 
       // Fonts load in the background in tests; let their relayout run
       // before the test ends.
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    });
+
+    testWidgets('the whole photo shows and opens full screen', (tester) async {
+      SharedPreferences.setMockInitialValues({'auth_token': 'token-123'});
+      await pumpScreen(
+        tester,
+        products: _FakeProductService(),
+        recognizer: _FakeRecognitionService(
+          result: const StockRecognitionResult(
+            items: [
+              RecognizedStockItem(productId: 1, productName: 'Ligo Sardines 155g', label: 'Ligo Sardines', quantity: 2, confidence: 'high'),
+            ],
+            unmatched: [],
+            photoIssue: null,
+            scansUsed: 1,
+            scanLimit: 100,
+          ),
+        ),
+      );
+
+      // Never cropped: the photo keeps its own shape.
+      final image = tester.widget<Image>(
+        find.descendant(of: find.byKey(const Key('restock-photo')), matching: find.byType(Image)),
+      );
+      expect(image.fit, BoxFit.contain);
+      expect(find.text('Full screen'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('restock-photo')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PhotoViewerScreen), findsOneWidget);
+      expect(find.byKey(const Key('restock-photo-zoom')), findsOneWidget);
+
+      await tester.tap(find.text('Back to results'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PhotoViewerScreen), findsNothing);
+      expect(find.text('Found 1 product · 2 units'), findsOneWidget);
+    });
+
+    testWidgets('a product not in the list opens Add product filled in from the photo', (tester) async {
+      SharedPreferences.setMockInitialValues({'auth_token': 'token-123'});
+      await pumpScreen(
+        tester,
+        products: _FakeProductService(),
+        recognizer: _FakeRecognitionService(
+          result: const StockRecognitionResult(
+            items: [],
+            unmatched: [
+              UnmatchedStockItem(
+                label: "Nature's Spring Purified Drinking Water, 350 mL bottle",
+                quantity: 1,
+                confidence: 'medium',
+                note: 'The bottle appears nearly empty.',
+              ),
+            ],
+            photoIssue: null,
+            scansUsed: 9,
+            scanLimit: 100,
+          ),
+        ),
+      );
+
+      expect(find.text('No products from your list were found'), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const Key('add-unmatched-0')), 200);
+      await tester.tap(find.byKey(const Key('add-unmatched-0')));
+      await tester.pumpAndSettle();
+
+      final screen = tester.widget<AddProductScreen>(find.byType(AddProductScreen));
+      expect(screen.prefill!.name, "Nature's Spring Purified Drinking Water, 350 mL bottle");
+      expect(screen.prefill!.quantity, 1);
+      expect(screen.prefill!.note, 'The bottle appears nearly empty.');
+      expect(screen.prefill!.photo, isNotNull);
+      expect(find.text('Filled from your restock photo'), findsOneWidget);
+
+      // Saving pops back with true; the item is then marked as added.
+      Navigator.of(tester.element(find.byType(AddProductScreen))).pop(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(AddProductScreen), findsNothing);
+      expect(find.text('Added to your products with 1 in stock.'), findsOneWidget);
+      expect(find.byKey(const Key('add-unmatched-0')), findsNothing);
+
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump();
     });

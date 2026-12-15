@@ -268,6 +268,42 @@ void main() {
       await _settleFonts(tester);
     });
 
+    testWidgets('Restock by photo opens it filled in with the name, photo and count', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final photo = XFile('/tmp/restock-photo.jpg', name: 'restock-photo.jpg', mimeType: 'image/jpeg');
+      await tester.pumpWidget(
+        Sizer(
+          builder: (context, orientation, deviceType) => MaterialApp(
+            home: AddProductScreen(
+              productService: _FakeProductService(),
+              loadPlan: () async => _proPlan,
+              prefill: RestockPrefill(
+                name: "Nature's Spring Purified Drinking Water, 350 mL bottle",
+                photo: photo,
+                quantity: 2,
+                note: 'The bottle appears nearly empty.',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Filled from your restock photo'), findsOneWidget);
+      // Nothing to scan: the photo was already read.
+      expect(find.text('Take photo'), findsNothing);
+      expect(find.text('Product photo: the restock photo you took'), findsOneWidget);
+      expect(find.text('Starting stock: 2 units counted in the photo'), findsOneWidget);
+      expect(find.textContaining('The bottle appears nearly empty.'), findsOneWidget);
+      expect(find.textContaining('Pick a category and add the prices'), findsOneWidget);
+      expect(find.text('Tap to change the photo'), findsOneWidget);
+      expect(await _fieldText(tester, 'Enter product name'), "Nature's Spring Purified Drinking Water, 350 mL bottle");
+      expect(await _fieldText(tester, '0'), '2');
+      await _settleFonts(tester);
+    });
+
     testWidgets('offers to add stock to a product the store already has', (tester) async {
       final products = _FakeProductService();
       final scanner = _FakeScanner(

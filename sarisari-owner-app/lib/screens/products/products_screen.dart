@@ -11,6 +11,7 @@ import '../../widgets/branch_switcher.dart';
 import '../../widgets/owner_assistant_bubble.dart';
 import '../../widgets/owner_bottom_bar.dart';
 import 'product_details_screen.dart';
+import 'photo_restock_screen.dart';
 import 'product_form_screen.dart';
 
 class ProductsScreen extends StatefulWidget {
@@ -92,6 +93,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
       const SnackBar(content: Text('Product added. Cashier phones get it on their next sync.')),
     );
     _loadProducts(quiet: true);
+  }
+
+  Future<void> _restockByPhoto() async {
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => OwnerPhotoRestockScreen(categories: _categories)),
+    );
+    if (changed == true && mounted) _loadProducts(quiet: true);
   }
 
   Future<void> _openProduct(Map<String, dynamic> p) async {
@@ -309,15 +318,47 @@ class _ProductsScreenState extends State<ProductsScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            FloatingActionButton.extended(
-              heroTag: 'add-product',
-              onPressed: _addProduct,
-              backgroundColor: OwnerTheme.textPrimary,
-              foregroundColor: Colors.white,
-              elevation: 3,
-              icon: const Icon(Icons.add_rounded, size: 20),
-              label: Text('Add product',
-                  style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FloatingActionButton.extended(
+                  heroTag: 'add-product',
+                  onPressed: _addProduct,
+                  backgroundColor: OwnerTheme.textPrimary,
+                  foregroundColor: Colors.white,
+                  elevation: 3,
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: Text('Add product',
+                      style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(width: 8),
+                // A narrow phone has no room for the label next to Add
+                // product and the assistant; the icon keeps its tooltip.
+                if (MediaQuery.sizeOf(context).width >= 400)
+                  FloatingActionButton.extended(
+                    key: const Key('restock-by-photo'),
+                    heroTag: 'restock-by-photo',
+                    tooltip: 'Restock by photo',
+                    onPressed: _restockByPhoto,
+                    backgroundColor: Colors.white,
+                    foregroundColor: OwnerTheme.textPrimary,
+                    elevation: 3,
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+                    label: Text('Restock',
+                        style: GoogleFonts.inter(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  )
+                else
+                  FloatingActionButton(
+                    key: const Key('restock-by-photo'),
+                    heroTag: 'restock-by-photo',
+                    tooltip: 'Restock by photo',
+                    onPressed: _restockByPhoto,
+                    backgroundColor: Colors.white,
+                    foregroundColor: OwnerTheme.textPrimary,
+                    elevation: 3,
+                    child: const Icon(Icons.add_a_photo_outlined, size: 22),
+                  ),
+              ],
             ),
             const OwnerAssistantBubble(),
           ],
