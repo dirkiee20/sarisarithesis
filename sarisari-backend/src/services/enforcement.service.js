@@ -287,9 +287,17 @@ function addMonthsSql(dateExpr, monthsParam) {
   return `(${dateExpr} + make_interval(months => ${monthsParam}))::date`;
 }
 
-async function recordPayment(tenantId, input, adminId) {
-  const months = Math.trunc(Number(input.months || 1));
-  if (!Number.isFinite(months) || months < 1 || months > 24) {
+// Renewals continue from the due date, including when payment is late.
+function paymentStart(tenant, tier = tenant.subscription_tier) {
+  if (tier !== 'free' && tier === tenant.subscription_tier && tenant.next_due_date) {
+    return dateKey(tenant.next_due_date);
+  }
+  return dateKey(new Date());
+}
+
+async function recordPayment(tenantId, input, adminId, { manual = false } = {}) {
+  const months = input.months === undefined ? 1 : input.months;
+  if (!Number.isInteger(months) || months < 1 || months > 24) {
     throw httpError(400, 'Months must be between 1 and 24.');
   }
 
@@ -309,28 +317,45 @@ async function recordPayment(tenantId, input, adminId) {
       throw httpError(400, 'Payments can only be recorded for the Pro or Enterprise plan.');
     }
 
+    // Only checkout and confirmed submissions can change an existing paid plan
+    // or settle a price quoted before a rate change.
+    if (manual && tenant.subscription_tier !== 'free' && tier !== tenant.subscription_tier) {
+      throw httpError(400, 'Record payment for the current subscription plan.');
+    }
+    const start = paymentStart(tenant, tier);
+    if (manual && input.billingMonth !== start.slice(0, 7)) {
+      throw httpError(409, `Select the next unpaid billing month (${start.slice(0, 7)}). Refresh tenant details if needed.`);
+    }
+
     const plan = getPlan(tier);
     const taxSettings = await getTaxSettings(client);
-    // With no amount given, the store paid the plan price plus any VAT.
-    const amount =
-      input.amount === undefined || input.amount === null || input.amount === ''
-        ? subscriptionPrice(plan.monthlyPrice * months, taxSettings).total
-        : Number(input.amount);
+    const expected = subscriptionPrice(plan.monthlyPrice * months, taxSettings).total;
+    if (manual && (expected <= 0 || input.amount !== expected)) {
+      throw httpError(400, `Payment must equal the subscription total of ₱${expected.toFixed(2)}. Refresh tenant details and try again.`);
+    }
+    const amount = manual || input.amount == null || input.amount === '' ? expected : Number(input.amount);
     if (!Number.isFinite(amount) || amount < 0) {
       throw httpError(400, 'Amount must be a positive number.');
     }
-
     const { vat: vatAmount, net: netAmount } = splitPaidAmount(amount, taxSettings);
 
-    // Continue the existing cycle when renewing the same plan, so a late
-    // payment covers the period that was owed. A new or changed plan starts today.
-    const continuesCycle =
-      tier === tenant.subscription_tier && tenant.next_due_date !== null;
     const periodResult = await client.query(
       `SELECT $1::date AS period_start, ${addMonthsSql('$1::date', '$2::int')} AS period_end`,
-      [continuesCycle ? dateKey(tenant.next_due_date) : dateKey(new Date()), months]
+      [start, months]
     );
     const { period_start: periodStart, period_end: periodEnd } = periodResult.rows[0];
+
+    // A manually adjusted due date can point into previously paid coverage.
+    // Check under the tenant lock, treating the next due date as exclusive.
+    if (manual) {
+      const overlap = await client.query(
+        `SELECT 1 FROM subscription_payments
+         WHERE tenant_id = $1 AND period_start < $3::date AND period_end > $2::date
+         LIMIT 1`,
+        [tenantId, start, dateKey(periodEnd)]
+      );
+      if (overlap.rowCount) throw httpError(409, 'This period overlaps an existing payment. Check the tenant’s due date.');
+    }
 
     // Paying reopens a store paused for an unpaid bill or an ended free month.
     const wasSuspendedForNonPayment =
@@ -590,6 +615,7 @@ module.exports = {
   describeBilling,
   logStatusEvent,
   runEnforcement,
+  paymentStart,
   recordPayment,
   recordViolation,
   resolveViolation,

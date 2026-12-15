@@ -58,6 +58,31 @@ test('subscribers list and profile read the same store records', async () => {
   assert.equal((await api('GET', '/api/admin/subscribers', { token: owner.token })).status, 403);
 });
 
+test('Stores combines account and billing filters with store metrics, including upcoming renewals', async () => {
+  const owner = await registerStore(api, 'Directory');
+  await setPlan(api, admin, owner.tenantId, 'pro');
+  const get = async (path) => {
+    const res = await api('GET', `/api/admin/${path}&search=${encodeURIComponent(owner.email)}`, { token: admin });
+    assert.equal(res.status, 200, JSON.stringify(res.data));
+    return res.data;
+  };
+  const due = 'subscribers?includeMetrics=true&status=past_due&accountStatus=active&tier=pro';
+  await sql('UPDATE tenants SET next_due_date = CURRENT_DATE - 1 WHERE id = $1', [owner.tenantId]);
+  const list = await get(due);
+  assert.equal(list.pagination.total, 1);
+  const [store] = list.subscribers;
+  assert.equal(store.tenant_id, owner.tenantId);
+  assert.equal(store.owner_user_email, owner.email);
+  for (const key of ['product_count', 'transaction_count', 'total_revenue']) assert.equal(Number(store[key]), 0);
+  assert.equal((await get('tenants?billing=overdue')).pagination.total, 1);
+  assert.equal((await get('tenants?billing=upcoming')).pagination.total, 0);
+  await sql('UPDATE tenants SET next_due_date = CURRENT_DATE + 30 WHERE id = $1', [owner.tenantId]);
+  assert.equal((await get(due)).pagination.total, 0);
+  assert.equal((await get('tenants?billing=upcoming')).pagination.total, 1);
+  assert.equal((await get('tenants?billing=active')).pagination.total, 1);
+  assert.equal((await get('tenants?billing=overdue')).pagination.total, 0);
+});
+
 test('suspend and restore follow the subscription rules', async () => {
   const owner = await registerStore(api, 'Suspend');
   const noReason = await api('POST', `/api/admin/subscribers/${owner.tenantId}/suspend`, { token: admin, body: {} });

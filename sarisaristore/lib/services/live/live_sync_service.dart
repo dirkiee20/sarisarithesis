@@ -93,7 +93,10 @@ class DioLiveApi implements LiveApi {
 
   @override
   Future<Map<String, dynamic>> changes(String? branchId, int since) async {
-    final response = await apiClient.get('/live/changes', queryParameters: {
+    final device = LiveSyncService.instance.checkoutDevice;
+    final response = await apiClient.get('/live/changes', options: Options(
+      headers: {if (device != null) 'X-Checkout-Device': device},
+    ), queryParameters: {
       'since': since,
       if (branchId != null) 'branchId': branchId,
     });
@@ -197,11 +200,13 @@ class LiveSyncService extends ChangeNotifier {
   /// The branch's open shift as of the last pull (null: nobody on shift).
   Map<String, dynamic>? branchShift;
   bool shiftKnown = false;
+  String? checkoutDevice;
   bool cashierOnDuty = false;
+  bool cashierOnline = false;
   String? sellingName;
 
   /// Called after each pull with the branch's open shift.
-  void Function(Map<String, dynamic>? shift, LiveContext context)? onShift;
+  Future<void> Function(Map<String, dynamic>? shift, LiveContext context)? onShift;
 
   Future<sqflite.Database> get _db async => databaseOverride ?? await DatabaseHelper.instance.database;
 
@@ -218,6 +223,10 @@ class LiveSyncService extends ChangeNotifier {
     _timer = null;
     shiftKnown = false;
     branchShift = null;
+    cashierOnDuty = false;
+    cashierOnline = false;
+    sellingName = null;
+    online = false;
   }
 
   void kick() => unawaited(syncNow());
@@ -270,12 +279,14 @@ class LiveSyncService extends ChangeNotifier {
 
       branchShift = changes['shift'] == null ? null : Map<String, dynamic>.from(changes['shift'] as Map);
       final open = (changes['openShifts'] as List? ?? const []).cast<Map>();
-      cashierOnDuty = open.any((s) => s['shift_kind'] == 'cashier');
-      sellingName = open.where((s) => s['selling'] == true).firstOrNull?['cashier_name']?.toString();
+      final cashier = open.where((s) => s['shift_kind'] == 'cashier').firstOrNull;
+      cashierOnDuty = cashier != null;
+      cashierOnline = cashier?['checkout_online'] == true;
+      sellingName = (branchShift?['selling'] == true) ? (branchShift?['cashier_name'])?.toString() : null;
       shiftKnown = true;
       // Skip if someone else signed in on this phone while this ran.
       if ((await SharedPreferences.getInstance()).getString('auth_user_id') == context.userId) {
-        onShift?.call(branchShift, context);
+        await onShift?.call(branchShift, context);
       }
 
       online = true;

@@ -344,6 +344,7 @@ class UtangService {
     double amount, {
     String? reference,
     String? note,
+    String? entryId,
     String? sellingDevice,
     String? sellingShift,
     List<Map<String, dynamic>>? items,
@@ -351,7 +352,7 @@ class UtangService {
     LiveContext? context,
   }) async {
     await _entry(customerId, 'credit', amount,
-        sellingDevice: sellingDevice, sellingShift: sellingShift,
+        entryId: entryId, sellingDevice: sellingDevice, sellingShift: sellingShift,
         reference: reference, note: note, items: items, executor: executor, context: context);
   }
 
@@ -381,6 +382,7 @@ class UtangService {
     String? method,
     String? reference,
     String? note,
+    String? entryId,
     String? sellingDevice,
     String? sellingShift,
     List<Map<String, dynamic>>? items,
@@ -389,7 +391,7 @@ class UtangService {
   }) async {
     final ctx = context ?? await LiveContext.load();
     final shiftId = sellingShift ?? ShiftService.instance.current?.id;
-    final id = newLiveId();
+    final id = entryId ?? newLiveId();
     final now = DateTime.now().toIso8601String();
     Future<void> write(sqflite.DatabaseExecutor ex) async {
       await ex.insert('credit_entries', {

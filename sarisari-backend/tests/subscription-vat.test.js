@@ -127,3 +127,34 @@ test('a Non-VAT platform charges the plan price with no VAT', async () => {
   assert.equal(included.data.pricing.plans.pro.total, 299, 'VAT inside the price');
   assert.equal(included.data.pricing.plans.pro.vat, 32.04);
 });
+
+test('manual payments require the next unpaid month and exact subscription total', async () => {
+  await saveTax({ platformTaxType: 'vat', subscriptionVatMode: 'added' });
+  const owner = await registerStore(api, 'Manual');
+  const path = `/api/admin/tenants/${owner.tenantId}`;
+  const details = async () => (await api('GET', path, { token: admin })).data;
+  const record = (body) => api('POST', path + '/payments', { token: admin, body });
+  const billingMonth = (await details()).paymentStart.slice(0, 7);
+  const body = { tier: 'pro', billingMonth, months: 1, amount: 334.88 };
+  for (const amount of [0, 299, 334.879, 335, null]) {
+    assert.equal((await record({ ...body, amount })).status, 400);
+  }
+  assert.equal((await record({ ...body, months: 1.5 })).status, 400);
+  const responses = await Promise.all([record(body), record(body)]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+  const next = await details();
+  assert.equal(next.payments.length, 1);
+  assert.notEqual(next.paymentStart.slice(0, 7), billingMonth);
+  assert.equal((await record(body)).status, 409);
+  const renewal = { ...body, billingMonth: next.paymentStart.slice(0, 7), months: 2, amount: 669.76 };
+  assert.equal((await record({ ...renewal, tier: 'enterprise', amount: 2237.76 })).status, 400);
+  assert.equal((await record({ ...renewal, billingMonth: '2099-01' })).status, 409);
+  assert.equal((await record(renewal)).status, 201);
+  // Moving the due date back must not allow a second payment for the same period.
+  const adjusted = await api('PATCH', path + '/subscription', {
+    token: admin, body: { tier: 'pro', nextDueDate: next.paymentStart },
+  });
+  assert.equal(adjusted.status, 200);
+  assert.equal((await record(renewal)).status, 409);
+  assert.equal((await details()).payments.length, 2);
+});

@@ -15,7 +15,6 @@ const NAV = [
   {
     section: 'Customer management',
     items: [
-      { href: '/subscribers', icon: 'user', label: 'Subscribers' },
       { href: '/tenants', icon: 'store', label: 'Stores' },
       { href: '/subscriptions', icon: 'card', label: 'Subscriptions' },
       { href: '/support', icon: 'inbox', label: 'Support Tickets' },

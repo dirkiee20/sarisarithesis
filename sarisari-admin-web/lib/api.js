@@ -135,6 +135,33 @@ export const api = {
   createStaffResetLink: (tenantId, userId) =>
     request(`/api/admin/tenants/${tenantId}/staff/${userId}/reset-link`, { method: 'POST' }),
 
+  // The rest of what the owner can do for their store. Every change is in
+  // the audit log and told to the owner; reading utang, sales and stock
+  // history is logged too.
+  addTenantStaff: (tenantId, data) =>
+    request(`/api/admin/tenants/${tenantId}/staff`, { method: 'POST', body: JSON.stringify(data) }),
+  addTenantBranch: (tenantId, data) =>
+    request(`/api/admin/tenants/${tenantId}/branches`, { method: 'POST', body: JSON.stringify(data) }),
+  updateTenantBranch: (tenantId, branchId, data) =>
+    request(`/api/admin/tenants/${tenantId}/branches/${branchId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  updateTenantStore: (tenantId, data) =>
+    request(`/api/admin/tenants/${tenantId}/store`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getTenantShifts: (tenantId, params = {}) => request(`/api/admin/tenants/${tenantId}/shifts${qs(params)}`),
+  closeTenantShift: (tenantId, shiftId, data) =>
+    request(`/api/admin/tenants/${tenantId}/shifts/${shiftId}/close`, { method: 'POST', body: JSON.stringify(data) }),
+  getTenantExpenses: (tenantId, params = {}) => request(`/api/admin/tenants/${tenantId}/expenses${qs(params)}`),
+  addTenantExpense: (tenantId, data) =>
+    request(`/api/admin/tenants/${tenantId}/expenses`, { method: 'POST', body: JSON.stringify(data) }),
+  updateTenantExpense: (tenantId, expenseId, data) =>
+    request(`/api/admin/tenants/${tenantId}/expenses/${expenseId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteTenantExpense: (tenantId, expenseId) =>
+    request(`/api/admin/tenants/${tenantId}/expenses/${expenseId}`, { method: 'DELETE' }),
+  getTenantUtang: (tenantId, params = {}) => request(`/api/admin/tenants/${tenantId}/utang${qs(params)}`),
+  getTenantUtangCustomer: (tenantId, customerId) => request(`/api/admin/tenants/${tenantId}/utang/${customerId}`),
+  getTenantSales: (tenantId, params = {}) => request(`/api/admin/tenants/${tenantId}/sales${qs(params)}`),
+  getProductMovements: (tenantId, productId, params = {}) =>
+    request(`/api/admin/tenants/${tenantId}/products/${productId}/movements${qs(params)}`),
+
   // Products synced by the store's cashier app
   getTenantProducts: (id, params = {}) => {
     const qs = new URLSearchParams(

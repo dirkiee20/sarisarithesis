@@ -262,3 +262,69 @@ test('adding a product respects the store’s plan limit', async () => {
   assert.equal(res.status, 402);
   assert.match(res.data.error, /up to 50 products/);
 });
+
+test('branch lists exclude untracked products and Products opens the correct live record', async () => {
+  const { owner, branchId, product } = await storeWithProduct();
+  const [other] = await sql("INSERT INTO branches (tenant_id, name) VALUES ($1, 'Surigao') RETURNING id", [owner.tenantId]);
+  const get = async (path) => {
+    const res = await api('GET', base(owner) + path, { token: admin });
+    assert.equal(res.status, 200, JSON.stringify(res.data));
+    return res.data;
+  };
+  const empty = await get(`/branches/${other.id}/products`);
+  assert.deepEqual(empty.products, []);
+  assert.deepEqual(empty.categories, []);
+  assert.equal(empty.totals.outOfStock, 0);
+  assert.deepEqual((await get(`/products?branchId=${other.id}`)).products, []);
+
+  const added = await api('POST', `${base(owner)}/branches/${other.id}/products`, {
+    token: admin, body: { name: 'Tea', category: 'Drinks', costPrice: 10, sellingPrice: 20, stock: 0 },
+  });
+  assert.equal(added.status, 201);
+  const tea = added.data.product;
+  const soldOut = await get(`/branches/${other.id}/products`);
+  assert.deepEqual(soldOut.products.map(p => p.id), [tea.id]);
+  assert.equal(soldOut.totals.outOfStock, 1);
+  const all = await get('/products');
+  assert.equal(all.totals.productCount, 2);
+  assert.equal(all.products.find(p => p.id === product.id).branch_id, branchId);
+  const row = all.products.find(p => p.id === tea.id);
+  assert.equal(row.branch_id, other.id);
+  const detail = await get(`/products/${row.id}?branchId=${row.branch_id}`);
+  assert.equal(detail.product.name, 'Tea');
+  const filtered = await get(`/products?branchId=${other.id}&stock=out&search=tea`);
+  assert.deepEqual(filtered.products.map(p => p.id), [tea.id]);
+});
+
+test('deleting the last product keeps the live catalog empty even after an offline edit', async () => {
+  const { owner, branchId, product } = await storeWithProduct('Deleted catalog');
+  const token = owner.token;
+  const summary = await api('POST', '/api/summaries/cashier', {
+    token,
+    body: {
+      branchId, summaryDate: new Date().toISOString().slice(0, 10), deviceId: 'phone-1',
+      sales: { transactionCount: 1, grossRevenue: 75, netRevenue: 75 },
+      productSummaries: [{ productName: product.name, category: 'Drinks', unitsSold: 1, salesRevenue: 75 }],
+    },
+  });
+  assert.equal(summary.status, 201, JSON.stringify(summary.data));
+  const removed = await api('DELETE', `${base(owner)}/products/${product.id}`, { token: admin });
+  assert.equal(removed.status, 200);
+  const stale = await api('POST', '/api/live/push', {
+    token, body: { branchId, items: [{ kind: 'product', id: product.id, name: product.name, category: 'Drinks' }] },
+  });
+  assert.equal(stale.data.results[0].ok, false);
+  assert.equal(stale.data.results[0].retry, false);
+  for (const suffix of ['', `?branchId=${branchId}`]) {
+    const stock = await api('GET', '/api/live/stock' + suffix, { token });
+    assert.equal(stock.data.hasLiveCatalog, true);
+    assert.deepEqual(stock.data.products, []);
+  }
+  const history = await api('GET', '/api/summaries/products?period=all', { token });
+  assert.equal(history.data.products[0].product_name, product.name);
+  assert.equal(history.data.products[0].units_sold, 1);
+
+  const legacy = await registerStore(api, 'No catalog');
+  const empty = await api('GET', '/api/live/stock', { token: legacy.token });
+  assert.equal(empty.data.hasLiveCatalog, false);
+});

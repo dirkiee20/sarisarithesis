@@ -58,6 +58,13 @@ function isUuid(value) {
 // Route patterns → action name and what the id in the path points to.
 const ACTIONS = [
   [/^\/tenants\/([^/]+)\/staff\/[^/]+\/reset-link$/, 'store.staff_reset_link_created', 'tenant'],
+  [/^\/tenants\/([^/]+)\/staff$/, 'store.staff_added', 'tenant'],
+  [/^\/tenants\/([^/]+)\/branches\/[^/]+$/, 'store.branch_changed', 'tenant'],
+  [/^\/tenants\/([^/]+)\/branches$/, 'store.branch_added', 'tenant'],
+  [/^\/tenants\/([^/]+)\/store$/, 'store.details_changed', 'tenant'],
+  [/^\/tenants\/([^/]+)\/shifts\/[^/]+\/close$/, 'store.shift_closed', 'tenant'],
+  [/^\/tenants\/([^/]+)\/expenses\/[^/]+$/, 'store.expense_changed', 'tenant'],
+  [/^\/tenants\/([^/]+)\/expenses$/, 'store.expense_added', 'tenant'],
   [/^\/tenants\/([^/]+)\/staff\/[^/]+$/, 'store.staff_changed', 'tenant'],
   [/^\/tenants\/([^/]+)\/subscription$/, 'store.subscription_change', 'tenant'],
   [/^\/tenants\/([^/]+)\/payments$/, 'billing.payment_recorded', 'tenant'],
@@ -115,7 +122,10 @@ function auditAdminChanges(req, res, next) {
   const basePath = req.baseUrl;
   res.on('finish', () => {
     if (!req.admin) return; // not signed in: nothing changed
-    const { action, targetType, targetId } = describeRoute(routePath);
+    const described = describeRoute(routePath);
+    // A handler can name the action more exactly (e.g. a delete).
+    const action = res.locals.auditAction || described.action;
+    const { targetType, targetId } = described;
     const succeeded = res.statusCode < 400;
     writeAudit({
       adminId: req.admin.id,

@@ -2,25 +2,39 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import PlanChangeModal from '@/components/PlanChangeModal';
 import AiForecastPanel from '@/components/AiForecastPanel';
 import RestockRecommendationsPanel from '@/components/RestockRecommendationsPanel';
 import TenantProducts from '@/components/tenant/TenantProducts';
-import TenantBilling from '@/components/tenant/TenantBilling';
+import StoreAccount, { Activity, SupportHistory } from '@/components/tenant/StoreAccount';
+import TenantBilling, { TenantViolations } from '@/components/tenant/TenantBilling';
 import TenantTax from '@/components/tenant/TenantTax';
 import TenantStaff from '@/components/tenant/TenantStaff';
+import TenantSales from '@/components/tenant/TenantSales';
+import TenantShifts from '@/components/tenant/TenantShifts';
+import TenantExpenses from '@/components/tenant/TenantExpenses';
+import TenantUtang from '@/components/tenant/TenantUtang';
+import { BranchModal } from '@/components/tenant/StoreEditors';
 import RoleComparison from '@/components/RoleComparison';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
-import { BILLING_BADGES } from '@/lib/format';
+import { useCanManage } from '@/components/ui';
 
 const TABS = [
   { key: 'overview', label: 'Overview' },
+  { key: 'branches', label: 'Branches & staff' },
   { key: 'products', label: 'Products' },
-  { key: 'billing', label: 'Billing' },
+  { key: 'sales', label: 'Sales' },
+  { key: 'shifts', label: 'Shifts' },
+  { key: 'expenses', label: 'Expenses' },
+  { key: 'utang', label: 'Utang' },
+  { key: 'billing', label: 'Subscription & billing' },
   { key: 'tax', label: 'Tax' },
+  { key: 'support', label: 'Support history' },
+  { key: 'activity', label: 'Activity history' },
+  { key: 'violations', label: 'Violations' },
 ];
 
 const TIER_COLORS = {
@@ -76,68 +90,65 @@ export default function TenantDetailPage() {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('overview');
+  const canManage = useCanManage();
+  const [profile, setProfile] = useState(null);
+  const [profileError, setProfileError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const searchParams = useSearchParams();
+  const requested = searchParams.get('tab') === 'subscription' ? 'billing' : searchParams.get('tab');
+  const tab = TABS.some((t) => t.key === requested) ? requested : 'overview';
+  const setTab = (key) => {
+    const params = new URLSearchParams(searchParams);
+    params.set('tab', key);
+    router.replace(`/tenants/${id}?${params}`, { scroll: false });
+  };
   const [policies, setPolicies] = useState(null);
+  const [editingBranch, setEditingBranch] = useState(null);
 
   useEffect(() => {
     api.getPolicies().then(setPolicies).catch(console.error);
   }, []);
 
-  // ?tab=tax (from a branch's products page) opens that tab.
-  useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get('tab');
-    if (TABS.some((t) => t.key === requested)) setTab(requested);
-  }, []);
-
-  const reloadTenant = async () => {
-    try {
-      setData(await api.getTenantById(id));
-    } catch (err) {
-      alert(err.message);
-    }
-  };
+  const reloadTenant = () => setRevision((value) => value + 1);
 
   useEffect(() => {
     let cancelled = false;
-
-    async function fetchData() {
-      setLoading(true);
-
-      try {
-        const [tenantData, aiData] = await Promise.all([
-          api.getTenantById(id),
-          api.getTenantAiInsights(id),
-        ]);
-
-        if (cancelled) return;
-
-        setData(tenantData);
-        setAiInsights(aiData);
-        setError('');
-      } catch (err) {
-        if (cancelled) return;
-        console.error(err);
-        setError(err.message || 'Unable to load tenant details.');
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    fetchData();
-
-    return () => {
-      cancelled = true;
-    };
+    api.getTenantAiInsights(id)
+      .then((result) => { if (!cancelled) setAiInsights(result); })
+      .catch(() => { if (!cancelled) setAiInsights(null); });
+    return () => { cancelled = true; };
   }, [id]);
 
-  const handleSubscriptionSaved = async () => {
+  useEffect(() => {
+    let cancelled = false;
+    api.getTenantById(id)
+      .then((result) => {
+        if (cancelled) return;
+        setData(result);
+        setError('');
+      })
+      .catch((err) => { if (!cancelled) setError(err.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    api.getSubscriber(id)
+      .then((result) => {
+        if (cancelled) return;
+        setProfile(result);
+        setProfileError('');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setProfile(null);
+        setProfileError(err.message);
+      });
+    return () => { cancelled = true; };
+  }, [id, revision]);
+
+  const handleSubscriptionSaved = () => {
     setShowModal(false);
-    setData(await api.getTenantById(id));
+    reloadTenant();
   };
 
-  if (loading) {
+  if (loading || (data && data.tenant.id !== id && !error)) {
     return (
       <AppShell title="Store" parent={{ href: '/tenants', label: 'Stores' }}>
         <div className="loading-spinner">
@@ -150,7 +161,7 @@ export default function TenantDetailPage() {
   if (error) {
     return (
       <AppShell title="Store" parent={{ href: '/tenants', label: 'Stores' }}>
-        <div className="error-banner">{error}</div>
+        <div className="error-banner">{error} <button className="btn btn-ghost btn-sm" onClick={reloadTenant}>Retry</button></div>
       </AppShell>
     );
   }
@@ -165,7 +176,8 @@ export default function TenantDetailPage() {
     );
   }
 
-  const { tenant, users, stats, billing } = data;
+  const { tenant, users, stats } = data;
+  const account = profile?.tenant.id === id ? profile : null;
   const openViolations = (data.violations || []).filter((v) => v.status === 'open').length;
   const branches = data.branches || [];
 
@@ -184,8 +196,8 @@ export default function TenantDetailPage() {
         <>
           <span className={`badge ${TIER_COLORS[tenant.subscription_tier] || 'badge-gray'}`}>{tenant.subscription_tier}</span>
           <span className={`badge ${STATUS_COLORS[tenant.subscription_status] || 'badge-gray'}`}>{tenant.subscription_status}</span>
-          <button className="btn btn-ghost btn-sm" onClick={() => setShowModal(true)}>Change plan</button>
-          <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setShowDelete(true)}>Delete</button>
+          {canManage && <button className="btn btn-ghost btn-sm" onClick={() => setShowModal(true)}>Change plan</button>}
+          {canManage && <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setShowDelete(true)}>Delete</button>}
         </>
       )}
     >
@@ -200,14 +212,26 @@ export default function TenantDetailPage() {
           >
             {t.label}
             {t.key === 'products' && stats?.products ? <span className="tab-count">{stats.products}</span> : null}
-            {t.key === 'billing' && openViolations > 0 ? <span className="tab-count" style={{ background: 'var(--danger-dim)', color: 'var(--danger)' }}>{openViolations}</span> : null}
+            {t.key === 'support' && account && <span className="tab-count">{account.tickets.length}</span>}
+            {t.key === 'violations' && openViolations > 0 ? <span className="tab-count" style={{ background: 'var(--danger-dim)', color: 'var(--danger)' }}>{openViolations}</span> : null}
           </button>
         ))}
       </div>
 
-      {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={branches} />}
-      {tab === 'billing' && <TenantBilling data={data} policies={policies} onChanged={reloadTenant} />}
+      {['overview', 'support', 'activity'].includes(tab) && !account && (
+        profileError ? <div className="error-banner">{profileError} <button className="btn btn-ghost btn-sm" onClick={reloadTenant}>Retry</button></div>
+          : <div className="spinner" />
+      )}
+      {tab === 'support' && account && <SupportHistory data={account} />}
+      {tab === 'activity' && account && <Activity data={account} />}
+      {tab === 'violations' && <TenantViolations data={data} policies={policies} onChanged={reloadTenant} />}
+      {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={branches} onChanged={reloadTenant} />}
+      {tab === 'billing' && <TenantBilling data={data} onChanged={reloadTenant} />}
       {tab === 'tax' && <TenantTax tenant={tenant} onChanged={reloadTenant} />}
+      {tab === 'sales' && <TenantSales tenantId={tenant.id} branches={branches} />}
+      {tab === 'shifts' && <TenantShifts tenantId={tenant.id} branches={branches} />}
+      {tab === 'expenses' && <TenantExpenses tenantId={tenant.id} branches={branches} />}
+      {tab === 'utang' && <TenantUtang tenantId={tenant.id} branches={branches} />}
 
       {tab === 'overview' && (<>
         <div className="kpi-grid">
@@ -219,47 +243,30 @@ export default function TenantDetailPage() {
           ))}
         </div>
 
-        <div className="grid-main-side section">
+        {account && <StoreAccount data={account} onChanged={reloadTenant} />}
+        <div className="section">
           <AiForecastPanel forecast={aiInsights?.forecast} />
-
-          <div className="card">
-            <div className="card-header">
-              <div className="card-title">Details</div>
-            </div>
-            <div className="detail-grid" style={{ gridTemplateColumns: '1fr' }}>
-              {[
-                { label: 'Owner email', value: tenant.owner_email || '—' },
-                { label: 'Phone', value: tenant.phone || '—' },
-                { label: 'Address', value: tenant.address || '—' },
-                {
-                  label: 'Billing',
-                  value: billing
-                    ? <span className={`badge plain ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>
-                    : 'Free plan',
-                },
-                { label: 'Joined', value: formatDate(tenant.created_at) },
-                { label: 'Store ID', value: <code>{tenant.id}</code> },
-              ].map((item) => (
-                <div key={item.label} className="detail-item">
-                  <label>{item.label}</label>
-                  <p>{item.value}</p>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
 
         <div className="section">
           <RestockRecommendationsPanel restock={aiInsights?.restock} limit={10} />
         </div>
 
+      </>)}
+
+      {tab === 'branches' && (<>
         <div className="card flush section">
           <div className="card-header" style={{ paddingBottom: 14 }}>
             <div>
               <div className="card-title">Branches</div>
               <div className="card-subtitle">Open a branch to see and change its products, prices and stock.</div>
             </div>
-            <span className="muted">{branches.filter((b) => b.is_active).length} open of {branches.length}</span>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <span className="muted">{branches.filter((b) => b.is_active).length} open of {branches.length}</span>
+              {canManage && (
+                <button className="btn btn-primary btn-sm" onClick={() => setEditingBranch('new')}>Add branch</button>
+              )}
+            </div>
           </div>
           <div className="table-wrapper">
             <table>
@@ -305,7 +312,18 @@ export default function TenantDetailPage() {
                     <td className="num">{formatCurrency(b.total_revenue)}</td>
                     <td className="muted">{formatDateTime(b.last_sync_at)}</td>
                     <td className="muted">{formatDate(b.created_at)}</td>
-                    <td className="num"><Icon name="chevronRight" /></td>
+                    <td className="num" style={{ whiteSpace: 'nowrap' }}>
+                      {canManage && (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          style={{ marginRight: 6 }}
+                          onClick={(event) => { event.stopPropagation(); setEditingBranch(b); }}
+                        >
+                          Edit
+                        </button>
+                      )}
+                      <Icon name="chevronRight" />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -317,6 +335,15 @@ export default function TenantDetailPage() {
 
         <RoleComparison collapsible />
       </>)}
+
+      {editingBranch && (
+        <BranchModal
+          tenantId={tenant.id}
+          branch={editingBranch === 'new' ? null : editingBranch}
+          onClose={() => setEditingBranch(null)}
+          onSaved={reloadTenant}
+        />
+      )}
 
       {showDelete && (
         <DeleteStoreModal

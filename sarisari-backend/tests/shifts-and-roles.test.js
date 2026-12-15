@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { startServer, client, unique, registerStore, adminToken, setPlan, login } = require('./helpers');
+const { startServer, client, sql, unique, registerStore, adminToken, setPlan, login } = require('./helpers');
 
 let server, api, owner, manager, cashier, cashier2, productId;
 
@@ -71,6 +71,69 @@ test('a cashier cannot list or record expenses', async () => {
   assert.equal(paid.status, 403);
   const byManager = await api('POST', '/api/expenses', { token: manager, body: { title: 'Ice', amount: 20 } });
   assert.equal(byManager.status, 201);
+});
+
+test('manager sales require a connected cashier only while a cashier shift is open', async () => {
+  const deviceId = crypto.randomUUID();
+  const start = async (token, device) => {
+    const res = await api('POST', '/api/live/shifts/start', { token, body: { deviceId: device } });
+    assert.equal(res.status, 201);
+    return { shiftId: res.data.shift.id, deviceId: device };
+  };
+  const claim = (token, grant, extra = {}) => api('POST', `/api/live/shifts/${grant.shiftId}/selling`,
+    { token, body: { ...grant, ...extra } });
+  const end = (token, grant) => api('POST', `/api/live/shifts/${grant.shiftId}/end`,
+    { token, body: { ...grant, countedCash: 0 } });
+  const m = { ...await start(manager, deviceId), onlineCheckout: true };
+  const approve = (...items) => claim(manager, m, { saleIds: items.map(item => item.id) });
+  const upload = async (token, grant, item) => (await push(token, [{ ...item, ...grant }])).data.results[0];
+  const stock = async () => (await sql('SELECT stock FROM branch_stock WHERE product_id = $1', [productId]))[0].stock;
+  const adaptive = { adaptiveCheckout: true };
+  assert.equal((await claim(manager, m, adaptive)).data.managerOffline, true);
+  const offlineSale = movement(-1, 'sale');
+  const c = await start(cashier, crypto.randomUUID());
+  assert.equal((await claim(cashier, c, adaptive)).data.waitingForManager, true);
+  assert.equal((await upload(manager, m, offlineSale)).ok, true);
+  assert.equal((await claim(manager, m, adaptive)).data.managerOffline, false);
+  assert.equal((await upload(manager, m, movement(-1, 'sale'))).ok, false);
+  assert.equal((await approve(movement(-1, 'sale'))).status, 409, 'cashier has not connected to checkout');
+  assert.equal((await claim(cashier, c)).status, 200, 'cashier can join the manager');
+  assert.equal((await claim(manager, m, { deviceId: crypto.randomUUID() })).status, 409);
+  const before = await stock();
+  const first = movement(-1, 'sale');
+  assert.equal((await approve(first)).data.approved, true);
+  const sales = await Promise.all([upload(manager, m, first), upload(cashier, c, movement(-2, 'sale'))]);
+  assert.ok(sales.every(s => s.ok), JSON.stringify(sales));
+  assert.equal(await stock(), before - 3);
+  assert.equal((await upload(manager, m, first)).duplicate, true);
+
+  const queued = movement(-1, 'sale');
+  assert.equal((await approve(queued)).status, 200);
+  await sql("UPDATE shifts SET checkout_seen_at = NOW() - INTERVAL '30 seconds' WHERE id = $1", [c.shiftId]);
+  const heartbeat = async (device) => {
+    const response = await fetch(server.base + '/api/live/changes?since=0', {
+      headers: { Authorization: 'Bearer ' + cashier, 'X-Checkout-Device': device },
+    });
+    return (await response.json()).shift.checkout_online;
+  };
+  assert.equal(await heartbeat(crypto.randomUUID()), false, 'another phone cannot mark the cashier online');
+  assert.equal((await claim(manager, m)).status, 409);
+  const blocked = movement(-1, 'sale');
+  assert.equal((await approve(blocked)).status, 409);
+  assert.equal((await upload(manager, m, blocked)).ok, false);
+  assert.equal((await upload(manager, m, queued)).ok, true, 'already approved sales still sync');
+  assert.equal(await stock(), before - 4);
+  assert.equal(await heartbeat(c.deviceId), true);
+  assert.equal((await approve(blocked)).status, 200);
+  assert.equal((await upload(manager, m, blocked)).ok, true);
+  assert.equal((await end(cashier, c)).status, 200);
+  const solo = movement(-1, 'sale');
+  assert.equal((await approve(solo)).status, 200);
+  assert.equal((await upload(manager, m, solo)).ok, true);
+  assert.equal(await stock(), before - 6);
+  assert.equal((await claim(manager, m, adaptive)).data.managerOffline, true);
+  assert.equal((await upload(manager, m, movement(-1, 'sale'))).ok, true);
+  assert.equal((await end(manager, m)).status, 200);
 });
 
 let cashierShift, managerShift;
