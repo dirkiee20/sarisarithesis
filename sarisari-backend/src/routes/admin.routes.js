@@ -531,6 +531,25 @@ router.patch(
         nextStatus = 'active';
       }
 
+      // A store paused for an unpaid bill opens again when the admin moves its
+      // due date so it is no longer late enough to be suspended (rule B3),
+      // unless the admin picks another status. The Change plan screen sends
+      // the current status back, so an unchanged status counts as none.
+      let liftedNonPayment = false;
+      if (
+        (!status || status === before.subscription_status) &&
+        before.subscription_status === 'suspended' &&
+        before.suspension_reason === 'non_payment' &&
+        nextTier !== 'free' &&
+        isDate(nextDueDate)
+      ) {
+        const late = await client.query(`SELECT (CURRENT_DATE - $1::date) AS days`, [nextDueDate]);
+        if (Number(late.rows[0].days) < BILLING_POLICY.suspendAfterDays) {
+          nextStatus = 'active';
+          liftedNonPayment = true;
+        }
+      }
+
       const result = await client.query(
         `UPDATE tenants SET
            subscription_tier = $2::text,
@@ -566,7 +585,8 @@ router.patch(
         toTier: nextTier,
         fromStatus: before.subscription_status,
         toStatus: nextStatus,
-        reason: (reason ? String(reason).slice(0, 400) : 'Changed by platform admin.') + dates,
+        reason: (reason ? String(reason).slice(0, 400) : 'Changed by platform admin.') + dates +
+          (liftedNonPayment ? ' The new due date is not late enough for suspension, so the store is active again.' : ''),
         actor: req.admin.email,
       });
 
@@ -593,7 +613,7 @@ router.patch(
       }
 
       await client.query('COMMIT');
-      res.json({ tenant: result.rows[0], message: 'Subscription updated' });
+      res.json({ tenant: result.rows[0], liftedSuspension: liftedNonPayment, message: 'Subscription updated' });
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;

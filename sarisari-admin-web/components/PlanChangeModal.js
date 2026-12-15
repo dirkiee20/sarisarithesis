@@ -32,6 +32,7 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
   const fromTier = tenant.subscription_tier;
   const fromStatus = tenant.subscription_status;
   const pausedFreeEnded = fromStatus === 'suspended' && tenant.suspension_reason === 'free_ended';
+  const pausedNonPayment = fromStatus === 'suspended' && tenant.suspension_reason === 'non_payment';
 
   const [tier, setTier] = useState(initialTier || fromTier);
   const [status, setStatus] = useState(
@@ -54,6 +55,32 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
   };
 
   const terms = usePlanTerms();
+  const suspendAfterDays = terms?.billing?.suspendAfterDays ?? 8;
+  /** Whole days a due date is past today (negative before it). */
+  const daysLate = (key) => {
+    const [y, m, d] = key.split('-').map(Number);
+    const now = new Date();
+    return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(y, m - 1, d)) / 86400000);
+  };
+  // A store paused for an unpaid bill opens again when the new due date is no
+  // longer late enough to be suspended. The admin can still pick a status.
+  const [liftedByDate, setLiftedByDate] = useState(false);
+  const changePaidUntil = (next) => {
+    setPaidUntil(next);
+    if (!pausedNonPayment || !next) return;
+    const lifts = daysLate(next) < suspendAfterDays;
+    if (lifts && status === 'suspended') {
+      setStatus('active');
+      setLiftedByDate(true);
+    } else if (!lifts && liftedByDate && status === 'active') {
+      setStatus('suspended');
+      setLiftedByDate(false);
+    }
+  };
+  const changeStatus = (next) => {
+    setStatus(next);
+    setLiftedByDate(false);
+  };
   const livePlan = (key) => terms?.plans?.[key];
   const plan = {
     name: livePlan(tier)?.name || PLAN_NAMES[tier] || tier,
@@ -87,6 +114,9 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
   }
   if (tier === 'free' && freeUntil < today) {
     effects.push('That date has passed, so the store is paused within the hour.');
+  }
+  if (pausedNonPayment && tier !== 'free' && status === 'active' && paidUntil && daysLate(paidUntil) < suspendAfterDays) {
+    effects.push(`The new due date is not ${suspendAfterDays} or more days late, so the suspension for non-payment lifts.`);
   }
   if (statusChanged) {
     if (status === 'suspended') effects.push('Suspended: the Owner app opens only the billing screens, and the Cashier app keeps selling offline but cannot sync.');
@@ -143,7 +173,7 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="pc-status">Status</label>
-            <select id="pc-status" className="form-select" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select id="pc-status" className="form-select" value={status} onChange={(e) => changeStatus(e.target.value)}>
               {Object.entries(STATUSES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
           </div>
@@ -157,7 +187,7 @@ export default function PlanChangeModal({ tenant, initialTier, onClose, onSaved 
         ) : (
           <div className="form-group">
             <label className="form-label" htmlFor="pc-paid">Next bill due</label>
-            <input id="pc-paid" type="date" className="form-input" value={paidUntil} onChange={(e) => setPaidUntil(e.target.value)} />
+            <input id="pc-paid" type="date" className="form-input" value={paidUntil} onChange={(e) => changePaidUntil(e.target.value)} />
           </div>
         )}
 
