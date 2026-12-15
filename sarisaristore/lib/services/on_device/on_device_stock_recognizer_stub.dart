@@ -26,5 +26,8 @@ class OnDeviceStockRecognizer implements StockRecognizer {
   void close() {}
 }
 
+/// No on-phone model in the browser.
+Future<OnDeviceStockRecognizer?> bundledOnDeviceRecognizer() async => null;
+
 /// In the browser, recognition always goes through the cloud.
 Future<StockRecognizer> resolveStockRecognizer() async => StockRecognitionService();

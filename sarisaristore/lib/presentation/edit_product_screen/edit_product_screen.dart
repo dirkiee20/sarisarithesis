@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/app_export.dart';
 import '../../data/models/product_model.dart';
+import '../../services/live/live_sync_service.dart';
 import '../../services/product_service.dart';
 import '../add_product_screen/widgets/barcode_scanner_widget.dart';
 import '../add_product_screen/widgets/category_picker_widget.dart';
@@ -43,11 +44,31 @@ class _EditProductScreenState extends State<EditProductScreen> {
   bool _triedSave = false;
   bool _hasUnsavedChanges = false;
 
+  // Branch prices, for a store whose phones sync with the other branches.
+  final bool _syncs = LiveSyncService.instance.running;
+  double? _originalPrice;
+  /// The store's price when this branch sells at its own price, else null.
+  double? _branchStorePrice;
+  /// Where a changed price applies: 'branch' or 'store'. Asked, never guessed.
+  String? _priceScope;
+
+  bool get _priceChanged {
+    final now = double.tryParse(_priceController.text.trim());
+    return now != null && _originalPrice != null && (now - _originalPrice!).abs() >= 0.005;
+  }
+
   @override
   void initState() {
     super.initState();
     _initializeFormData();
     _addFormListeners();
+    _originalPrice = double.tryParse(_priceController.text.trim());
+    final id = widget.product["id"] as int?;
+    if (_syncs && id != null) {
+      ProductService().storePriceIfBranchPriced(id).then((store) {
+        if (mounted) setState(() => _branchStorePrice = store);
+      });
+    }
   }
 
   @override
@@ -164,6 +185,13 @@ class _EditProductScreenState extends State<EditProductScreen> {
       return;
     }
 
+    if (_syncs && _priceChanged && _priceScope == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose where the new price applies: this branch only or all branches.')),
+      );
+      return;
+    }
+
     setState(() {
       _isSaving = true;
     });
@@ -191,7 +219,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
       );
 
       final productService = ProductService();
-      await productService.updateProduct(updatedProduct);
+      await productService.updateProduct(updatedProduct, priceScope: _syncs ? _priceScope : null);
 
       if (mounted) {
         HapticFeedback.mediumImpact();
@@ -443,6 +471,21 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 priceValidator: _validateSellingPrice,
               ),
 
+              if (_syncs && (_priceChanged || _branchStorePrice != null)) ...[
+                const SizedBox(height: 10),
+                _PriceScopeCard(
+                  branchStorePrice: _branchStorePrice,
+                  priceChanged: _priceChanged,
+                  newPrice: double.tryParse(_priceController.text.trim()),
+                  scope: _priceScope,
+                  onScope: (v) => setState(() => _priceScope = v),
+                  onUseStorePrice: () => setState(() {
+                    _priceController.text = _branchStorePrice!.toStringAsFixed(2);
+                    _priceScope = 'branch';
+                  }),
+                ),
+              ],
+
               const SizedBox(height: 12),
 
               // Stock Quantity
@@ -498,6 +541,99 @@ class _EditProductScreenState extends State<EditProductScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Where a changed selling price applies, for a store with branches that
+/// sync: this branch only, or every branch. Also says when this branch
+/// already sells at its own price.
+class _PriceScopeCard extends StatelessWidget {
+  const _PriceScopeCard({
+    required this.branchStorePrice,
+    required this.priceChanged,
+    required this.newPrice,
+    required this.scope,
+    required this.onScope,
+    required this.onUseStorePrice,
+  });
+
+  final double? branchStorePrice;
+  final bool priceChanged;
+  final double? newPrice;
+  final String? scope;
+  final ValueChanged<String> onScope;
+  final VoidCallback onUseStorePrice;
+
+  String _peso(double v) => '₱${v.toStringAsFixed(2)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppTheme.lightTheme;
+    final store = branchStorePrice;
+    Widget option(String value, String title, String subtitle) {
+      final selected = scope == value;
+      return InkWell(
+        key: Key('price-scope-$value'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => onScope(value),
+        child: Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? theme.colorScheme.primary : theme.dividerColor,
+              width: selected ? 1.6 : 1,
+            ),
+            color: selected ? theme.colorScheme.primary.withValues(alpha: 0.06) : null,
+          ),
+          child: Row(children: [
+            Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                size: 20, color: selected ? theme.colorScheme.primary : theme.hintColor),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                Text(subtitle, style: TextStyle(fontSize: 12, color: theme.hintColor)),
+              ]),
+            ),
+          ]),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (store != null) ...[
+          Text('This branch sells it at its own price. The store price is ${_peso(store)}.',
+              style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurface)),
+          if (!priceChanged)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: onUseStorePrice,
+                child: Text('Use the store price (${_peso(store)}) here'),
+              ),
+            ),
+        ],
+        if (priceChanged) ...[
+          const Text('Where does the new price apply?', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          option('branch', 'This branch only', 'Other branches keep their price.'),
+          option(
+            'store',
+            'All branches',
+            'Every branch sells it at ${newPrice == null ? 'this price' : _peso(newPrice!)}'
+                '${store != null ? ', this one included' : ''}. Branch prices are replaced.',
+          ),
+        ],
+      ]),
     );
   }
 }

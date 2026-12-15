@@ -75,6 +75,8 @@ async function ensureLiveSchema() {
   `);
   // A removed assignment must still reach devices pulling from an older cursor.
   await pool.query('ALTER TABLE branch_stock ADD COLUMN IF NOT EXISTS is_removed BOOLEAN NOT NULL DEFAULT FALSE');
+  // A branch's own selling price; NULL means the store price (live_products).
+  await pool.query('ALTER TABLE branch_stock ADD COLUMN IF NOT EXISTS selling_price NUMERIC(12,2)');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_branch_stock_seq ON branch_stock(branch_id, seq)');
 
   await pool.query(`
@@ -188,6 +190,28 @@ async function ensureLiveSchema() {
   `);
   await pool.query(
     'CREATE INDEX IF NOT EXISTS idx_admin_product_changes_product ON admin_product_changes(tenant_id, product_id, created_at DESC)'
+  );
+
+  // Price changes and removals that apply to one branch only, by the owner,
+  // a manager or a platform admin. Kept so a branch's own price never goes
+  // unexplained.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS branch_product_changes (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      branch_id UUID REFERENCES branches(id) ON DELETE SET NULL,
+      product_id UUID REFERENCES live_products(id) ON DELETE CASCADE,
+      user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      admin_id UUID REFERENCES platform_admins(id) ON DELETE SET NULL,
+      actor_name TEXT,
+      action TEXT NOT NULL,
+      price_before NUMERIC(12,2),
+      price_after NUMERIC(12,2),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await pool.query(
+    'CREATE INDEX IF NOT EXISTS idx_branch_product_changes_product ON branch_product_changes(tenant_id, product_id, created_at DESC)'
   );
 
   // Utang: customers who buy on credit, per branch.

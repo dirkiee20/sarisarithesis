@@ -281,6 +281,14 @@ async function startServer() {
         : 'off'
     }`
   );
+  const storeAssistant = require('./services/assistant.service');
+  console.log(
+    `Store assistant: ${
+      storeAssistant.isConfigured()
+        ? `${{ openai: 'OpenAI', claude: 'Claude' }[storeAssistant.provider()] || storeAssistant.provider()} (${storeAssistant.modelName()})`
+        : 'rule-based only (no AI key set)'
+    }`
+  );
   console.log('Available endpoints:');
   console.log('  POST /api/auth/register');
   console.log('  POST /api/auth/login');

@@ -95,57 +95,184 @@ async function moveStock(db, actor, { branchId, productId, delta, reason, refere
 }
 
 /**
+ * Keeps one line about a price change or removal that applies to one branch
+ * only (branch_product_changes). `actor` is { tenantId, userId } or
+ * { tenantId, adminId, name }.
+ */
+async function logBranchChange(db, actor, { branchId, productId, action, priceBefore = null, priceAfter = null }) {
+  await db.query(
+    `INSERT INTO branch_product_changes
+       (tenant_id, branch_id, product_id, user_id, admin_id, actor_name, action, price_before, price_after)
+     VALUES ($1, $2, $3, $4, $5,
+             COALESCE($6, (SELECT full_name FROM users WHERE id = $4), $7), $8, $9, $10)`,
+    [actor.tenantId, branchId, productId, actor.userId || null, actor.adminId || null,
+      actor.name || null, actor.adminId ? ADMIN_ACTOR_LABEL : null, action, priceBefore, priceAfter]
+  );
+}
+
+/**
+ * changeStock inside a transaction the caller holds (db). With remove, the
+ * branch stops carrying the product: its stock goes to zero, its own price is
+ * dropped and phones in that branch remove it. The catalog entry, the other
+ * branches and past sales stay.
+ */
+async function changeStockIn(db, actor, branchId, productId, body = {}, { remove = false } = {}) {
+  if (!remove) await ensureStockRow(db, actor.tenantId, branchId, productId, 0);
+  const current = await db.query(
+    'SELECT stock, is_removed FROM branch_stock WHERE branch_id = $1 AND product_id = $2 AND tenant_id = $3 FOR UPDATE',
+    [branchId, productId, actor.tenantId]
+  );
+  if (!current.rowCount || (remove && current.rows[0].is_removed)) {
+    throw httpError(404, 'This branch does not carry the product.');
+  }
+  let delta;
+  let reason;
+  if (remove) {
+    delta = -current.rows[0].stock;
+    reason = 'adjustment';
+  } else if (body.count !== undefined && body.count !== null && body.count !== '') {
+    const count = Math.round(Number(body.count));
+    if (!Number.isFinite(count) || count < 0) throw httpError(422, 'Count must be zero or more.');
+    delta = count - current.rows[0].stock;
+    reason = 'adjustment';
+  } else {
+    delta = Math.round(Number(body.delta));
+    if (!Number.isFinite(delta) || delta === 0) throw httpError(422, 'Enter how many units to add or remove.');
+    reason = OWNER_STOCK_REASONS.includes(body.reason) ? body.reason : delta > 0 ? 'restock' : 'adjustment';
+  }
+  const stock = delta
+    ? await moveStock(db, actor, { branchId, productId, delta, reason, reference: text(body.note, 80) })
+    : current.rows[0].stock;
+  // Explicit stock changes can reassign a product. Queued device movements
+  // use a separate path and cannot undo a removal.
+  if (remove || current.rows[0].is_removed) {
+    await db.query(
+      `UPDATE branch_stock SET is_removed = $3, selling_price = CASE WHEN $3 THEN NULL ELSE selling_price END,
+              updated_at = NOW(), seq = nextval('live_change_seq')
+       WHERE branch_id = $1 AND product_id = $2`,
+      [branchId, productId, remove]
+    );
+    await logBranchChange(db, actor, { branchId, productId, action: remove ? 'removed' : 'restored' });
+  }
+  return { stock, delta, reason, before: current.rows[0].stock };
+}
+
+/**
  * Sets a branch's stock to a counted number ({ count }) or adds/removes units
  * ({ delta, reason }). Both are recorded as one stock movement. Returns
  * { stock, delta, reason }. Runs in its own transaction.
  */
-async function changeStock(actor, branchId, productId, body = {}, { remove = false } = {}) {
+async function changeStock(actor, branchId, productId, body = {}, options = {}) {
+  return inTransaction((db) => changeStockIn(db, actor, branchId, productId, body, options));
+}
+
+/** Stops one branch carrying a product; see changeStockIn. */
+async function removeFromBranch(db, actor, branchId, productId, { note = 'Removed from branch' } = {}) {
+  return changeStockIn(db, actor, branchId, productId, { note }, { remove: true });
+}
+
+async function inTransaction(work) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    if (!remove) await ensureStockRow(client, actor.tenantId, branchId, productId, 0);
-    const current = await client.query(
-      'SELECT stock, is_removed FROM branch_stock WHERE branch_id = $1 AND product_id = $2 AND tenant_id = $3 FOR UPDATE',
-      [branchId, productId, actor.tenantId]
-    );
-    if (!current.rowCount || (remove && current.rows[0].is_removed)) {
-      throw httpError(404, 'This branch does not carry the product.');
-    }
-    let delta;
-    let reason;
-    if (remove) {
-      delta = -current.rows[0].stock;
-      reason = 'adjustment';
-    } else if (body.count !== undefined && body.count !== null && body.count !== '') {
-      const count = Math.round(Number(body.count));
-      if (!Number.isFinite(count) || count < 0) throw httpError(422, 'Count must be zero or more.');
-      delta = count - current.rows[0].stock;
-      reason = 'adjustment';
-    } else {
-      delta = Math.round(Number(body.delta));
-      if (!Number.isFinite(delta) || delta === 0) throw httpError(422, 'Enter how many units to add or remove.');
-      reason = OWNER_STOCK_REASONS.includes(body.reason) ? body.reason : delta > 0 ? 'restock' : 'adjustment';
-    }
-    const stock = delta
-      ? await moveStock(client, actor, { branchId, productId, delta, reason, reference: text(body.note, 80) })
-      : current.rows[0].stock;
-    // Explicit stock changes can reassign a product. Queued device movements
-    // use a separate path and cannot undo a removal.
-    if (remove || current.rows[0].is_removed) {
-      await client.query(
-        `UPDATE branch_stock SET is_removed = $3, updated_at = NOW(), seq = nextval('live_change_seq')
-         WHERE branch_id = $1 AND product_id = $2`,
-        [branchId, productId, remove]
-      );
-    }
+    const result = await work(client);
     await client.query('COMMIT');
-    return { stock, delta, reason, before: current.rows[0].stock };
+    return result;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();
   }
+}
+
+/**
+ * Gives one branch its own selling price (price), or puts it back on the
+ * store price (price null, or the same as the store price). Other branches
+ * keep theirs. Returns { price, storePrice, branchPrice }, where branchPrice
+ * is null when the branch uses the store price.
+ */
+async function setBranchPrice(db, actor, branchId, productId, price) {
+  const row = await db.query(
+    `SELECT bs.selling_price::float AS branch_price, bs.is_removed,
+            p.selling_price::float AS store_price, p.cost_price::float AS cost_price
+     FROM branch_stock bs JOIN live_products p ON p.id = bs.product_id
+     WHERE bs.branch_id = $1 AND bs.product_id = $2 AND bs.tenant_id = $3 AND NOT p.is_deleted
+     FOR UPDATE OF bs`,
+    [branchId, productId, actor.tenantId]
+  );
+  const current = row.rows[0];
+  if (!current || current.is_removed) throw httpError(404, 'This branch does not carry the product.');
+  let next = null;
+  if (price !== null && price !== undefined && price !== '') {
+    const n = Number(price);
+    if (!Number.isFinite(n) || n < 0) throw httpError(422, 'Selling price must be zero or more.');
+    next = money(n);
+    if (next < current.cost_price) throw httpError(422, 'Selling price should not be lower than cost price.');
+    if (next === money(current.store_price)) next = null;
+  }
+  const before = current.branch_price;
+  if (before === next || (before !== null && next !== null && money(before) === next)) {
+    return { price: next ?? current.store_price, storePrice: current.store_price, branchPrice: next, changed: false };
+  }
+  await db.query(
+    `UPDATE branch_stock SET selling_price = $3, updated_at = NOW(), seq = nextval('live_change_seq')
+     WHERE branch_id = $1 AND product_id = $2`,
+    [branchId, productId, next]
+  );
+  await logBranchChange(db, actor, {
+    branchId, productId,
+    action: next === null ? 'price_cleared' : 'price_set',
+    priceBefore: before ?? current.store_price,
+    priceAfter: next ?? current.store_price,
+  });
+  return { price: next ?? current.store_price, storePrice: current.store_price, branchPrice: next, changed: true };
+}
+
+/**
+ * A new store price applies to every branch: branches with their own price
+ * go back to the store price, and each one is logged.
+ */
+async function resetBranchPrices(db, actor, productId, newStorePrice) {
+  const cleared = await db.query(
+    `WITH old AS (
+       SELECT branch_id, selling_price FROM branch_stock
+       WHERE product_id = $1 AND tenant_id = $2 AND selling_price IS NOT NULL
+       FOR UPDATE
+     )
+     UPDATE branch_stock bs SET selling_price = NULL, updated_at = NOW(), seq = nextval('live_change_seq')
+     FROM old WHERE bs.product_id = $1 AND bs.branch_id = old.branch_id
+     RETURNING bs.branch_id, old.selling_price::float AS before`,
+    [productId, actor.tenantId]
+  );
+  for (const r of cleared.rows) {
+    await logBranchChange(db, actor, {
+      branchId: r.branch_id, productId, action: 'price_reset', priceBefore: r.before, priceAfter: newStorePrice,
+    });
+  }
+  return cleared.rowCount;
+}
+
+/** Branch-only price changes and removals for a product, newest first. */
+async function branchChanges(tenantId, productId, branchId = null, { limit = 50 } = {}) {
+  const params = [tenantId, productId, limit];
+  let filter = '';
+  if (branchId) {
+    params.push(branchId);
+    filter = `AND c.branch_id = $${params.length}`;
+  }
+  const result = await pool.query(
+    `SELECT c.action, c.price_before::float, c.price_after::float, c.created_at,
+            c.actor_name AS user_name, c.admin_id IS NOT NULL AS by_admin,
+            c.branch_id, b.name AS branch_name
+     FROM branch_product_changes c
+     LEFT JOIN branches b ON b.id = c.branch_id
+     WHERE c.tenant_id = $1 AND c.product_id = $2 ${filter}
+     ORDER BY c.created_at DESC
+     LIMIT $3`,
+    params
+  );
+  return result.rows;
 }
 
 /**
@@ -186,8 +313,12 @@ async function ownerProduct(tenantId, productId) {
             p.cost_price::float, p.selling_price::float,
             p.image_updated_at,
             COALESCE(SUM(bs.stock), 0)::int AS stock,
-            COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'isActive', b.is_active, 'stock', bs.stock)
-              ORDER BY b.is_main DESC, b.name) FILTER (WHERE bs.branch_id IS NOT NULL), '[]') AS branches
+            COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'isActive', b.is_active, 'stock', bs.stock,
+                'sellingPrice', bs.selling_price::float, 'price', COALESCE(bs.selling_price, p.selling_price)::float)
+              ORDER BY b.is_main DESC, b.name) FILTER (WHERE bs.branch_id IS NOT NULL), '[]') AS branches,
+            (SELECT COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', rb.id, 'branchName', rb.name) ORDER BY rb.is_main DESC, rb.name), '[]')
+             FROM branch_stock rs JOIN branches rb ON rb.id = rs.branch_id
+             WHERE rs.product_id = p.id AND rs.is_removed) AS removed_branches
      FROM live_products p
      LEFT JOIN branch_stock bs ON bs.product_id = p.id AND NOT bs.is_removed
      LEFT JOIN branches b ON b.id = bs.branch_id
@@ -285,7 +416,7 @@ async function removeProductImage(tenantId, productId, { userId = null } = {}) {
  * Fields left out keep their value. Returns { before, after } (the product
  * rows), or throws 404/409/422.
  */
-async function updateProduct(tenantId, productId, body, { userId = null } = {}) {
+async function updateProduct(tenantId, productId, body, { userId = null, adminId = null, actorName = null } = {}) {
   const current = await ownerProduct(tenantId, productId);
   if (!current || current.is_deleted) throw httpError(404, 'Product not found');
   const input = productInput(body || {}, { partial: true });
@@ -300,16 +431,30 @@ async function updateProduct(tenantId, productId, body, { userId = null } = {}) 
   if (merged.sellingPrice < merged.costPrice) {
     throw httpError(422, 'Selling price should not be lower than cost price.');
   }
+  // A new store price is for every branch, so branches' own prices go.
+  const newStorePrice = input.sellingPrice !== undefined && money(input.sellingPrice) !== money(current.selling_price);
+  const resetPrices = newStorePrice || body?.resetBranchPrices === true;
+  if (!resetPrices && merged.costPrice > current.cost_price) {
+    const below = (current.branches || []).find((b) => b.sellingPrice !== null && b.sellingPrice < merged.costPrice);
+    if (below) {
+      throw httpError(422, `${below.branchName} sells it at ₱${Number(below.sellingPrice).toFixed(2)}, below that cost. Change that branch's price first.`);
+    }
+  }
   try {
-    await pool.query(
-      `UPDATE live_products SET
-         name = $3, category = $4, barcode = $5, description = $6,
-         cost_price = $7, selling_price = $8, updated_by = $9,
-         updated_at = NOW(), seq = nextval('live_change_seq')
-       WHERE id = $1 AND tenant_id = $2`,
-      [productId, tenantId, merged.name, merged.category, merged.barcode, merged.description,
-        merged.costPrice, merged.sellingPrice, userId]
-    );
+    await inTransaction(async (db) => {
+      await db.query(
+        `UPDATE live_products SET
+           name = $3, category = $4, barcode = $5, description = $6,
+           cost_price = $7, selling_price = $8, updated_by = $9,
+           updated_at = NOW(), seq = nextval('live_change_seq')
+         WHERE id = $1 AND tenant_id = $2`,
+        [productId, tenantId, merged.name, merged.category, merged.barcode, merged.description,
+          merged.costPrice, merged.sellingPrice, userId]
+      );
+      if (resetPrices) {
+        await resetBranchPrices(db, { tenantId, userId, adminId, name: actorName }, productId, merged.sellingPrice);
+      }
+    });
   } catch (err) {
     if (err.code === '23505') throw httpError(409, duplicateMessage);
     throw err;
@@ -329,10 +474,12 @@ async function deleteProduct(tenantId, productId, { userId = null } = {}) {
 
 module.exports = {
   ADMIN_ACTOR_LABEL,
+  branchChanges,
   LOW_STOCK,
   OWNER_STOCK_REASONS,
   canonicalProductId,
   changeStock,
+  changeStockIn,
   createProduct,
   deleteProduct,
   duplicateMessage,
@@ -342,8 +489,11 @@ module.exports = {
   ownerProduct,
   parseProductImage,
   productInput,
+  removeFromBranch,
   removeProductImage,
+  resetBranchPrices,
   saveProductImage,
+  setBranchPrice,
   stockMovements,
   text,
   updateProduct,

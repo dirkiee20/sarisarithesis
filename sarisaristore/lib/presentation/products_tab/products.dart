@@ -480,7 +480,11 @@ class _ProductsTabState extends State<ProductsTab>
                                 onTap: () => _openDetails(product),
                                 // Changing products and stock is for managers and the owner.
                                 onEdit: StaffRole.canManage ? () => _editProduct(product) : null,
-                                onDelete: StaffRole.canManage ? () => _deleteProduct(product) : null,
+                                // With synced branches, a manager removes a product from
+                                // their own branch only; the owner chooses this branch or
+                                // every branch.
+                                onDelete: _canDeleteEverywhere ? () => _deleteProduct(product) : null,
+                                onRemoveFromBranch: _canRemoveFromBranch ? () => _removeFromBranch(product) : null,
                                 onStockUpdate: StaffRole.canManage ? () => _updateStock(product) : null,
                                 showMargin: StaffRole.canManage,
                                 onAddToCart: () => _addToCart(product),
@@ -814,6 +818,22 @@ class _ProductsTabState extends State<ProductsTab>
         _loadProducts();
       }
     });
+  }
+
+  bool get _branchesSync => LiveSyncService.instance.running;
+  bool get _canRemoveFromBranch => StaffRole.canManage && _branchesSync;
+  bool get _canDeleteEverywhere => StaffRole.isOwner || (StaffRole.isManager && !_branchesSync);
+
+  Future<void> _removeFromBranch(Map<String, dynamic> product) async {
+    final productId = product["id"] as int?;
+    if (productId == null) return;
+    try {
+      await _productService.removeFromBranch(productId);
+      await _loadProducts();
+      if (mounted) _toast('${product["name"]} removed from this branch. Other branches keep it.');
+    } catch (e) {
+      if (mounted) _toast('Failed to remove product: $e', color: AppTheme.errorLight);
+    }
   }
 
   void _deleteProduct(Map<String, dynamic> product) {

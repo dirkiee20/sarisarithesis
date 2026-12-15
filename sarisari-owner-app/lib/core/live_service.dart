@@ -306,11 +306,61 @@ class BranchStockLine {
   BranchStockLine(Map<String, dynamic> j)
       : branchId = _str(j['branchId']),
         branchName = _str(j['branchName'], 'Branch'),
-        stock = _int(j['stock']);
+        stock = _int(j['stock']),
+        ownPrice = _numOrNull(j['sellingPrice']),
+        removed = j['removed'] == true;
 
   final String branchId;
   final String branchName;
   final int stock;
+
+  /// This branch's own selling price; null when it sells at the store price.
+  final double? ownPrice;
+
+  /// The branch no longer sells the product (removed from this branch only).
+  final bool removed;
+
+  bool get hasOwnPrice => ownPrice != null;
+
+  /// What this branch's cashiers charge.
+  double priceFor(LiveProduct p) => ownPrice ?? p.sellingPrice;
+}
+
+/// A price change or removal that applied to one branch only.
+class BranchChange {
+  BranchChange(Map<String, dynamic> j)
+      : action = _str(j['action']),
+        branchName = _str(j['branch_name'], 'A branch'),
+        userName = _str(j['user_name']),
+        priceBefore = _numOrNull(j['price_before']),
+        priceAfter = _numOrNull(j['price_after']),
+        at = _date(j['created_at']);
+
+  final String action;
+  final String branchName;
+  final String userName;
+  final double? priceBefore;
+  final double? priceAfter;
+  final DateTime? at;
+
+  String get title {
+    final before = priceBefore == null ? '' : peso(priceBefore!);
+    final after = priceAfter == null ? '' : peso(priceAfter!);
+    switch (action) {
+      case 'price_set':
+        return '$branchName price $before → $after';
+      case 'price_cleared':
+        return '$branchName back to the store price ($after)';
+      case 'price_reset':
+        return '$branchName set to the new store price ($after)';
+      case 'removed':
+        return 'Removed from $branchName only';
+      case 'restored':
+        return 'Added back to $branchName';
+      default:
+        return '$branchName changed';
+    }
+  }
 }
 
 /// A product in the shared catalog that every branch's cashier phones use.
@@ -325,7 +375,11 @@ class LiveProduct {
         sellingPrice = _num(j['selling_price']),
         stock = _int(j['stock']),
         imageUpdatedAt = _str(j['image_updated_at']),
-        branches = _list(j['branches']).map(BranchStockLine.new).toList();
+        branches = _list(j['branches']).map(BranchStockLine.new).toList(),
+        removedBranches = _list(j['removed_branches'])
+            .map((b) => BranchStockLine({...b, 'stock': 0, 'removed': true}))
+            .toList(),
+        branchChanges = _list(j['branchChanges']).map(BranchChange.new).toList();
 
   final String id;
   final String name;
@@ -336,6 +390,15 @@ class LiveProduct {
   final double sellingPrice;
   final int stock;
   final List<BranchStockLine> branches;
+
+  /// Branches that stopped selling it (removed there only).
+  final List<BranchStockLine> removedBranches;
+
+  /// Branch-only price changes and removals, newest first.
+  final List<BranchChange> branchChanges;
+
+  /// Branches selling it at their own price instead of [sellingPrice].
+  List<BranchStockLine> get ownPriceBranches => branches.where((b) => b.hasOwnPrice).toList();
 
   /// When the picture last changed; empty when the product has none.
   final String imageUpdatedAt;
@@ -391,7 +454,19 @@ class LiveService {
 
   Future<LiveProduct> product(String id) async {
     final r = await apiClient.get('/live/products/$id');
-    return LiveProduct(_map(_map(r.data)['product']));
+    final data = _map(r.data);
+    return LiveProduct({..._map(data['product']), 'branchChanges': data['branchChanges']});
+  }
+
+  /// Sets the price in one branch only; null puts it back on the store price.
+  Future<void> setBranchPrice(String id, String branchId, double? price) async {
+    await apiClient.put('/live/products/$id/branches/$branchId/price', data: {'sellingPrice': price});
+  }
+
+  /// Stops selling the product in one branch only. The other branches, the
+  /// store's catalog and past sales stay.
+  Future<void> removeFromBranch(String id, String branchId) async {
+    await apiClient.delete('/live/products/$id/branches/$branchId');
   }
 
   Future<LiveProduct> createProduct(ProductDraft draft) async {
@@ -442,12 +517,14 @@ class LiveService {
   }
 
   /// Add or remove units ([delta]) or set the counted stock ([count]).
-  Future<int> changeStock(String id, String branchId, {int? delta, int? count, String? reason}) async {
+  Future<int> changeStock(String id, String branchId,
+      {int? delta, int? count, String? reason, String? note}) async {
     final r = await apiClient.post('/live/products/$id/stock', data: {
       'branchId': branchId,
       if (count != null) 'count': count,
       if (delta != null) 'delta': delta,
       if (reason != null) 'reason': reason,
+      if (note != null) 'note': note,
     });
     return _int(_map(r.data)['stock']);
   }

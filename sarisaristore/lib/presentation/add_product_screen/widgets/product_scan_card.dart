@@ -16,6 +16,14 @@ class ProductScanCard extends StatelessWidget {
   final VoidCallback? onTakePhoto;
   final VoidCallback? onChooseFromGallery;
 
+  /// Heading and line under it; default to Scan product's.
+  final String? title;
+  final String? subtitle;
+
+  /// False when the form was already filled from a photo elsewhere
+  /// (Restock by photo), so there is nothing to take.
+  final bool showButtons;
+
   const ProductScanCard({
     super.key,
     required this.scanning,
@@ -23,6 +31,9 @@ class ProductScanCard extends StatelessWidget {
     this.warning,
     this.onTakePhoto,
     this.onChooseFromGallery,
+    this.title,
+    this.subtitle,
+    this.showButtons = true,
   });
 
   @override
@@ -49,12 +60,13 @@ class ProductScanCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Scan product',
+                      title ?? 'Scan product',
                       style: AppTheme.formSectionTitle,
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Take a photo of the product. The name, category, barcode and count are filled in for you; you add the prices.',
+                      subtitle ??
+                          'Take a photo of the product. The name, category, barcode and count are filled in for you; you add the prices.',
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                   ],
@@ -62,7 +74,7 @@ class ProductScanCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          if (showButtons || scanning) const SizedBox(height: 10),
           if (scanning)
             Row(
               children: [
@@ -77,7 +89,7 @@ class ProductScanCard extends StatelessWidget {
                 ),
               ],
             )
-          else
+          else if (showButtons)
             Row(
               children: [
                 Expanded(

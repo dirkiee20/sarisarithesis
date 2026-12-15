@@ -11,6 +11,8 @@ import '../../services/plan_service.dart';
 import '../../services/product_service.dart';
 import '../../services/on_device/on_device_stock_recognizer.dart';
 import '../../services/stock_recognition_service.dart';
+import '../add_product_screen/add_product_screen.dart';
+import 'photo_viewer_screen.dart';
 
 enum _Stage { capturing, processing, review, error, saving }
 
@@ -58,6 +60,10 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
 
   _Stage _stage = _Stage.capturing;
   Uint8List? _photo;
+  XFile? _photoFile;
+
+  /// Unmatched items saved as new products from this screen.
+  final Set<int> _addedUnmatched = {};
   String? _errorMessage;
   bool _upgradeRequired = false;
   StockRecognitionResult? _result;
@@ -131,6 +137,8 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
     final bytes = await file.readAsBytes();
     setState(() {
       _photo = bytes;
+      _photoFile = file;
+      _addedUnmatched.clear();
       _stage = _Stage.processing;
     });
     await _recognize(bytes, _mediaTypeFor(file));
@@ -383,37 +391,129 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Add these as new products first, then scan again to count them.',
+            'Add each one as a new product. Its name, photo and count are filled in for you.',
             style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
               color: AppTheme.textSecondaryLight,
             ),
           ),
           const SizedBox(height: 6),
-          ...result.unmatched.map(
-            (item) => Card(
-              margin: EdgeInsets.only(bottom: 1.h),
-              child: ListTile(
-                leading: const Icon(Icons.help_outline),
-                title: Text(item.label),
-                subtitle: item.note != null ? Text(item.note!) : null,
-                trailing: Text(
-                  '× ${item.quantity}',
-                  style: AppTheme.lightTheme.textTheme.titleMedium,
-                ),
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => Navigator.pushNamed(context, AppRoutes.addProduct),
-              icon: const Icon(Icons.add),
-              label: const Text('Add a new product'),
-            ),
-          ),
+          for (var i = 0; i < result.unmatched.length; i++)
+            _buildUnmatched(i, result.unmatched[i]),
         ],
       ],
     );
+  }
+
+  Widget _buildUnmatched(int index, UnmatchedStockItem item) {
+    final added = _addedUnmatched.contains(index);
+    return Card(
+      key: Key('unmatched-$index'),
+      margin: EdgeInsets.only(bottom: 1.h),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    added ? Icons.check_circle : Icons.help_outline,
+                    color: added ? AppTheme.successLight : AppTheme.textSecondaryLight,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.label,
+                        style: AppTheme.lightTheme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (item.note != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          item.note!,
+                          style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+                            color: AppTheme.textSecondaryLight,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '× ${item.quantity}',
+                  style: AppTheme.lightTheme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (added)
+              Text(
+                'Added to your products with ${item.quantity} in stock.',
+                style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
+                  color: AppTheme.successLight,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            else
+              OutlinedButton.icon(
+                key: Key('add-unmatched-$index'),
+                onPressed: _stage == _Stage.saving ? null : () => _addAsNewProduct(index, item),
+                icon: const Icon(Icons.add),
+                label: const Text('Add as new product'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Opens Add product filled in with what the photo showed.
+  Future<void> _addAsNewProduct(int index, UnmatchedStockItem item) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AddProductScreen(
+          productService: widget.productService,
+          prefill: RestockPrefill(
+            name: item.label,
+            photo: _photoFile,
+            quantity: item.quantity,
+            note: item.note,
+          ),
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      setState(() => _addedUnmatched.add(index));
+    }
+  }
+
+  Future<void> _openFullScreen() async {
+    final photo = _photo;
+    if (photo == null) return;
+    final retake = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => PhotoViewerScreen(
+          photo: photo,
+          retakeLabel: takesPhotosWithCamera ? 'Retake' : 'Choose again',
+          retakeIcon: takesPhotosWithCamera ? Icons.photo_camera_outlined : Icons.photo_library_outlined,
+        ),
+      ),
+    );
+    if (retake == true && mounted && _stage != _Stage.saving) {
+      await _capture(ImageSource.camera);
+    }
   }
 
   Widget _buildLine(_ReviewLine line) {
@@ -573,15 +673,59 @@ class _PhotoRestockScreenState extends State<PhotoRestockScreen> {
     );
   }
 
+  /// The whole photo, never cropped: it keeps its own shape (a phone photo
+  /// is 3:4 portrait) on a dark panel, up to 42% of the screen height. Tap
+  /// it for full screen.
   Widget _photoPreview() {
+    final canOpen = _stage == _Stage.review || _stage == _Stage.error;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: Image.memory(
-        _photo!,
-        height: 24.h,
-        width: double.infinity,
-        fit: BoxFit.cover,
-        semanticLabel: 'Restock photo',
+      borderRadius: BorderRadius.circular(14),
+      child: Material(
+        color: const Color(0xFF111418),
+        child: InkWell(
+          key: const Key('restock-photo'),
+          onTap: canOpen ? _openFullScreen : null,
+          child: Stack(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: 42.h),
+                child: Image.memory(
+                  _photo!,
+                  width: double.infinity,
+                  fit: BoxFit.contain,
+                  gaplessPlayback: true,
+                  semanticLabel: 'Restock photo',
+                ),
+              ),
+              if (canOpen)
+                Positioned(
+                  right: 10,
+                  bottom: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.fullscreen, size: 18, color: Colors.white),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Full screen',
+                          style: AppTheme.lightTheme.textTheme.labelMedium?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -81,6 +81,32 @@ class StockRecognitionException implements Exception {
   String toString() => message;
 }
 
+/// Uses the trained model on the phone first. When it finds none of its
+/// products in the photo (another brand, or a product it was not trained on),
+/// the photo goes to cloud recognition instead. Offline, or when the cloud
+/// can't read it, the model's empty result stands, so nothing is added.
+class ModelThenCloudRecognizer implements StockRecognizer {
+  final StockRecognizer model;
+  final StockRecognizer cloud;
+
+  ModelThenCloudRecognizer({required this.model, required this.cloud});
+
+  @override
+  Future<StockRecognitionResult> recognize({
+    required Uint8List imageBytes,
+    required String mediaType,
+    required List<ProductModel> catalog,
+  }) async {
+    final local = await model.recognize(imageBytes: imageBytes, mediaType: mediaType, catalog: catalog);
+    if (local.items.isNotEmpty || local.unmatched.isNotEmpty) return local;
+    try {
+      return await cloud.recognize(imageBytes: imageBytes, mediaType: mediaType, catalog: catalog);
+    } on StockRecognitionException {
+      return local;
+    }
+  }
+}
+
 /// Cloud recognition: sends a restock photo and the store's product list to
 /// the backend, which identifies the products in the photo and counts them.
 class StockRecognitionService implements StockRecognizer {

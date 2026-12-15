@@ -10,7 +10,10 @@ const tools = require('../services/assistant-tools');
  * The store assistant.
  *
  * POST /api/assistant/ask   { question, history?, branchId? }
- *   -> { answer, cards, actions, tools, asOf }
+ *   -> { answer, cards, actions, tools, asOf, provider, model }
+ *      provider is "rules" when the rule-based assistant answered from the
+ *      store's data, or "openai"/"claude" when the AI model (the backup) did.
+ * GET  /api/assistant/status -> { configured, provider, model, dailyLimit }
  * GET  /api/assistant/briefing?branchId=
  *   -> today's short summary and alerts, built without an AI model.
  *
@@ -47,7 +50,12 @@ async function assistantScope(req, _res, next) {
 }
 
 router.get('/status', (req, res) => {
-  res.json({ configured: assistant.isConfigured(), dailyLimit: assistant.DAILY_LIMIT });
+  res.json({
+    configured: assistant.isConfigured(),
+    provider: assistant.provider(),
+    model: assistant.isConfigured() ? assistant.modelName() : null,
+    dailyLimit: assistant.DAILY_LIMIT,
+  });
 });
 
 router.post(

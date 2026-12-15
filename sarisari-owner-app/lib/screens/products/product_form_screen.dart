@@ -25,6 +25,34 @@ const _defaultCategories = [
   'Others',
 ];
 
+/// What Restock by photo found for a product that is not in the store's
+/// list yet. Add product opens with it filled in.
+class RestockPrefill {
+  const RestockPrefill({
+    required this.name,
+    this.photo,
+    this.quantity = 0,
+    this.branchId,
+    this.note,
+  });
+
+  /// The name read from the packaging, with its size when one was read.
+  final String name;
+
+  /// The restock photo, used as the product picture.
+  final Uint8List? photo;
+
+  /// Units counted in the photo: the starting stock at [branchId].
+  final int quantity;
+
+  /// The branch being restocked; null means the one picked in the branch
+  /// switcher, else the main branch.
+  final String? branchId;
+
+  /// What the scan said to check, if anything.
+  final String? note;
+}
+
 /// Add a product to the shared catalog, or edit one. Cashier phones pick the
 /// change up on their next sync.
 class ProductFormScreen extends StatefulWidget {
@@ -35,7 +63,11 @@ class ProductFormScreen extends StatefulWidget {
     this.pickImage,
     this.scanService = const ProductScanService(),
     this.loadProducts,
+    this.prefill,
   });
+
+  /// Filled in from Restock by photo (adding only).
+  final RestockPrefill? prefill;
 
   /// The product to edit; null adds a new one.
   final LiveProduct? product;
@@ -107,6 +139,23 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _price = TextEditingController(text: p == null ? '' : money(p.sellingPrice));
     _cost.addListener(_refresh);
     _price.addListener(_refresh);
+    final prefill = _editing ? null : widget.prefill;
+    if (prefill != null) {
+      _name.text = prefill.name;
+      _scanNotes = ['Name: ${prefill.name}'];
+      _scanWarning = [
+        if (prefill.note != null && prefill.note!.trim().isNotEmpty) prefill.note!.trim(),
+        'Pick a category and add the prices, then save.',
+      ].join(' ');
+      if (prefill.photo != null) {
+        _pickingPhoto = true;
+        _usePhoto(prefill.photo!).then((_) {
+          if (mounted && _photo != null) {
+            setState(() => _scanNotes = [..._scanNotes, 'Product photo: the restock photo you took']);
+          }
+        });
+      }
+    }
     if (!_editing) _loadBranches();
   }
 
@@ -116,6 +165,20 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     setState(() {
       for (final b in BranchScope.instance.activeBranches) {
         _stock[b.id] = TextEditingController();
+      }
+      final prefill = widget.prefill;
+      if (!_editing && prefill != null && prefill.quantity > 0) {
+        final branchId = prefill.branchId != null && _stock.containsKey(prefill.branchId)
+            ? prefill.branchId
+            : _stockBranchId;
+        if (branchId != null) {
+          _stock[branchId]!.text = prefill.quantity.toString();
+          final branch = BranchScope.instance.activeBranches.firstWhere((b) => b.id == branchId);
+          _scanNotes = [
+            ..._scanNotes,
+            'Starting stock: ${prefill.quantity} at ${branch.name}, counted in the photo',
+          ];
+        }
       }
     });
   }
@@ -486,7 +549,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   }
 
   Widget _scanCard() {
+    final prefilled = widget.prefill != null;
     return Container(
+      key: prefilled ? const Key('restock-prefill-card') : null,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: OwnerTheme.primary.withValues(alpha: 0.06),
@@ -505,11 +570,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Scan product',
+                    Text(prefilled ? 'Filled from your restock photo' : 'Scan product',
                         style: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary)),
                     const SizedBox(height: 2),
                     Text(
-                      'Take a photo of the product. The name, category, barcode and count are filled in for you; you add the prices.',
+                      prefilled
+                          ? 'Check what was filled in before you save.'
+                          : 'Take a photo of the product. The name, category, barcode and count are filled in for you; you add the prices.',
                       style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
                     ),
                   ],
@@ -517,7 +584,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          if (_scanning || !prefilled) const SizedBox(height: 12),
           if (_scanning)
             Row(children: [
               const SizedBox(
@@ -525,7 +592,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               const SizedBox(width: 10),
               Text('Reading the packaging...', style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textPrimary)),
             ])
-          else
+          else if (!prefilled)
             Row(children: [
               Expanded(
                 child: ElevatedButton.icon(
@@ -735,7 +802,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _Field(
-                      label: 'Selling price',
+                      label: BranchScope.instance.activeBranches.length > 1 ? 'Selling price (all branches)' : 'Selling price',
                       child: _moneyField(_price,
                           required: true,
                           note: _priceFilled != null && _price.text == _priceFilled ? _priceNote : null,
@@ -749,6 +816,18 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ],
               ),
+              if (_editing && widget.product!.ownPriceBranches.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    'This price is for every branch. '
+                    '${widget.product!.ownPriceBranches.map((b) => '${b.branchName} (${peso(b.ownPrice!)})').join(', ')} '
+                    '${widget.product!.ownPriceBranches.length == 1 ? 'has its own price' : 'have their own prices'}; '
+                    'a new price here replaces ${widget.product!.ownPriceBranches.length == 1 ? 'it' : 'them'}. '
+                    'To change one branch only, use ⋮ on the product screen.',
+                    style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
+                  ),
+                ),
               if (margin != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),

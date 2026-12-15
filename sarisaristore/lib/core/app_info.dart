@@ -13,7 +13,7 @@ class AppInfo {
   /// The version in pubspec.yaml (test/app_settings_test.dart checks both).
   /// On Android the installed app's own version is read instead.
   static const String version = kAppVersion;
-  static const int buildNumber = 2;
+  static const int buildNumber = 5;
 
   static const MethodChannel _channel = MethodChannel('com.sarisaripro/browser');
 

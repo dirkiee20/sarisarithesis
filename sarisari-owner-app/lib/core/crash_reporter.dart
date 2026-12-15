@@ -24,7 +24,7 @@ class CrashReporter {
 
   /// Built into the app. Pass --dart-define=APP_VERSION=… to override; keep
   /// the default the same as the version in pubspec.yaml.
-  static const String appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.3+4');
+  static const String appVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.0.4+5');
 
   final String app;
   final String tokenKey;

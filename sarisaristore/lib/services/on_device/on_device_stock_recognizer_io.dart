@@ -166,10 +166,20 @@ Float32List decodeOutput(Uint8List bytes, TensorType type, QuantizationParams pa
   throw StockRecognitionException('Unsupported model output type $type.');
 }
 
-/// Uses the on-phone model when one is bundled, otherwise cloud recognition.
-Future<StockRecognizer> resolveStockRecognizer() async {
+/// The on-phone model, or null when none is bundled.
+Future<OnDeviceStockRecognizer?> bundledOnDeviceRecognizer() async {
   if (await OnDeviceStockRecognizer.isModelBundled()) {
     return _sharedOnDevice ??= OnDeviceStockRecognizer();
+  }
+  return null;
+}
+
+/// Uses the on-phone model when one is bundled, with cloud recognition for
+/// photos where it finds none of its products; otherwise only the cloud.
+Future<StockRecognizer> resolveStockRecognizer() async {
+  final model = await bundledOnDeviceRecognizer();
+  if (model != null) {
+    return ModelThenCloudRecognizer(model: model, cloud: StockRecognitionService());
   }
   return StockRecognitionService();
 }

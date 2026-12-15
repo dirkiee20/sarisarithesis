@@ -1,13 +1,17 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sarisari_pro/core/api_client.dart';
 import 'package:sarisari_pro/data/models/product_model.dart';
+import 'package:sarisari_pro/presentation/add_product_screen/add_product_screen.dart';
 import 'package:sarisari_pro/presentation/photo_restock/photo_restock_screen.dart';
+import 'package:sarisari_pro/presentation/photo_restock/photo_viewer_screen.dart';
 import 'package:sarisari_pro/services/product_service.dart';
 import 'package:sarisari_pro/services/stock_recognition_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,7 +85,33 @@ class _FakeRecognitionService extends StockRecognitionService {
   }
 }
 
+/// google_fonts looks for Inter in the app's assets before downloading it;
+/// tests cannot download, so serve it (as Roboto from the Flutter SDK).
+void _serveInterFont() {
+  const weights = ['Thin', 'ExtraLight', 'Light', 'Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold', 'Black'];
+  final root = Platform.environment['FLUTTER_ROOT'] ?? '';
+  final font = File('$root/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf');
+  final bytes = font.existsSync() ? font.readAsBytesSync() : Uint8List(0);
+  final manifest = {
+    for (final w in weights) 'fonts/Inter-$w.ttf': [{'asset': 'fonts/Inter-$w.ttf'}],
+  };
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (message) async {
+    final key = Uri.decodeFull(utf8.decode(message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes)));
+    if (key == 'AssetManifest.bin') return const StandardMessageCodec().encodeMessage(manifest);
+    if (key.startsWith('fonts/Inter-')) return ByteData.sublistView(bytes);
+    return null;
+  });
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // No font downloads in tests: a late font load relayouts after the test ends.
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    _serveInterFont();
+    rootBundle.clear();
+  });
+
   group('StockRecognitionService', () {
     setUp(() {
       SharedPreferences.setMockInitialValues({'auth_token': 'token-123'});
@@ -241,6 +271,90 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('the whole photo shows and opens full screen', (tester) async {
+      SharedPreferences.setMockInitialValues({'auth_token': 'token-123'});
+      await pumpScreen(
+        tester,
+        products: _FakeProductService(),
+        recognizer: _FakeRecognitionService(
+          result: const StockRecognitionResult(
+            items: [
+              RecognizedStockItem(productId: 1, productName: 'Ligo Sardines 155g', label: 'Ligo Sardines', quantity: 2, confidence: 'high'),
+            ],
+            unmatched: [],
+            photoIssue: null,
+            scansUsed: 1,
+            scanLimit: 100,
+          ),
+        ),
+      );
+
+      // Never cropped: the photo keeps its own shape.
+      final image = tester.widget<Image>(
+        find.descendant(of: find.byKey(const Key('restock-photo')), matching: find.byType(Image)),
+      );
+      expect(image.fit, BoxFit.contain);
+      expect(find.text('Full screen'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('restock-photo')));
+      await tester.pumpAndSettle();
+      expect(find.byType(PhotoViewerScreen), findsOneWidget);
+      expect(find.byKey(const Key('restock-photo-zoom')), findsOneWidget);
+
+      await tester.tap(find.text('Back to results'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PhotoViewerScreen), findsNothing);
+      expect(find.text('Found 1 product · 2 units'), findsOneWidget);
+    });
+
+    testWidgets('a product not in the list opens Add product filled in from the photo', (tester) async {
+      SharedPreferences.setMockInitialValues({'auth_token': 'token-123'});
+      await pumpScreen(
+        tester,
+        products: _FakeProductService(),
+        recognizer: _FakeRecognitionService(
+          result: const StockRecognitionResult(
+            items: [],
+            unmatched: [
+              UnmatchedStockItem(
+                label: "Nature's Spring Purified Drinking Water, 350 mL bottle",
+                quantity: 1,
+                confidence: 'medium',
+                note: 'The bottle appears nearly empty.',
+              ),
+            ],
+            photoIssue: null,
+            scansUsed: 9,
+            scanLimit: 100,
+          ),
+        ),
+      );
+
+      expect(find.text('No products from your list were found'), findsOneWidget);
+      await tester.scrollUntilVisible(find.byKey(const Key('add-unmatched-0')), 200);
+      await tester.ensureVisible(find.byKey(const Key('add-unmatched-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add-unmatched-0')));
+      await tester.pumpAndSettle();
+
+      final screen = tester.widget<AddProductScreen>(find.byType(AddProductScreen));
+      expect(screen.prefill!.name, "Nature's Spring Purified Drinking Water, 350 mL bottle");
+      expect(screen.prefill!.quantity, 1);
+      expect(screen.prefill!.note, 'The bottle appears nearly empty.');
+      expect(screen.prefill!.photo, isNotNull);
+      expect(find.text('Filled from your restock photo'), findsOneWidget);
+
+      // Saving pops back with true; the item is then marked as added.
+      Navigator.of(tester.element(find.byType(AddProductScreen))).pop(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(AddProductScreen), findsNothing);
+      expect(find.text('Added to your products with 1 in stock.'), findsOneWidget);
+      expect(find.byKey(const Key('add-unmatched-0')), findsNothing);
+
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    });
+
     testWidgets('unticked products are not added', (tester) async {
       SharedPreferences.setMockInitialValues({'auth_token': 'token-123'});
       final products = _FakeProductService();
@@ -260,7 +374,12 @@ void main() {
       await pumpScreen(tester, products: products, recognizer: recognizer);
       expect(find.text('Part of the shelf is cut off.'), findsOneWidget);
 
-      await tester.tap(find.byType(Checkbox).at(1));
+      // The bigger photo pushes the second line down, so scroll to it first.
+      final coke = find.ancestor(of: find.text('Coca-Cola Mismo'), matching: find.byType(Card));
+      await tester.scrollUntilVisible(find.text('Coca-Cola Mismo'), 200);
+      await tester.ensureVisible(coke);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: coke, matching: find.byType(Checkbox)));
       await tester.pump();
       await tester.tap(find.text('Add 2 to stock (1 item)'));
       await tester.pumpAndSettle();
