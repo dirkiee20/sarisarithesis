@@ -292,10 +292,31 @@ function renderChangelogPage() {
       <article class="card" data-reveal>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
           <div>
+            <h2>Version 1.0.4</h2>
+            <p class="form-hint">Released December 16, 2026 &bull; Stable Channel</p>
+          </div>
+          <span class="pill pill-success">Latest</span>
+        </div>
+        <p class="form-hint">Version 1.0.4 installs over 1.0.3, so there is no need to uninstall first.</p>
+        <h3 style="font-size:1rem;margin-top:16px;">RetailPro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
+        <ul class="split-list" style="margin-top:10px;">
+          <li>${checkSvg()}<span>The on-phone photo model now knows Coca-Cola Mismo and the three Nature's Spring sizes (350ml, 500ml and 1L), and can name other water brands</span></li>
+          <li>${checkSvg()}<span>Products the model wasn't trained on are not added offline; when the phone is online, the cloud identifies them instead</span></li>
+          <li>${checkSvg()}<span>The AI Cashier Assistant answers from the store's own data, with the built-in rules first and the AI only as a backup</span></li>
+          <li>${checkSvg()}<span>A redesigned restock-by-photo screen</span></li>
+        </ul>
+        <h3 style="font-size:1rem;margin-top:24px;">RetailPro — Owner (<code>com.sarisaripro.sarisari_owner</code>)</h3>
+        <ul class="split-list" style="margin-top:10px;">
+          <li>${checkSvg()}<span>Restock by photo uses the on-phone model first, and the cloud only for products the model doesn't know</span></li>
+          <li>${checkSvg()}<span>Prices can be set per branch, and a product can be removed from one branch only</span></li>
+        </ul>
+      </article>
+      <article class="card" data-reveal style="margin-top:24px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
+          <div>
             <h2>Version 1.0.2</h2>
             <p class="form-hint">Released December 15, 2026 &bull; Stable Channel</p>
           </div>
-          <span class="pill pill-success">Latest</span>
         </div>
         <p class="form-hint">Version 1.0.2 installs over 1.0.1, so there is no need to uninstall first.</p>
         <h3 style="font-size:1rem;margin-top:16px;">RetailPro — Cashier (<code>com.sarisari_pro.app</code>)</h3>
