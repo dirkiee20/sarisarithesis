@@ -173,8 +173,8 @@ async function health() {
     name: 'Email',
     status: !emailStatus.configured ? 'unknown' : emailStatus.failed24h > 0 ? 'warning' : 'ok',
     detail: !emailStatus.configured
-      ? 'Not set up: RESEND_API_KEY and EMAIL_FROM are not set, so admins pass reset links on by hand.'
-      : `${emailStatus.sent24h} sent and ${emailStatus.failed24h} failed in the last 24 hours.${
+      ? 'Not set up: set BREVO_API_KEY (or RESEND_API_KEY) and EMAIL_FROM on the server. Until then forgot-password requests go to the Support inbox and admins pass reset links on by hand.'
+      : `Sent through ${emailStatus.provider}. ${emailStatus.sent24h} sent and ${emailStatus.failed24h} failed in the last 24 hours.${
           emailStatus.failed24h && emailStatus.lastError ? ` Last error: ${emailStatus.lastError}.` : ''
         }`,
     metrics: emailStatus,

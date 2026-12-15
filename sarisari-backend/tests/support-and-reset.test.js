@@ -65,16 +65,21 @@ test('only admins can read the inbox', async () => {
   assert.equal((await api('GET', '/api/admin/support')).status, 401);
 });
 
-test('an owner without email asks for a reset by phone', async () => {
+test('an owner who chooses phone gets called or texted instead of an email', async () => {
   const owner = await registerStore(api, 'PhoneReset');
   await sql('UPDATE tenants SET phone = $2 WHERE id = $1', [owner.tenantId, '0917 123 4567']);
   const ask = (email, extra) =>
-    api('POST', '/api/auth/forgot-password', { body: { email, phone: '+63 917 123 4567', storeName: 'My Store', ...extra } });
+    api('POST', '/api/auth/forgot-password', {
+      body: { email, method: 'phone', phone: '+63 917 123 4567', storeName: 'My Store', ...extra },
+    });
 
   assert.equal((await ask(owner.email, { phone: 'call me' })).status, 422);
+  assert.equal((await ask(owner.email, { phone: '' })).status, 422, 'phone is needed when they choose phone');
+  assert.equal((await ask(owner.email, { method: 'pigeon' })).status, 422);
   const unknown = await ask(`nobody-${unique()}@test.local`);
   const known = await ask(owner.email);
   assert.equal(known.status, 200);
+  assert.equal(known.data.delivery, 'phone');
   assert.deepEqual(unknown.data, known.data);
 
   // A second request updates the same ticket with the newest number.
@@ -88,11 +93,38 @@ test('an owner without email asks for a reset by phone', async () => {
   assert.equal(detail.ticket.account_role, 'owner');
   assert.match(detail.ticket.message, /Phone to call or text: 0918 765 4321/);
   assert.match(detail.ticket.message, /different number/);
+  assert.match(detail.ticket.message, /chose to be called or texted/);
 
   const link = await api('POST', `/api/admin/support/${mine[0].id}/reset-link`, { token: admin });
   const token = new URL(link.data.url).searchParams.get('token');
   assert.equal((await api('POST', '/api/auth/reset-password', { body: { token, newPassword: 'phone456' } })).status, 200);
   assert.equal((await login(api, owner.email, 'phone456')).status, 200);
+});
+
+test('the default is email: a phone number alone never asks for a call', async () => {
+  // Owner apps from before this change always sent a phone number with no
+  // method. Email isn't set up on this test server, so the request goes to
+  // the Support inbox, but not as a phone callback.
+  const owner = await registerStore(api, 'OldApp');
+  const r = await api('POST', '/api/auth/forgot-password', {
+    body: { email: owner.email, phone: '0917 555 0000', storeName: 'Old App Store' },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.delivery, 'support', 'email is off here');
+  const plain = await api('POST', '/api/auth/forgot-password', { body: { email: owner.email, method: 'email' } });
+  assert.deepEqual(plain.data, r.data);
+
+  const mine = (await openRequests()).filter((x) => x.email === owner.email && x.topic === 'password_reset');
+  assert.equal(mine.length, 1);
+  const detail = (await api('GET', `/api/admin/support/${mine[0].id}`, { token: admin })).data;
+  assert.equal(detail.ticket.contact_phone, null);
+  assert.doesNotMatch(detail.ticket.message, /phone/i);
+  assert.match(detail.ticket.message, /Email is not set up/);
+
+  const health = await api('GET', '/api/admin/system/health', { token: admin });
+  assert.equal(health.status, 200);
+  const emailRow = health.data.components.find((c) => c.key === 'email');
+  assert.match(emailRow.detail, /BREVO_API_KEY/);
 });
 
 test('the owner resets a cashier password from the owner app', async () => {

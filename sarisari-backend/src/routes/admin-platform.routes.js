@@ -147,7 +147,7 @@ router.post(
 router.post(
   '/support/:id/reset-link',
   asyncHandler(async (req, res) => {
-    const ticket = await pool.query('SELECT id, email, tenant_id, status FROM support_requests WHERE id = $1', [
+    const ticket = await pool.query('SELECT id, email, tenant_id, status, contact_phone FROM support_requests WHERE id = $1', [
       req.params.id,
     ]).catch(() => ({ rows: [] }));
     if (ticket.rows.length === 0) return notFound(res, 'Request');
@@ -168,9 +168,13 @@ router.post(
     res.locals.auditSummary = `Reset link created for ${user.rows[0].email}`;
     res.locals.auditTenantId = ticket.rows[0].tenant_id;
     const base = { expiresAt: expiresAt.toISOString(), email: user.rows[0].email, name: user.rows[0].full_name };
-    const mailed = await emailResetLink({
-      to: user.rows[0].email, name: user.rows[0].full_name, rawToken, validFor: '24 hours', requestedBy: 'admin',
-    });
+    // An owner who chose to be called or texted gets the link by phone from
+    // the admin, so it isn't emailed to an inbox they can't open.
+    const mailed = ticket.rows[0].contact_phone
+      ? { sent: false, reason: 'not_configured' }
+      : await emailResetLink({
+          to: user.rows[0].email, name: user.rows[0].full_name, rawToken, validFor: '24 hours', requestedBy: 'admin',
+        });
     if (mailed.sent) {
       res.locals.auditSummary = `Reset link emailed to ${user.rows[0].email}`;
       return res.json({ ...base, sent: true });
