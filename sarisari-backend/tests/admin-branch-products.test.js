@@ -295,3 +295,36 @@ test('branch lists exclude untracked products and Products opens the correct liv
   const filtered = await get(`/products?branchId=${other.id}&stock=out&search=tea`);
   assert.deepEqual(filtered.products.map(p => p.id), [tea.id]);
 });
+
+test('deleting the last product keeps the live catalog empty even after an offline edit', async () => {
+  const { owner, branchId, product } = await storeWithProduct('Deleted catalog');
+  const token = owner.token;
+  const summary = await api('POST', '/api/summaries/cashier', {
+    token,
+    body: {
+      branchId, summaryDate: new Date().toISOString().slice(0, 10), deviceId: 'phone-1',
+      sales: { transactionCount: 1, grossRevenue: 75, netRevenue: 75 },
+      productSummaries: [{ productName: product.name, category: 'Drinks', unitsSold: 1, salesRevenue: 75 }],
+    },
+  });
+  assert.equal(summary.status, 201, JSON.stringify(summary.data));
+  const removed = await api('DELETE', `${base(owner)}/products/${product.id}`, { token: admin });
+  assert.equal(removed.status, 200);
+  const stale = await api('POST', '/api/live/push', {
+    token, body: { branchId, items: [{ kind: 'product', id: product.id, name: product.name, category: 'Drinks' }] },
+  });
+  assert.equal(stale.data.results[0].ok, false);
+  assert.equal(stale.data.results[0].retry, false);
+  for (const suffix of ['', `?branchId=${branchId}`]) {
+    const stock = await api('GET', '/api/live/stock' + suffix, { token });
+    assert.equal(stock.data.hasLiveCatalog, true);
+    assert.deepEqual(stock.data.products, []);
+  }
+  const history = await api('GET', '/api/summaries/products?period=all', { token });
+  assert.equal(history.data.products[0].product_name, product.name);
+  assert.equal(history.data.products[0].units_sold, 1);
+
+  const legacy = await registerStore(api, 'No catalog');
+  const empty = await api('GET', '/api/live/stock', { token: legacy.token });
+  assert.equal(empty.data.hasLiveCatalog, false);
+});

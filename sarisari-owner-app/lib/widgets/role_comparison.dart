@@ -17,7 +17,8 @@ class RoleAbility {
 
 const List<RoleAbility> roleAbilities = [
   RoleAbility('Sell and take payments', true, true),
-  RoleAbility('Sell while the other is selling', false, false),
+  RoleAbility('Sell together when both are online', true, true),
+  RoleAbility('Sell offline', true, 'Solo shift only'),
   RoleAbility('Record utang and payments', true, true),
   RoleAbility('Start and end their own shift', true, true),
   RoleAbility('See stock levels', 'View only', true),
@@ -65,8 +66,8 @@ Future<void> showRoleComparison(BuildContext context) {
               style: GoogleFonts.inter(
                   fontSize: 18, fontWeight: FontWeight.w800, color: OwnerTheme.textPrimary)),
           const SizedBox(height: 4),
-          Text('What each can do in the cashier app, for their branch. Only one person '
-              'in a branch sells at a time, so offline sales never clash on stock.',
+          Text('What each can do in the cashier app, for their branch. Both can sell together online. '
+              'If a cashier joins an offline manager, checkout waits for the manager to sync. After that, only the cashier can sell offline.',
               style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textSecondary)),
           const SizedBox(height: 14),
           const RoleComparisonTable(),

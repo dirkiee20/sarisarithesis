@@ -130,15 +130,32 @@ class ShiftService extends ChangeNotifier {
   // the grant serializes against in-flight sales before the final sync.
   String? _device;
   String? _sellingShift;
+  // Persist checkout mode so a restart cannot give a shared manager offline access.
+  String _mode = 'active';
+  bool get managerOffline => holdsCheckout && _mine!.isManagerShift && _mode == 'solo';
   bool _changing = false;
-  bool get canSell => !_changing && _mine != null && _sellingShift == _mine!.id;
-  String get checkoutStatus {
-    if (_changing) return 'Synchronizing checkout…';
-    if (canSell) return 'This device has checkout. You can sell offline.';
+  bool get holdsCheckout => !_changing && _mine != null && _sellingShift == _mine!.id &&
+      (_mode == 'active' || _mode == 'solo');
+  bool get canSell {
+    if (!holdsCheckout) return false;
+    if (!_mine!.isManagerShift || managerOffline) return true;
     final sync = LiveSyncService.instance;
-    if (_mine?.isManagerShift == true && sync.cashierOnDuty) {
-      return 'Checkout is reserved for the cashier. You can still manage this branch.';
+    return sync.online && (!sync.cashierOnDuty || sync.cashierOnline);
+  }
+
+  String get checkoutStatus {
+    if (_mode == 'waiting') return 'Waiting for the manager to sync. Checkout will start automatically.';
+    if (_changing || _mode == 'switching') return 'Synchronizing checkout…';
+    if (managerOffline) return 'You can sell offline. When a cashier joins, sync to sell together online.';
+    final sync = LiveSyncService.instance;
+    if (_mine?.isManagerShift == true) {
+      if (!sync.online) return 'Connect to the internet to make a manager sale.';
+      if (sync.cashierOnDuty && !sync.cashierOnline) {
+        return 'The cashier is offline or has not taken checkout. Wait for them to reconnect or end their shift.';
+      }
+      if (holdsCheckout) return 'Each sale is checked online. You can sell alongside an online cashier.';
     }
+    if (holdsCheckout) return 'This device has checkout. You can sell offline.';
     if (sync.sellingName != null) return '${sync.sellingName} has checkout on another device. Wait for handover.';
     return 'Connect to take checkout before selling on this device.';
   }
@@ -148,16 +165,23 @@ class ShiftService extends ChangeNotifier {
     await db.execute('''CREATE TABLE IF NOT EXISTS checkout_device (
       id INTEGER PRIMARY KEY CHECK(id = 1), device TEXT NOT NULL, selling_shift TEXT
     )''');
+    final columns = await db.rawQuery('PRAGMA table_info(checkout_device)');
+    if (!columns.any((column) => column['name'] == 'mode')) {
+      await db.execute("ALTER TABLE checkout_device ADD COLUMN mode TEXT NOT NULL DEFAULT 'active'");
+    }
     await db.rawInsert('INSERT OR IGNORE INTO checkout_device(id,device) VALUES (1,?)', [newLiveId()]);
     final row = (await db.query('checkout_device')).single;
     _device = row['device'] as String;
+    LiveSyncService.instance.checkoutDevice = _device;
     _sellingShift = row['selling_shift'] as String?;
+    _mode = row['mode'] as String;
   }
 
-  Future<void> _setSeller(String? id) async {
+  Future<void> _setSeller(String? id, {String mode = 'active'}) async {
     final db = await _db;
-    await db.update('checkout_device', {'selling_shift': id}, where: 'id = 1');
+    await db.update('checkout_device', {'selling_shift': id, 'mode': mode}, where: 'id = 1');
     _sellingShift = id;
+    _mode = mode;
     notifyListeners();
   }
 
@@ -169,6 +193,44 @@ class ShiftService extends ChangeNotifier {
     }
   }
 
+  Future<String> _requestMode(ShiftInfo shift, {bool release = false}) async {
+    final response = await apiClient.post('/live/shifts/${shift.id}/selling', data: {
+      'branchId': shift.branchId, 'deviceId': _device, 'release': release,
+      'adaptiveCheckout': true,
+      if (shift.isManagerShift) 'onlineCheckout': true,
+    });
+    final data = response.data as Map;
+    if (data['waitingForManager'] == true) return 'waiting';
+    if (!release && data['selling'] != true) throw Exception('Checkout unavailable.');
+    return data['managerOffline'] == true ? 'solo' : 'active';
+  }
+
+  // Called after the outbox flush and stock pull. A failed handover is
+  // retried on the next successful pull, including after an app restart.
+  Future<void> _reconcileCheckout(ShiftInfo shift, bool serverShared) async {
+    if (_changing || _sellingShift != shift.id) return;
+    final cashier = LiveSyncService.instance.cashierOnDuty;
+    if (shift.isManagerShift) {
+      final expectedMode = cashier ? 'active' : 'solo';
+      if (_mode == expectedMode && serverShared == cashier) return;
+    } else if (_mode != 'waiting') {
+      return;
+    }
+    _changing = true;
+    try {
+      // Serialize with the sale transaction before checking for a late sale.
+      // If the response is lost, stay blocked until the server confirms.
+      if (shift.isManagerShift) await _setSeller(shift.id, mode: 'switching');
+      final db = await _db;
+      if ((await db.query('sync_outbox', limit: 1)).isNotEmpty) return;
+      final mode = await _requestMode(shift);
+      if (_mine?.id == shift.id) await _setSeller(shift.id, mode: mode);
+    } finally {
+      _changing = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> _changeCheckout(ShiftInfo shift, bool release) async {
     if (_changing) throw Exception('Checkout is synchronizing. Try again shortly.');
     _changing = true;
@@ -177,21 +239,16 @@ class ShiftService extends ChangeNotifier {
       if (release) await _setSeller(null);
       await _drain();
       if (_mine?.id != shift.id) throw Exception('Your shift has changed.');
-      final response = await apiClient.post('/live/shifts/${shift.id}/selling', data: {
-        'branchId': shift.branchId, 'deviceId': _device, 'release': release,
-      });
+      final mode = await _requestMode(shift, release: release);
       if (!release) {
-        if ((response.data as Map)['selling'] != true) throw Exception('Checkout unavailable.');
+        if (mode == 'waiting') {
+          await _setSeller(shift.id, mode: mode);
+          throw Exception(checkoutStatus);
+        }
         // The previous phone may have flushed sales between our pull and claim.
         await _drain();
         if (_mine?.id != shift.id) throw Exception('Your shift has changed.');
-        if (shift.isManagerShift && LiveSyncService.instance.cashierOnDuty) {
-          await apiClient.post('/live/shifts/${shift.id}/selling', data: {
-            'branchId': shift.branchId, 'deviceId': _device, 'release': true,
-          });
-          throw Exception('Checkout is reserved for the cashier.');
-        }
-        await _setSeller(shift.id);
+        await _setSeller(shift.id, mode: mode);
       }
     } finally {
       _changing = false;
@@ -217,12 +274,13 @@ class ShiftService extends ChangeNotifier {
   Future<void> handOverCheckout() async {
     final shift = _mine;
     if (shift == null) throw Exception('Start your shift first.');
-    if (!canSell) throw Exception('This device does not have checkout.');
+    if (!holdsCheckout) throw Exception('This device does not have checkout.');
+    final mode = _mode;
     try {
       await _changeCheckout(shift, true);
     } catch (e) {
       // Nothing was released on the server, so this phone can keep selling.
-      if (_mine?.id == shift.id && _sellingShift == null) await _setSeller(shift.id);
+      if (_mine?.id == shift.id && _sellingShift == null) await _setSeller(shift.id, mode: mode);
       if (e is DioException) {
         final data = e.response?.data;
         throw Exception(data is Map && data['error'] != null ? data['error'] : 'Connect to hand over checkout.');
@@ -231,11 +289,23 @@ class ShiftService extends ChangeNotifier {
     }
   }
 
-  Future<void> _yieldToCashier(ShiftInfo shift) async {
+  /// The server checks the cashier phone immediately before the local sale
+  /// commits. Approval follows these exact outbox IDs through upload retries.
+  Future<void> approveManagerSale(ShiftInfo shift, List<String> eventIds) async {
+    if (!holdsCheckout || shift.id != _mine?.id) throw Exception('Checkout changed.');
     try {
-      await _changeCheckout(shift, true);
-    } catch (e) {
-      debugPrint('Checkout handover pending: $e');
+      final response = await apiClient.post('/live/shifts/${shift.id}/selling', data: {
+        'branchId': shift.branchId,
+        'deviceId': _device,
+        'onlineCheckout': true,
+        'saleIds': eventIds,
+      });
+      if ((response.data as Map)['approved'] != true) {
+        throw Exception('The server could not approve the sale.');
+      }
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      throw Exception(data is Map ? data['error'] : 'Connect to the internet to make a manager sale.');
     }
   }
 
@@ -266,17 +336,12 @@ class ShiftService extends ChangeNotifier {
 
   /// Each pull says who is on shift in the branch. If our shift is gone (the
   /// owner closed it), stop selling under it.
-  void onServerShift(Map<String, dynamic>? shift, LiveContext context) {
+  Future<void> onServerShift(Map<String, dynamic>? shift, LiveContext context) async {
     final server = shift == null ? null : ShiftInfo.fromJson(shift);
     if (server != null && server.userId == context.userId) {
-      if (_mine?.id != server.id || _mine?.branchId != server.branchId) _save(server);
+      if (_mine?.id != server.id || _mine?.branchId != server.branchId) await _save(server);
+      await _reconcileCheckout(server, shift!['online_checkout'] == true);
       notifyListeners();
-      // A manager already selling offline must first stop locally and
-      // flush their queue. Never transfer by timeout or by remote closure.
-      if (!_changing && server.isManagerShift && shift?['selling'] == true &&
-          LiveSyncService.instance.cashierOnDuty) {
-        unawaited(_yieldToCashier(server));
-      }
       // Keep the server's running totals fresh (at most once a minute here).
       final last = _lastReport;
       if (last == null || DateTime.now().difference(last) > const Duration(minutes: 1)) reportProgress();
@@ -401,11 +466,12 @@ class ShiftService extends ChangeNotifier {
     try {
       // A failed sync before we send /end leaves the offline grant usable.
       final held = _sellingShift == shift.id;
+      final mode = _mode;
       await _setSeller(null);
       try {
         await _drain();
       } catch (_) {
-        if (held && _mine?.id == shift.id) await _setSeller(shift.id);
+        if (held && _mine?.id == shift.id) await _setSeller(shift.id, mode: mode);
         rethrow;
       }
       final shiftTotals = await totals(shift);
@@ -437,11 +503,13 @@ class ShiftService extends ChangeNotifier {
     _reportTimer?.cancel();
     _mine = null;
     _loaded = false;
+    LiveSyncService.instance.checkoutDevice = null;
   }
 
   Future<void> clearLocal() async {
     _mine = null;
     _loaded = false;
+    LiveSyncService.instance.checkoutDevice = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key);
     notifyListeners();
