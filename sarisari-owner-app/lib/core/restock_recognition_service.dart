@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 
 import 'api_client.dart';
 import 'live_service.dart';
+import 'on_device/product_detector.dart';
+import 'on_device/restock_from_detections.dart';
 import 'owner_data_service.dart';
 
 /// A product from the store's list found in a restock photo.
@@ -64,15 +66,53 @@ class RestockRecognitionException implements Exception {
   String toString() => message;
 }
 
-/// Restock by photo: the server finds the store's products in the photo and
-/// counts them. Each scan counts as one of the month's photo scans (Pro and
-/// Enterprise), the same allowance the cashier app uses.
+/// Restock by photo. The store's trained model on the phone counts the
+/// products first (free, offline). When it finds none of the products it was
+/// trained on, the server finds and counts them instead, if the phone is
+/// online; each server scan counts as one of the month's photo scans (Pro and
+/// Enterprise), the same allowance the cashier app uses. Offline, nothing the
+/// model doesn't know is added.
 class RestockRecognitionService {
-  const RestockRecognitionService();
+  const RestockRecognitionService({this.detector = bundledProductDetector});
+
+  /// Finds the on-phone model; returns null when there is none.
+  final Future<ProductDetector?> Function() detector;
 
   static const _timeout = Duration(seconds: 90);
 
   Future<RestockResult> recognize({
+    required Uint8List imageBytes,
+    required String mediaType,
+    required List<LiveStockItem> catalog,
+  }) async {
+    ProductDetector? model;
+    try {
+      model = await detector();
+    } catch (_) {
+      model = null;
+    }
+    if (model == null) {
+      return cloudRecognize(imageBytes: imageBytes, mediaType: mediaType, catalog: catalog);
+    }
+
+    RestockResult local;
+    try {
+      local = restockFromDetections(await model.detect(imageBytes), model.labels, catalog);
+    } catch (e) {
+      throw RestockRecognitionException('The product model on this phone could not read the photo: $e');
+    }
+    if (local.items.isNotEmpty || local.unmatched.isNotEmpty) return local;
+
+    // None of the trained products: let the server look, if it can.
+    try {
+      return await cloudRecognize(imageBytes: imageBytes, mediaType: mediaType, catalog: catalog);
+    } on RestockRecognitionException {
+      return local;
+    }
+  }
+
+  /// Server-side recognition of the photo.
+  Future<RestockResult> cloudRecognize({
     required Uint8List imageBytes,
     required String mediaType,
     required List<LiveStockItem> catalog,
