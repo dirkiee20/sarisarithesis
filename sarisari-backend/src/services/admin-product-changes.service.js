@@ -47,6 +47,8 @@ function describeChange({ action, productName, branchName, changes = [] }) {
   switch (action) {
     case 'created':
       return `Added ${productName}${branchName ? ` (starting stock in ${branchName})` : ''}.`;
+    case 'branch_removed':
+      return `Removed ${productName} from ${branchName || 'one branch'} only.`;
     case 'deleted':
       return `Removed ${productName} from every branch.`;
     case 'image_set':

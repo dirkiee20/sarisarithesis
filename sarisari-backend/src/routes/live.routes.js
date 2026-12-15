@@ -227,7 +227,7 @@ async function applyMovement(db, req, item) {
   await ensureStockRow(db, req.tenantId, req.liveBranch.id, productId, 0);
   const stock = await db.query(
     `UPDATE branch_stock
-     SET stock = stock + $3, updated_at = NOW(), seq = nextval('live_change_seq')
+     SET stock = CASE WHEN is_removed THEN 0 ELSE stock + $3 END, updated_at = NOW(), seq = nextval('live_change_seq')
      WHERE branch_id = $1 AND product_id = $2
      RETURNING stock`,
     [req.liveBranch.id, productId, delta]
@@ -412,9 +412,9 @@ router.get(
     const [products, aliases, customers, entries, open, initialized] = await Promise.all([
       pool.query(
         `SELECT p.id, p.name, p.category, p.barcode, p.description,
-                p.cost_price::float, p.selling_price::float, p.is_deleted,
+                p.cost_price::float, p.selling_price::float, (p.is_deleted OR COALESCE(bs.is_removed, FALSE)) AS is_deleted,
                 p.image_updated_at,
-                COALESCE(bs.stock, 0)::int AS stock, bs.stock IS NOT NULL AS tracked,
+                COALESCE(bs.stock, 0)::int AS stock, bs.stock IS NOT NULL AND NOT bs.is_removed AS tracked,
                 GREATEST(p.seq, COALESCE(bs.seq, 0)) AS seq
          FROM live_products p
          LEFT JOIN branch_stock bs ON bs.product_id = p.id AND bs.branch_id = $2
@@ -805,7 +805,7 @@ router.get(
               COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock)
                 ORDER BY b.is_main DESC, b.name) FILTER (WHERE bs.branch_id IS NOT NULL), '[]') AS branches
        FROM live_products p
-       LEFT JOIN branch_stock bs ON bs.product_id = p.id ${branchFilter}
+       LEFT JOIN branch_stock bs ON bs.product_id = p.id AND NOT bs.is_removed ${branchFilter}
        LEFT JOIN branches b ON b.id = bs.branch_id
        WHERE p.tenant_id = $1 AND NOT p.is_deleted
        GROUP BY p.id

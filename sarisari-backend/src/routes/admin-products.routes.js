@@ -95,7 +95,7 @@ router.get(
               last_admin.admin_name AS admin_changed_by,
               last_admin.created_at AS admin_changed_at
        FROM live_products p
-       JOIN branch_stock bs ON bs.product_id = p.id AND bs.branch_id = $2
+       JOIN branch_stock bs ON bs.product_id = p.id AND NOT bs.is_removed AND bs.branch_id = $2
        LEFT JOIN users u ON u.id = p.updated_by
        LEFT JOIN LATERAL (
          SELECT -SUM(m.delta) AS units, MAX(m.occurred_at) AS last_sold_at
@@ -215,6 +215,26 @@ router.put(
       changes: diffProduct(before, after),
     });
     res.json({ product: after });
+  })
+);
+
+// Keep the store-wide catalog entry, other branches and historical sales.
+router.delete(
+  '/tenants/:tenantId/branches/:branchId/products/:productId',
+  guard,
+  asyncHandler(async (req, res) => {
+    const branch = await branchOf(req, req.params.branchId, { mustBeOpen: true });
+    const product = await productOf(req);
+    const { before } = await changeStock(
+      { tenantId: req.store.id, adminId: req.admin.id }, branch.id, product.id,
+      { note: 'Removed from branch' }, { remove: true }
+    );
+    await record(req, {
+      productId: product.id, productName: product.name, action: 'branch_removed',
+      branchId: branch.id, branchName: branch.name,
+      changes: [{ field: 'stock', from: before, to: 0 }],
+    });
+    res.json({ removed: true, branchId: branch.id });
   })
 );
 

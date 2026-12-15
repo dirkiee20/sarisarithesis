@@ -562,7 +562,7 @@ async function productsInScope(ctx) {
     `SELECT p.id, p.name, p.category, p.barcode, p.selling_price::float, p.cost_price::float,
             COALESCE(SUM(s.stock), 0)::int AS stock
      FROM live_products p
-     LEFT JOIN branch_stock s ON s.product_id = p.id ${filter}
+     JOIN branch_stock s ON s.product_id = p.id AND NOT s.is_removed ${filter}
      WHERE p.tenant_id = $1 AND NOT p.is_deleted
      GROUP BY p.id`,
     params
@@ -611,11 +611,12 @@ async function stockSignals(ctx) {
        GROUP BY m.product_id
      )
      SELECT p.id, p.name, p.category, p.selling_price::float, p.cost_price::float, p.created_at,
-            COALESCE((SELECT SUM(s.stock) FROM branch_stock s WHERE s.product_id = p.id ${stockFilter}), 0)::int AS stock,
+            COALESCE((SELECT SUM(s.stock) FROM branch_stock s WHERE s.product_id = p.id AND NOT s.is_removed ${stockFilter}), 0)::int AS stock,
             COALESCE(sa.sold_7d, 0) AS sold_7d, COALESCE(sa.sold_30d, 0) AS sold_30d, sa.last_sold_at
      FROM live_products p
      LEFT JOIN sales sa ON sa.product_id = p.id
-     WHERE p.tenant_id = $1 AND NOT p.is_deleted`,
+     WHERE p.tenant_id = $1 AND NOT p.is_deleted
+       AND EXISTS (SELECT 1 FROM branch_stock s WHERE s.product_id = p.id AND NOT s.is_removed ${stockFilter})`,
     params
   );
   return result.rows.map((r) => {
