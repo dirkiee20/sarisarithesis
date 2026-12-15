@@ -114,7 +114,11 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api.getReportTypes().then((r) => setTypes(r.reports)).catch((err) => setError(err.message));
+    const requested = new URLSearchParams(window.location.search).get('type');
+    api.getReportTypes().then((r) => {
+      if (r.reports.some((report) => report.type === requested)) setType(requested);
+      setTypes(r.reports);
+    }).catch((err) => setError(err.message));
     api.getTenants({ limit: 500 }).then((r) => setTenants(r.tenants || [])).catch(console.error);
   }, []);
 

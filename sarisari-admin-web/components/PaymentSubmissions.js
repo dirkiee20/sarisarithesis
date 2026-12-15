@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useCanManage } from '@/components/ui';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
@@ -37,6 +38,7 @@ export function paymentPurpose(s) {
  * the owner will see.
  */
 export default function PaymentSubmissions({ submissions, onChanged, showStore = true, title = 'Payments to confirm' }) {
+  const canManage = useCanManage();
   const [busy, setBusy] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const [viewing, setViewing] = useState(null);
@@ -118,10 +120,10 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
                   <td className="num" style={{ fontWeight: 600 }}>{formatCurrency(s.amount)}</td>
                   <td>
                     <div className="cell-actions">
-                      <button className="btn btn-ghost btn-xs" disabled={busy === s.id} onClick={() => setRejecting(s)}>
+                      <button className="btn btn-ghost btn-xs" disabled={!canManage || busy === s.id} onClick={() => setRejecting(s)}>
                         Reject
                       </button>
-                      <button className="btn btn-primary btn-xs" disabled={busy === s.id} onClick={() => confirm(s)}>
+                      <button className="btn btn-primary btn-xs" disabled={!canManage || busy === s.id} onClick={() => confirm(s)}>
                         {busy === s.id ? 'Confirming' : 'Confirm'}
                       </button>
                     </div>
@@ -136,6 +138,7 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
         <ReceiptModal
           submission={viewing}
           busy={busy === viewing.id}
+          canManage={canManage}
           onClose={() => setViewing(null)}
           onConfirm={async () => { await confirm(viewing); setViewing(null); }}
           onReject={() => { setRejecting(viewing); setViewing(null); }}
@@ -155,7 +158,7 @@ export default function PaymentSubmissions({ submissions, onChanged, showStore =
   );
 }
 
-function ReceiptModal({ submission, busy, onClose, onConfirm, onReject }) {
+function ReceiptModal({ submission, canManage, busy, onClose, onConfirm, onReject }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
 
@@ -193,8 +196,8 @@ function ReceiptModal({ submission, busy, onClose, onConfirm, onReject }) {
           Check that the amount, reference number and receiving account match before confirming.
         </div>
         <div className="modal-actions">
-          <button className="btn btn-ghost" onClick={onReject} disabled={busy}>Reject</button>
-          <button className="btn btn-primary" onClick={onConfirm} disabled={busy}>{busy ? 'Confirming' : 'Confirm payment'}</button>
+          <button className="btn btn-ghost" onClick={onReject} disabled={!canManage || busy}>Reject</button>
+          <button className="btn btn-primary" onClick={onConfirm} disabled={!canManage || busy}>{busy ? 'Confirming' : 'Confirm payment'}</button>
         </div>
       </div>
     </div>

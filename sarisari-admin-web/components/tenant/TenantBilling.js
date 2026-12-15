@@ -1,12 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useCanManage } from '@/components/ui';
 import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import Link from 'next/link';
 import PaymentSubmissions, { paymentPurpose } from '@/components/PaymentSubmissions';
-import { priceWithVat, vatInPaid, vatSuffix } from '@/lib/vat';
-import { planPriceLabel, usePlanTerms } from '@/lib/plans';
+import { priceWithVat, vatSuffix } from '@/lib/vat';
 import {
   BILLING_BADGES,
   SEVERITY_BADGES,
@@ -17,19 +17,20 @@ import {
 
 const PAYMENT_METHODS = ['cash', 'gcash', 'maya', 'bank transfer', 'card'];
 
-export default function TenantBilling({ data, policies, onChanged }) {
-  const { tenant, billing, plan, pricing, payments = [], violations = [], events = [], submissions = [] } = data;
+export default function TenantBilling({ data, onChanged }) {
+  const { tenant, billing, plan, pricing, payments = [], submissions = [] } = data;
   const [modal, setModal] = useState(null);
 
-  const openViolations = violations.filter((v) => v.status === 'open');
+  const canManage = useCanManage();
+  const reviewed = submissions.filter((s) => s.status !== 'pending');
 
   return (
     <>
-      <div className="grid-2 section">
+      <div className="section">
         <div className="card">
           <div className="card-header">
             <div className="card-title">Billing</div>
-            <button className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'payment' })}>
+            <button disabled={!canManage} className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'payment' })}>
               Record payment
             </button>
           </div>
@@ -41,6 +42,7 @@ export default function TenantBilling({ data, policies, onChanged }) {
               ? [['Free until', billing.freeEndsOn ? formatDate(billing.freeEndsOn) : '—']]
               : [['Next due date', billing.nextDueDate ? formatDate(billing.nextDueDate) : '—'],
                 ['Days overdue', billing.daysOverdue || 0]]),
+            ['Renewal', tenant.subscription_tier === 'free' ? 'Choose a paid plan before the free month ends' : tenant.auto_renew === false ? 'Off' : 'Monthly, paid by the owner'],
             ['Last payment', tenant.last_payment_at ? formatDateTime(tenant.last_payment_at) : '—'],
             ['Suspended until', tenant.suspended_until ? formatDateTime(tenant.suspended_until) : '—'],
           ].map(([label, value]) => (
@@ -49,54 +51,6 @@ export default function TenantBilling({ data, policies, onChanged }) {
               <span className="info-row-value" style={{ textTransform: label === 'Account status' ? 'capitalize' : 'none' }}>{value}</span>
             </div>
           ))}
-        </div>
-
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <div className="card-title">Violations</div>
-              <div className="card-subtitle">{openViolations.length} open · {violations.length} total</div>
-            </div>
-            <button className="btn btn-danger btn-sm" onClick={() => setModal({ type: 'violation' })}>
-              Record violation
-            </button>
-          </div>
-          {violations.length === 0 ? (
-            <div className="muted" style={{ padding: '16px 0' }}>None recorded</div>
-          ) : (
-            <div style={{ display: 'grid', gap: 10 }}>
-              {violations.map((v) => (
-                <div key={v.id} className="mini-stat" style={{ display: 'grid', gap: 6 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: 13.5, fontWeight: 600 }}>
-                      {v.rule_code} {v.rule?.title || ''} · offense #{v.offense_number}
-                    </strong>
-                    <span className={`badge ${v.status === 'open' ? 'badge-amber' : 'badge-gray'}`}>{v.status}</span>
-                  </div>
-                  <span>
-                    {v.actionLabel}
-                    {v.action_applied ? '' : ' (not applied)'}
-                    {v.action_ends_at ? ` · ends ${formatDateTime(v.action_ends_at)}` : ''}
-                    {' · '}{formatDate(v.created_at)}
-                  </span>
-                  {v.details && <span>{v.details}</span>}
-                  <span className="muted">
-                    {v.owner_seen_at
-                      ? `Owner read the notice ${formatDateTime(v.owner_seen_at)}`
-                      : 'Owner has not opened the notice yet'}
-                  </span>
-                  {v.resolution_notes && <span>Resolution: {v.resolution_notes}</span>}
-                  {v.status === 'open' && (
-                    <div>
-                      <button className="btn btn-ghost btn-xs" onClick={() => setModal({ type: 'resolve', violation: v })}>
-                        Resolve
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 
@@ -153,41 +107,93 @@ export default function TenantBilling({ data, policies, onChanged }) {
         </div>
       </div>
 
-      <div className="card flush">
-        <div className="card-header" style={{ paddingBottom: 14 }}>
-          <div className="card-title">Activity</div>
-        </div>
-        <div className="table-wrapper">
-          <table>
-            <thead>
-              <tr><th>Date</th><th>Event</th><th>Change</th><th>Reason</th><th>By</th></tr>
-            </thead>
-            <tbody>
-              {events.length === 0 ? (
-                <tr><td colSpan={5} className="muted" style={{ textAlign: 'center', padding: 24 }}>No activity yet</td></tr>
-              ) : (
-                events.map((e) => (
-                  <tr key={e.id}>
-                    <td className="muted">{formatDateTime(e.created_at)}</td>
-                    <td style={{ textTransform: 'capitalize', fontWeight: 500 }}>{e.event_type.replace(/_/g, ' ')}</td>
-                    <td className="muted">
-                      {e.from_tier !== e.to_tier ? `${e.from_tier} → ${e.to_tier}` : ''}
-                      {e.from_tier !== e.to_tier && e.from_status !== e.to_status ? ' · ' : ''}
-                      {e.from_status !== e.to_status ? `${e.from_status} → ${e.to_status}` : ''}
+      {reviewed.length > 0 && (
+        <div className="card flush">
+          <div className="card-header" style={{ padding: '16px 20px 0' }}><div className="card-title">Reviewed payments</div></div>
+          <div className="table-wrapper">
+            <table>
+              <thead><tr><th>Sent</th><th>Plan</th><th>Reference</th><th>Status</th><th className="num">Amount</th></tr></thead>
+              <tbody>
+                {reviewed.map((p) => (
+                  <tr key={p.id}>
+                    <td>{formatDateTime(p.created_at)}</td>
+                    <td>{p.tier} · {p.months} mo</td>
+                    <td>{p.method} · {p.reference}</td>
+                    <td>
+                      <span className={`badge ${p.status === 'confirmed' ? 'badge-green' : p.status === 'rejected' ? 'badge-red' : 'badge-amber'}`}>{p.status}</span>
+                      {p.review_note && <div className="cell-sub">{p.review_note}</div>}
                     </td>
-                    <td style={{ fontSize: 12.5 }}>{e.reason}</td>
-                    <td className="muted">{e.actor}</td>
+                    <td className="num">{formatCurrency(p.amount)}</td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
 
       {modal?.type === 'payment' && (
-        <PaymentModal tenant={tenant} pricing={pricing} onClose={() => setModal(null)} onSaved={() => { setModal(null); onChanged(); }} />
+        <PaymentModal paymentStart={data.paymentStart} tenant={tenant} pricing={pricing} onClose={() => setModal(null)} onSaved={() => { setModal(null); onChanged(); }} />
       )}
+    </>
+  );
+}
+
+export function TenantViolations({ data, policies, onChanged }) {
+  const { tenant, violations = [] } = data;
+  const canManage = useCanManage();
+  const [modal, setModal] = useState(null);
+  const openViolations = violations.filter((v) => v.status === 'open');
+
+  return (
+    <>
+      <div className="card">
+        <div className="card-header">
+          <div>
+            <div className="card-title">Violations</div>
+            <div className="card-subtitle">{openViolations.length} open · {violations.length} total</div>
+          </div>
+          <button disabled={!canManage} className="btn btn-danger btn-sm" onClick={() => setModal({ type: 'violation' })}>
+            Record violation
+          </button>
+        </div>
+        {violations.length === 0 ? (
+          <div className="muted" style={{ padding: '16px 0' }}>None recorded</div>
+        ) : (
+          <div style={{ display: 'grid', gap: 10 }}>
+            {violations.map((v) => (
+              <div key={v.id} className="mini-stat" style={{ display: 'grid', gap: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 13.5, fontWeight: 600 }}>
+                    {v.rule_code} {v.rule?.title || ''} · offense #{v.offense_number}
+                  </strong>
+                  <span className={`badge ${v.status === 'open' ? 'badge-amber' : 'badge-gray'}`}>{v.status}</span>
+                </div>
+                <span>
+                  {v.actionLabel}
+                  {v.action_applied ? '' : ' (not applied)'}
+                  {v.action_ends_at ? ` · ends ${formatDateTime(v.action_ends_at)}` : ''}
+                  {' · '}{formatDate(v.created_at)}
+                </span>
+                {v.details && <span>{v.details}</span>}
+                <span className="muted">
+                  {v.owner_seen_at
+                    ? `Owner read the notice ${formatDateTime(v.owner_seen_at)}`
+                    : 'Owner has not opened the notice yet'}
+                </span>
+                {v.resolution_notes && <span>Resolution: {v.resolution_notes}</span>}
+                {canManage && v.status === 'open' && (
+                  <div>
+                    <button className="btn btn-ghost btn-xs" onClick={() => setModal({ type: 'resolve', violation: v })}>
+                      Resolve
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       {modal?.type === 'violation' && (
         <ViolationModal
           tenant={tenant}
@@ -218,31 +224,32 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-function ModalActions({ saving, onClose, onSubmit, label, danger = false }) {
+function ModalActions({ saving, disabled = false, onClose, onSubmit, label, danger = false }) {
   return (
     <div className="modal-actions">
       <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-      <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={saving} onClick={onSubmit}>
+      <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={saving || disabled} onClick={onSubmit}>
         {saving ? 'Saving' : label}
       </button>
     </div>
   );
 }
 
-function PaymentModal({ tenant, pricing, onClose, onSaved }) {
+function PaymentModal({ paymentStart, tenant, pricing, onClose, onSaved }) {
   const [tier, setTier] = useState(tenant.subscription_tier === 'enterprise' ? 'enterprise' : 'pro');
   const [months, setMonths] = useState(1);
-  const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const terms = usePlanTerms();
-
-  const expected = priceWithVat((terms?.plans?.[tier]?.monthlyPrice || 0) * Number(months || 0), pricing).total;
-  const total = amount === '' ? expected : Number(amount);
-  const { vat } = vatInPaid(total, pricing);
+  const price = pricing.plans[tier];
+  const monthly = pricing.vatMode === 'added' ? price.net : price.total;
+  const { total, vat } = priceWithVat(monthly * months, pricing);
+  const billingMonth = paymentStart.slice(0, 7);
+  const [year, month] = billingMonth.split('-').map(Number);
+  const monthLabel = (offset) => new Date(year, month - 1 + offset, 1)
+    .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
   const submit = async () => {
     setSaving(true);
@@ -250,8 +257,9 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
     try {
       await api.recordPayment(tenant.id, {
         tier,
-        months: Number(months),
-        amount: amount === '' ? undefined : Number(amount),
+        billingMonth,
+        months,
+        amount: total,
         method,
         reference,
         notes,
@@ -270,18 +278,26 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
       <div className="grid-2" style={{ gap: '0 12px' }}>
         <div className="form-group">
           <label className="form-label" htmlFor="pay-plan">Plan</label>
-          <select id="pay-plan" className="form-select" value={tier} onChange={(e) => setTier(e.target.value)}>
-            <option value="pro">Pro · {planPriceLabel(terms?.plans?.pro)}{vatSuffix(pricing)}</option>
-            <option value="enterprise">Enterprise · {planPriceLabel(terms?.plans?.enterprise)}{vatSuffix(pricing)}</option>
+          <select id="pay-plan" className="form-select" value={tier} disabled={tenant.subscription_tier !== 'free'} onChange={(e) => setTier(e.target.value)}>
+            <option value="pro">Pro · {formatCurrency(pricing.plans.pro.total)}/mo</option>
+            <option value="enterprise">Enterprise · {formatCurrency(pricing.plans.enterprise.total)}/mo</option>
           </select>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="pay-months">Months</label>
-          <input id="pay-months" type="number" min={1} max={24} className="form-input" value={months} onChange={(e) => setMonths(e.target.value)} />
+          <label className="form-label" htmlFor="pay-start">First unpaid month</label>
+          <input id="pay-start" className="form-input" readOnly value={monthLabel(0)} />
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="pay-months">Last month to pay</label>
+          <select id="pay-months" className="form-select" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+            {Array.from({ length: 24 }, (_, i) => (
+              <option key={i} value={i + 1}>{monthLabel(i)} ({i + 1} {i ? 'months' : 'month'})</option>
+            ))}
+          </select>
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="pay-amount">Amount paid (₱)</label>
-          <input id="pay-amount" type="number" min={0} step="0.01" className="form-input" placeholder={String(expected)} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input id="pay-amount" className="form-input" readOnly value={total.toFixed(2)} />
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="pay-method">Method</label>
@@ -299,10 +315,11 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
         <input id="pay-notes" className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       <div className="note-panel" style={{ marginBottom: 12 }}>
-        {formatCurrency(total)} incl. {formatCurrency(vat)} VAT · due date moves {months || 0} month(s)
+        Covers {months} {months === 1 ? 'month' : 'consecutive months'} starting {formatDate(paymentStart)}.
+        {' '}{formatCurrency(total)} including {formatCurrency(vat)} VAT
         {tenant.suspension_reason === 'non_payment' && ' · reactivates the store'}
       </div>
-      <ModalActions saving={saving} onClose={onClose} onSubmit={submit} label="Record payment" />
+      <ModalActions saving={saving} disabled={total <= 0} onClose={onClose} onSubmit={submit} label="Record payment" />
     </Modal>
   );
 }

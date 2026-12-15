@@ -11,7 +11,7 @@ import { formatDateTime } from '@/lib/format';
 const AREAS = {
   '': 'All actions',
   'admin.': 'Sign-ins',
-  'subscriber.': 'Subscribers',
+  'subscriber.': 'Store accounts',
   'store.': 'Stores',
   'billing.': 'Billing',
   'support.': 'Support tickets',
@@ -126,7 +126,7 @@ export default function AuditLogPage() {
                       {ACTION_LABELS[e.action] || e.action}
                       {e.status_code >= 400 && <span className="badge badge-red" style={{ marginLeft: 6 }}>Refused ({e.status_code})</span>}
                     </td>
-                    <td>{e.tenant_id ? <Link href={`/subscribers/${e.tenant_id}`}>{e.business_name || 'Store'}</Link> : <span className="muted">—</span>}</td>
+                    <td>{e.tenant_id ? <Link href={`/tenants/${e.tenant_id}`}>{e.business_name || 'Store'}</Link> : <span className="muted">—</span>}</td>
                     <td style={{ maxWidth: 380 }}>{e.summary || <span className="muted">{e.method} {e.path}</span>}</td>
                   </tr>
                 ))

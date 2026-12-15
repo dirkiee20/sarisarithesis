@@ -262,3 +262,36 @@ test('adding a product respects the store’s plan limit', async () => {
   assert.equal(res.status, 402);
   assert.match(res.data.error, /up to 50 products/);
 });
+
+test('branch lists exclude untracked products and Products opens the correct live record', async () => {
+  const { owner, branchId, product } = await storeWithProduct();
+  const [other] = await sql("INSERT INTO branches (tenant_id, name) VALUES ($1, 'Surigao') RETURNING id", [owner.tenantId]);
+  const get = async (path) => {
+    const res = await api('GET', base(owner) + path, { token: admin });
+    assert.equal(res.status, 200, JSON.stringify(res.data));
+    return res.data;
+  };
+  const empty = await get(`/branches/${other.id}/products`);
+  assert.deepEqual(empty.products, []);
+  assert.deepEqual(empty.categories, []);
+  assert.equal(empty.totals.outOfStock, 0);
+  assert.deepEqual((await get(`/products?branchId=${other.id}`)).products, []);
+
+  const added = await api('POST', `${base(owner)}/branches/${other.id}/products`, {
+    token: admin, body: { name: 'Tea', category: 'Drinks', costPrice: 10, sellingPrice: 20, stock: 0 },
+  });
+  assert.equal(added.status, 201);
+  const tea = added.data.product;
+  const soldOut = await get(`/branches/${other.id}/products`);
+  assert.deepEqual(soldOut.products.map(p => p.id), [tea.id]);
+  assert.equal(soldOut.totals.outOfStock, 1);
+  const all = await get('/products');
+  assert.equal(all.totals.productCount, 2);
+  assert.equal(all.products.find(p => p.id === product.id).branch_id, branchId);
+  const row = all.products.find(p => p.id === tea.id);
+  assert.equal(row.branch_id, other.id);
+  const detail = await get(`/products/${row.id}?branchId=${row.branch_id}`);
+  assert.equal(detail.product.name, 'Tea');
+  const filtered = await get(`/products?branchId=${other.id}&stock=out&search=tea`);
+  assert.deepEqual(filtered.products.map(p => p.id), [tea.id]);
+});

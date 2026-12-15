@@ -482,7 +482,7 @@ export default function TicketPage() {
               <span className="info-row-label">Store</span>
               <span className="info-row-value">
                 {ticket.tenant_id ? (
-                  <Link href={`/subscribers/${ticket.tenant_id}`}>{ticket.business_name}</Link>
+                  <Link href={`/tenants/${ticket.tenant_id}`}>{ticket.business_name}</Link>
                 ) : (
                   <span className="muted">Not linked to a store</span>
                 )}

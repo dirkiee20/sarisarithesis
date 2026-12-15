@@ -61,7 +61,7 @@ export default function BranchProductsPage() {
     load();
   };
 
-  const parent = { href: `/tenants/${id}`, label: data?.store?.name || 'Store' };
+  const parent = { href: `/tenants/${id}?tab=branches`, label: data?.store?.name || 'Store' };
 
   if (loading) {
     return (
@@ -75,7 +75,7 @@ export default function BranchProductsPage() {
     return (
       <AppShell title="Branch" parent={parent}>
         <div className="error-banner">{error || 'Branch not found.'}</div>
-        <button className="btn btn-ghost" onClick={() => router.push(`/tenants/${id}`)}>Back to the store</button>
+        <button className="btn btn-ghost" onClick={() => router.push(`/tenants/${id}?tab=branches`)}>Back to the store</button>
       </AppShell>
     );
   }
@@ -169,7 +169,7 @@ export default function BranchProductsPage() {
               {products.length === 0 ? (
                 <tr>
                   <td colSpan={10} style={{ textAlign: 'center', padding: 40, color: 'var(--text-secondary)' }}>
-                    {data.products.length ? 'No products match these filters.' : 'This store has no products yet.'}
+                    {data.products.length ? 'No products match these filters.' : 'This branch has no products yet.'}
                   </td>
                 </tr>
               ) : products.map((p) => {
@@ -186,7 +186,6 @@ export default function BranchProductsPage() {
                     <td className="num muted">{margin(p).toFixed(0)}%</td>
                     <td className="num" style={{ fontWeight: 700 }}>
                       {formatNumber(p.stock)}
-                      {!p.tracked && <div className="cell-sub">Not stocked here</div>}
                     </td>
                     <td><span className={`badge ${badge}`}>{label}</span></td>
                     <td className="num">{formatNumber(p.units_sold_30d)}</td>

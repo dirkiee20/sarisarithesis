@@ -147,7 +147,7 @@ function SyncTab() {
               ) : (
                 data.stores.map((s) => (
                   <tr key={s.tenant_id}>
-                    <td><Link href={`/subscribers/${s.tenant_id}`}>{s.business_name}</Link></td>
+                    <td><Link href={`/tenants/${s.tenant_id}`}>{s.business_name}</Link></td>
                     <td><span className={`badge ${SYNC_STATES[s.state].badge}`}>{SYNC_STATES[s.state].label}</span></td>
                     <td>{s.last_success_at ? formatDateTime(s.last_success_at) : <span className="muted">Never</span>}</td>
                     <td>

@@ -1,21 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
-import AppShell from '@/components/AppShell';
-import { Loading, Modal, ReasonModal, Tabs, SUBSCRIBER_BADGES, TICKET_STATUS, TICKET_CATEGORY, useCanManage } from '@/components/ui';
+import { useState } from 'react';
+import { Modal, ReasonModal, SUBSCRIBER_BADGES, TICKET_STATUS, TICKET_CATEGORY, useCanManage } from '@/components/ui';
 import api from '@/lib/api';
-import { formatCurrency, formatDate, formatDateTime, BILLING_BADGES } from '@/lib/format';
-
-const TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'subscription', label: 'Subscription' },
-  { key: 'branches', label: 'Branches & Staff' },
-  { key: 'support', label: 'Support History' },
-  { key: 'activity', label: 'Activity History' },
-  { key: 'violations', label: 'Violations' },
-];
+import { StoreDetailsModal } from '@/components/tenant/StoreEditors';
+import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
 
 const TRANSFER_STATUS = {
   pending: { label: 'Waiting for both', badge: 'badge-amber' },
@@ -26,43 +16,20 @@ const TRANSFER_STATUS = {
   expired: { label: 'Expired', badge: 'badge-gray' },
 };
 
-export default function SubscriberProfilePage() {
-  const { id } = useParams();
+export default function StoreAccount({ data, onChanged }) {
+  const { id } = data.tenant;
   const canManage = useCanManage();
-  const [tab, setTab] = useState('overview');
-  const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [dialog, setDialog] = useState(null);
   const [notice, setNotice] = useState('');
 
-  const load = async () => {
-    setError('');
-    try {
-      setData(await api.getSubscriber(id));
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  useEffect(() => {
-    load();
-  }, [id]);
-
-  const done = async (message) => {
+  const done = (message) => {
     setDialog(null);
     setNotice(message);
-    await load();
+    onChanged();
   };
 
-  if (!data) {
-    return (
-      <AppShell title="Subscriber" parent={{ href: '/subscribers', label: 'Subscribers' }}>
-        {error ? <div className="error-banner">{error}</div> : <Loading />}
-      </AppShell>
-    );
-  }
-
-  const { tenant, owner, billing, actions } = data;
+  const { tenant, owner, actions } = data;
   const openTransfer = data.transfers.find((t) => ['pending', 'owner_approved'].includes(t.status));
 
   const actionButtons = (
@@ -89,14 +56,10 @@ export default function SubscriberProfilePage() {
   );
 
   return (
-    <AppShell title={tenant.business_name} parent={{ href: '/subscribers', label: 'Subscribers' }} actions={actionButtons}>
+    <>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16, alignItems: 'center' }}>
         <span className={`badge ${SUBSCRIBER_BADGES[data.status] || 'badge-gray'}`}>{data.statusLabel}</span>
-        <span className="badge badge-purple">{data.plan.name}</span>
-        <span className={`badge ${BILLING_BADGES[billing.state] || 'badge-gray'}`}>{billing.label}</span>
-        <Link href={`/tenants/${tenant.id}`} className="muted" style={{ fontSize: 13, marginLeft: 'auto' }}>
-          Open the store page →
-        </Link>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginLeft: 'auto' }}>{actionButtons}</div>
       </div>
 
       {actions.restoreBlockedReason && (
@@ -117,8 +80,13 @@ export default function SubscriberProfilePage() {
             <button
               className="btn btn-ghost btn-xs"
               onClick={async () => {
-                await api.cancelTransfer(openTransfer.id);
-                done('The transfer request was cancelled.');
+                try {
+                  setError('');
+                  await api.cancelTransfer(openTransfer.id);
+                  done('The transfer request was cancelled.');
+                } catch (err) {
+                  setError(err.message);
+                }
               }}
             >
               Cancel request
@@ -129,24 +97,7 @@ export default function SubscriberProfilePage() {
       {notice && <div className="note-panel" style={{ marginBottom: 16 }}>{notice}</div>}
       {error && <div className="error-banner" style={{ marginBottom: 16 }}>{error}</div>}
 
-      <Tabs
-        tabs={TABS.map((t) => ({
-          ...t,
-          count:
-            t.key === 'support' ? data.tickets.length
-              : t.key === 'violations' ? data.violations.length
-                : undefined,
-        }))}
-        value={tab}
-        onChange={setTab}
-      />
-
-      {tab === 'overview' && <Overview data={data} />}
-      {tab === 'subscription' && <Subscription data={data} />}
-      {tab === 'branches' && <BranchesStaff data={data} />}
-      {tab === 'support' && <SupportHistory data={data} />}
-      {tab === 'activity' && <Activity data={data} />}
-      {tab === 'violations' && <Violations data={data} />}
+      <Overview data={data} canManage={canManage} onEdit={() => setDialog('details')} />
 
       {dialog === 'suspend' && (
         <ReasonModal
@@ -198,6 +149,9 @@ export default function SubscriberProfilePage() {
           }}
         />
       )}
+      {dialog === 'details' && (
+        <StoreDetailsModal tenant={tenant} onClose={() => setDialog(null)} onSaved={() => onChanged()} />
+      )}
       {dialog === 'recovery' && <RecoveryModal id={id} owner={owner} onClose={() => setDialog(null)} />}
       {dialog === 'transfer' && (
         <TransferModal
@@ -207,7 +161,7 @@ export default function SubscriberProfilePage() {
           onDone={() => done('Transfer requested. The owner approves it in the Owner app and the new owner accepts it in their app.')}
         />
       )}
-    </AppShell>
+    </>
   );
 }
 
@@ -224,10 +178,10 @@ function Info({ rows }) {
   );
 }
 
-function Overview({ data }) {
+function Overview({ data, canManage, onEdit }) {
   const { tenant, owner, plan, billing } = data;
   return (
-    <div className="grid-2">
+    <div className="grid-2 section">
       <div className="card">
         <div className="card-title" style={{ marginBottom: 8 }}>Store owner</div>
         <Info
@@ -242,10 +196,17 @@ function Overview({ data }) {
         />
       </div>
       <div className="card">
-        <div className="card-title" style={{ marginBottom: 8 }}>Business</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <div className="card-title">Business</div>
+          {canManage && <button className="btn btn-ghost btn-sm" onClick={onEdit}>Edit</button>}
+        </div>
         <Info
           rows={[
             ['Business name', tenant.business_name],
+            ['Store ID', <code key="id">{tenant.id}</code>],
+            ['Contact email', tenant.owner_email],
+            ['Phone', tenant.phone],
+            ['Address', tenant.address],
             ['Plan', `${plan.name}${plan.monthlyPrice ? ` · ${formatCurrency(plan.monthlyPrice, { decimals: 0 })}/month` : ''}`],
             ['Billing', billing.label],
             ['Branches', data.branches.filter((b) => b.is_active).length],
@@ -259,126 +220,7 @@ function Overview({ data }) {
   );
 }
 
-function Subscription({ data }) {
-  const { tenant, billing, plan } = data;
-  return (
-    <div style={{ display: 'grid', gap: 20 }}>
-      <div className="card">
-        <div className="card-title" style={{ marginBottom: 8 }}>Current plan</div>
-        <Info
-          rows={[
-            ['Plan', plan.name],
-            ['Status', tenant.subscription_status],
-            ['Paid until', billing.nextDueDate ? formatDate(billing.nextDueDate) : null],
-            ['Free month ends', tenant.subscription_tier === 'free' ? formatDate(tenant.free_ends_on) : null],
-            ['Renewal', tenant.subscription_tier === 'free' ? 'Choose a paid plan before the free month ends' : tenant.auto_renew === false ? 'Off' : 'Monthly, paid by the owner'],
-            ['Billing state', billing.label],
-          ]}
-        />
-        <p className="muted" style={{ fontSize: 13, marginTop: 10 }}>
-          To change the plan, record a payment or give more free time, use the <Link href={`/tenants/${tenant.id}`}>store page</Link>.
-        </p>
-      </div>
-      <div className="card flush">
-        <div className="card-header" style={{ padding: '16px 20px 0' }}><div className="card-title">Payment history</div></div>
-        <div className="table-wrapper">
-          <table>
-            <thead><tr><th>Paid</th><th>Plan</th><th>Period</th><th>Method</th><th>Purpose</th><th className="num">Amount</th></tr></thead>
-            <tbody>
-              {data.payments.length === 0 ? (
-                <tr><td colSpan={6} className="muted">No payments yet.</td></tr>
-              ) : data.payments.map((p) => (
-                <tr key={p.id}>
-                  <td>{formatDate(p.paid_at)}</td>
-                  <td>{p.tier} · {p.months} mo</td>
-                  <td>{formatDate(p.period_start)} – {formatDate(p.period_end)}</td>
-                  <td>{p.method}{p.reference ? ` · ${p.reference}` : ''}</td>
-                  <td>{p.purpose || '—'}</td>
-                  <td className="num">{formatCurrency(p.amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      {data.submissions.length > 0 && (
-        <div className="card flush">
-          <div className="card-header" style={{ padding: '16px 20px 0' }}><div className="card-title">Payments sent by the owner for review</div></div>
-          <div className="table-wrapper">
-            <table>
-              <thead><tr><th>Sent</th><th>Plan</th><th>Reference</th><th>Status</th><th className="num">Amount</th></tr></thead>
-              <tbody>
-                {data.submissions.map((p) => (
-                  <tr key={p.id}>
-                    <td>{formatDateTime(p.created_at)}</td>
-                    <td>{p.tier} · {p.months} mo</td>
-                    <td>{p.method} · {p.reference}</td>
-                    <td>
-                      <span className={`badge ${p.status === 'confirmed' ? 'badge-green' : p.status === 'rejected' ? 'badge-red' : 'badge-amber'}`}>{p.status}</span>
-                      {p.review_note && <div className="cell-sub">{p.review_note}</div>}
-                    </td>
-                    <td className="num">{formatCurrency(p.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="muted" style={{ fontSize: 13, padding: '8px 20px 16px' }}>Confirm or reject pending payments on the Subscriptions page.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function BranchesStaff({ data }) {
-  return (
-    <div style={{ display: 'grid', gap: 20 }}>
-      <p className="muted" style={{ fontSize: 13 }}>
-        Read only. The owner adds and manages branches and staff in the Owner app.
-      </p>
-      <div className="card flush">
-        <div className="table-wrapper">
-          <table>
-            <thead><tr><th>Branch</th><th>Address</th><th className="num">Staff</th><th>Last sync</th><th>Status</th></tr></thead>
-            <tbody>
-              {data.branches.map((b) => (
-                <tr key={b.id}>
-                  <td className="cell-title">{b.name}{b.is_main ? ' (main)' : ''}</td>
-                  <td>{b.address || '—'}</td>
-                  <td className="num">{b.staff_count}</td>
-                  <td>{b.last_sync_at ? formatDateTime(b.last_sync_at) : 'No sync recorded'}</td>
-                  <td><span className={`badge ${b.is_active ? 'badge-green' : 'badge-gray'}`}>{b.is_active ? 'Open' : 'Closed'}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div className="card flush">
-        <div className="table-wrapper">
-          <table>
-            <thead><tr><th>Staff</th><th>Role</th><th>Branch</th><th>Last sign-in</th><th>Account</th></tr></thead>
-            <tbody>
-              {data.staff.length === 0 ? (
-                <tr><td colSpan={5} className="muted">No staff accounts.</td></tr>
-              ) : data.staff.map((u) => (
-                <tr key={u.id}>
-                  <td><div className="cell-title">{u.full_name}</div><div className="cell-sub">{u.email}</div></td>
-                  <td>{u.role}</td>
-                  <td>{u.branch_name || '—'}</td>
-                  <td>{formatDateTime(u.last_login_at)}</td>
-                  <td><span className={`badge ${u.is_active ? 'badge-green' : 'badge-gray'}`}>{u.is_active ? 'Active' : 'Off'}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function SupportHistory({ data }) {
+export function SupportHistory({ data }) {
   if (data.tickets.length === 0) return <div className="card"><p className="muted">No support tickets from this store.</p></div>;
   return (
     <div className="card flush">
@@ -403,10 +245,19 @@ function SupportHistory({ data }) {
   );
 }
 
-function Activity({ data }) {
+export function Activity({ data }) {
   // Subscription events and admin actions, newest first, in one list.
   const items = [
-    ...data.events.map((e) => ({ at: e.created_at, who: e.actor || 'system', what: e.reason || e.event_type, kind: e.event_type })),
+    ...data.events.map((e) => ({
+      at: e.created_at,
+      who: e.actor || 'system',
+      what: e.reason || e.event_type,
+      kind: e.event_type,
+      change: [
+        e.from_tier !== e.to_tier && `${e.from_tier} → ${e.to_tier}`,
+        e.from_status !== e.to_status && `${e.from_status} → ${e.to_status}`,
+      ].filter(Boolean).join(' · '),
+    })),
     ...data.audit
       .filter((a) => a.status_code < 400)
       .map((a) => ({ at: a.created_at, who: a.admin_email, what: a.summary || a.action, kind: a.action })),
@@ -418,43 +269,16 @@ function Activity({ data }) {
         <table>
           <thead><tr><th>When</th><th>What happened</th><th>By</th></tr></thead>
           <tbody>
-            {items.slice(0, 150).map((item, i) => (
+            {items.map((item, i) => (
               <tr key={i}>
                 <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(item.at)}</td>
-                <td><div>{item.what}</div><div className="cell-sub">{item.kind}</div></td>
+                <td><div>{item.what}</div><div className="cell-sub">{item.kind}{item.change && ` · ${item.change}`}</div></td>
                 <td>{item.who}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </div>
-  );
-}
-
-function Violations({ data }) {
-  if (data.violations.length === 0) return <div className="card"><p className="muted">No violations recorded.</p></div>;
-  return (
-    <div className="card flush">
-      <div className="table-wrapper">
-        <table>
-          <thead><tr><th>Recorded</th><th>Rule</th><th>Action</th><th>Status</th></tr></thead>
-          <tbody>
-            {data.violations.map((v) => (
-              <tr key={v.id}>
-                <td>{formatDate(v.created_at)}</td>
-                <td><div className="cell-title">{v.rule?.title || v.rule_code}</div><div className="cell-sub">{v.details}</div></td>
-                <td>{v.actionLabel} (offense {v.offense_number})</td>
-                <td>
-                  <span className={`badge ${v.status === 'open' ? 'badge-red' : 'badge-green'}`}>{v.status}</span>
-                  {v.resolution_notes && <div className="cell-sub">{v.resolution_notes}</div>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="muted" style={{ fontSize: 13, padding: '8px 20px 16px' }}>Record or resolve violations on the store page, under Billing.</p>
     </div>
   );
 }

@@ -451,7 +451,7 @@ export default function BackupsPage() {
                       </td>
                       <td>
                         {r.scope === 'store' ? (
-                          <Link href={`/subscribers/${r.tenant_id}`}>{r.business_name}</Link>
+                          <Link href={`/tenants/${r.tenant_id}`}>{r.business_name}</Link>
                         ) : (
                           'Whole platform'
                         )}

@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const { latestInventoryAggregateSql } = require('./branch-scope');
 const { getPlan } = require('../config/plans');
 const { PENALTY_ACTIONS, VIOLATION_RULES } = require('../config/policies');
 const { DAYS_OVERDUE_SQL, describeBilling, logStatusEvent } = require('./enforcement.service');
@@ -56,6 +57,11 @@ async function listSubscribers(query = {}) {
     params.push(query.tier);
     where.push(`t.subscription_tier = $${params.length}`);
   }
+  // Account access and billing standing are independent (e.g. active but past due).
+  if (['active', 'inactive', 'suspended', 'cancelled'].includes(query.accountStatus)) {
+    params.push(query.accountStatus);
+    where.push(`t.subscription_status = $${params.length}`);
+  }
   if (STATUS_LABELS[query.status]) {
     params.push(query.status);
     where.push(`(${STATUS_SQL}) = $${params.length}`);
@@ -71,6 +77,8 @@ async function listSubscribers(query = {}) {
       ORDER BY u.created_at LIMIT 1
     ) o ON TRUE`;
 
+  // Keep lightweight owner lookups in announcements and backups unchanged.
+  const metrics = query.includeMetrics === 'true';
   const [rows, count, stats] = await Promise.all([
     pool.query(
       `SELECT t.id AS tenant_id, t.business_name, t.owner_email, t.subscription_tier,
@@ -82,9 +90,16 @@ async function listSubscribers(query = {}) {
               (SELECT COUNT(*)::int FROM users u WHERE u.tenant_id = t.id AND u.role <> 'owner') AS staff_count,
               (SELECT COUNT(*)::int FROM support_requests s WHERE s.tenant_id = t.id AND s.status NOT IN ('resolved', 'closed')) AS open_tickets,
               (SELECT COUNT(*)::int FROM tenant_violations v WHERE v.tenant_id = t.id AND v.status = 'open') AS open_violations,
+              ${metrics ? `COALESCE(summary.transaction_count, 0) AS transaction_count,
+                COALESCE(summary.total_revenue, 0) AS total_revenue,
+                COALESCE((SELECT COUNT(*) FILTER (WHERE NOT is_deleted) FROM live_products
+                          WHERE tenant_id = t.id HAVING COUNT(*) > 0), inventory.product_count, 0) AS product_count,` : ''}
               ${STATUS_SQL} AS subscriber_status
-       ${from} ${clause}
-       ORDER BY t.created_at DESC
+       ${from}
+       ${metrics ? `LEFT JOIN v_store_summary_totals summary ON summary.tenant_id = t.id
+                   LEFT JOIN LATERAL (${latestInventoryAggregateSql('t.id')}) inventory ON TRUE` : ''}
+       ${clause}
+       ORDER BY t.created_at DESC, t.id
        LIMIT ${limit} OFFSET ${(page - 1) * limit}`,
       params
     ),

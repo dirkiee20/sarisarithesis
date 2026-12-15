@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const { LOW_STOCK } = require('./live-catalog');
 const { getPlan } = require('../config/plans');
 const { PENALTY_ACTIONS, TAX_TYPES, getViolationRule } = require('../config/policies');
 const { getDateRange } = require('./summary.service');
@@ -19,7 +20,7 @@ function httpError(status, message) {
  * the last 30 days. Built from cashier product summaries (the backend never
  * stores raw transactions).
  */
-async function getTenantProducts(tenantId, { search, category, stock, branchId } = {}) {
+async function getTenantProducts(tenantId, { search, category, stock, branchId, live = false } = {}) {
   const params = [tenantId];
   let branchFilter = '';
   if (branchId) {
@@ -38,11 +39,25 @@ async function getTenantProducts(tenantId, { search, category, stock, branchId }
   if (stock === 'low') {
     filters.push('latest.stock_on_hand > 0 AND latest.stock_on_hand <= GREATEST(latest.low_stock_threshold, 1)');
   } else if (stock === 'out') {
-    filters.push('latest.stock_on_hand = 0');
+    filters.push('latest.stock_on_hand <= 0');
   }
 
-  const result = await pool.query(
-    `WITH latest_per_branch AS (
+  // Live inventory supplies stable IDs for editing. Keep cashier sales, which
+  // are keyed by name and category, separate from the stock aggregation.
+  const inventory = live ? `latest AS (
+       SELECT p.id::text AS product_key, p.id, p.name AS product_name, p.category,
+              p.selling_price, SUM(bs.stock)::int AS stock_on_hand,
+              ${LOW_STOCK} AS low_stock_threshold,
+              GREATEST(p.updated_at, MAX(bs.updated_at)) AS last_reported_at,
+              MAX(bs.updated_at)::date AS last_reported_date,
+              (ARRAY_AGG(b.id ORDER BY b.is_active DESC, b.is_main DESC, b.name, b.id))[1] AS branch_id,
+              (ARRAY_AGG(bs.stock ORDER BY b.is_active DESC, b.is_main DESC, b.name, b.id))[1] AS branch_stock
+       FROM live_products p
+       JOIN branch_stock bs ON bs.product_id = p.id
+       JOIN branches b ON b.id = bs.branch_id
+       WHERE p.tenant_id = $1 AND NOT p.is_deleted ${branchId ? 'AND bs.branch_id = $2' : ''}
+       GROUP BY p.id
+     )` : `latest_per_branch AS (
        SELECT DISTINCT ON (branch_id, product_key)
          product_key, product_name, category, stock_on_hand,
          low_stock_threshold, selling_price, summary_date, updated_at
@@ -64,18 +79,22 @@ async function getTenantProducts(tenantId, { search, category, stock, branchId }
          COUNT(*)::int AS branch_count
        FROM latest_per_branch
        GROUP BY product_key
-     ),
+     )`;
+  const salesKey = live ? 'LOWER(product_name), LOWER(category)' : 'product_key';
+  const result = await pool.query(
+    `WITH ${inventory},
      recent_sales AS (
-       SELECT product_key,
+       SELECT ${live ? 'LOWER(product_name) AS name, LOWER(category) AS category' : 'product_key'},
               SUM(units_sold)::int AS units_sold_30d,
               SUM(sales_revenue)::float AS revenue_30d,
               SUM(gross_profit)::float AS gross_profit_30d,
               MAX(last_sold_at) AS last_sold_at
        FROM cashier_product_summaries
        WHERE tenant_id = $1 ${branchFilter} AND summary_date >= CURRENT_DATE - 29
-       GROUP BY product_key
+       GROUP BY ${salesKey}
      )
      SELECT
+       ${live ? 'latest.id, latest.branch_id, latest.branch_stock,' : ''}
        latest.product_key,
        latest.product_name,
        COALESCE(NULLIF(latest.category, ''), 'Uncategorized') AS category,
@@ -84,7 +103,7 @@ async function getTenantProducts(tenantId, { search, category, stock, branchId }
        latest.selling_price::float AS selling_price,
        (latest.stock_on_hand * latest.selling_price)::float AS stock_value,
        CASE
-         WHEN latest.stock_on_hand = 0 THEN 'out'
+         WHEN latest.stock_on_hand <= 0 THEN 'out'
          WHEN latest.stock_on_hand <= GREATEST(latest.low_stock_threshold, 1) THEN 'low'
          ELSE 'ok'
        END AS stock_status,
@@ -95,7 +114,9 @@ async function getTenantProducts(tenantId, { search, category, stock, branchId }
        latest.last_reported_date,
        latest.last_reported_at
      FROM latest
-     LEFT JOIN recent_sales ON recent_sales.product_key = latest.product_key
+     LEFT JOIN recent_sales ON ${live
+       ? 'recent_sales.name = LOWER(latest.product_name) AND recent_sales.category = LOWER(latest.category)'
+       : 'recent_sales.product_key = latest.product_key'}
      ${filters.length ? `WHERE ${filters.join(' AND ')}` : ''}
      ORDER BY latest.product_name ASC`,
     params
