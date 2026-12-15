@@ -1,6 +1,7 @@
 const express = require('express');
 const { seatProblem } = require('../services/plan-seats');
 const { createResetToken, resetLink, emailResetLink } = require('../services/password-reset');
+const emailService = require('../services/email.service');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
@@ -363,18 +364,25 @@ router.get(
 );
 
 // ── POST /api/auth/forgot-password ─────────────────────────────────────────
-// Body: { email, phone?, storeName? }. With a phone number (the owner app's
-// Forgot password, for owners who can't use email), the request always goes
-// to the admin Support inbox; the admin confirms it's really them by phone
-// and sends a one-time reset link by text or Messenger. The reply is the
-// same whether or not an account matches, and /api/auth is rate-limited.
+// Body: { email, method?, phone?, storeName? }.
+// method 'email' (the default): the reset link is emailed to the account's
+// own address. If email isn't set up on the server or the send fails, the
+// request goes to the admin Support inbox and an admin sends a link.
+// method 'phone': the owner chose to have the RetailPro team call or text
+// them instead; nothing is emailed and the request goes to the Support inbox
+// with their number, for the admin to confirm it's them first.
+// Apps from before this change send a phone number with no method; they are
+// treated as 'email', so nobody is called unless they chose it.
+// The reply is the same whether or not an account matches, and /api/auth is
+// rate-limited. `delivery` says only whether email is set up on the server.
 const PHONE = /^\+?[0-9][0-9 ()-]{5,22}[0-9]$/;
 router.post(
   '/forgot-password',
   [
     body('email').isEmail().normalizeEmail().withMessage('Valid email is required'),
+    body('method').optional({ values: 'falsy' }).isIn(['email', 'phone']).withMessage('method is email or phone'),
     body('phone')
-      .optional({ values: 'falsy' })
+      .if((value, { req }) => req.body.method === 'phone')
       .trim()
       .matches(PHONE)
       .withMessage('Enter a phone number we can call or text, like 0917 123 4567.'),
@@ -387,8 +395,10 @@ router.post(
     }
 
     const { email } = req.body;
-    const phone = req.body.phone ? String(req.body.phone).trim() : null;
+    const byPhone = req.body.method === 'phone';
+    const phone = byPhone ? String(req.body.phone).trim() : null;
     const storeName = req.body.storeName ? String(req.body.storeName).trim() : null;
+    const emailOn = emailService.configured();
     const userResult = await pool.query(
       `SELECT u.id, u.email, u.full_name, u.is_active, u.role, t.business_name, t.phone AS store_phone
        FROM users u LEFT JOIN tenants t ON t.id = u.tenant_id
@@ -399,10 +409,8 @@ router.post(
     if (userResult.rows.length > 0 && userResult.rows[0].is_active) {
       const user = userResult.rows[0];
 
-      // With email set up, the link goes straight to the account's address.
-      // A phone number means they asked to be reached without email.
-      let mailed = { sent: false };
-      if (!phone) {
+      let mailed = { sent: false, reason: 'phone_chosen' };
+      if (!byPhone) {
         const { rawToken } = await createResetToken(user.id);
         mailed = await emailResetLink({ to: user.email, name: user.full_name, rawToken, validFor: '30 minutes' });
         if (process.env.NODE_ENV !== 'production') {
@@ -410,14 +418,14 @@ router.post(
         }
       }
 
-      // Without email (or if it failed), the request lands in the admin
-      // Support inbox, and the admin sends a fresh reset link from there.
-      // One open request per account; a newer one updates its contact details.
+      // If they chose phone, or the email could not go, the request lands in
+      // the admin Support inbox and the admin sends a fresh link from there.
+      // One open request per account; a newer one updates it.
       if (!mailed.sent) {
         const digits = (value) => String(value || '').replace(/\D/g, '').slice(-10);
-        const lines = phone
+        const lines = byPhone
           ? [
-              'Requested from Forgot password in the owner app. They asked to be reached by phone, not email.',
+              'Requested from Forgot password in the owner app. The owner chose to be called or texted instead of getting an email.',
               `Phone to call or text: ${phone}`,
               `Store name they gave: ${storeName || '(none)'}`,
               `Store on file: ${user.business_name || '(none)'}`,
@@ -428,14 +436,18 @@ router.post(
                 ? 'Call or text them to check it is really the owner, then send the reset link to that number.'
                 : `This is a ${user.role} account. Their store owner can reset it in the owner app.`,
             ]
-          : ['Requested from the Forgot password page. Send this person a reset link.'];
+          : [
+              mailed.reason === 'not_configured'
+                ? 'Requested from Forgot password. Email is not set up on the server, so the reset link could not be emailed.'
+                : `Requested from Forgot password. The reset email could not be sent (${mailed.reason || 'unknown error'}).`,
+              'Send a reset link to the email on the account.',
+            ];
         const message = lines.join('\n');
         const updated = await pool.query(
           `UPDATE support_requests
-              SET message = $2, contact_phone = COALESCE($3, contact_phone),
+              SET message = $2, contact_phone = $3,
                   updated_at = NOW(), last_activity_at = NOW()
-            WHERE user_id = $1 AND topic = 'password_reset' AND status NOT IN ('resolved', 'closed')
-              AND $3::text IS NOT NULL`,
+            WHERE user_id = $1 AND topic = 'password_reset' AND status NOT IN ('resolved', 'closed')`,
           [user.id, message, phone]
         );
         if (!updated.rowCount) await pool.query(
@@ -453,9 +465,15 @@ router.post(
       }
     }
 
+    const delivery = byPhone ? 'phone' : emailOn ? 'email' : 'support';
     res.json({
+      delivery,
       message:
-        'If an account matches that email, password reset instructions have been prepared.',
+        delivery === 'email'
+          ? 'If an account uses that email, a link to choose a new password is on its way there.'
+          : delivery === 'phone'
+            ? 'If an account uses that email, the RetailPro team will call or text that number.'
+            : 'If an account uses that email, the RetailPro team will send a link to choose a new password.',
     });
   })
 );

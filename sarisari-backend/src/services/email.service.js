@@ -1,17 +1,77 @@
 const pool = require('../config/database');
 
 /**
- * Sends email through Resend's HTTP API (https://resend.com). Set
- * RESEND_API_KEY and EMAIL_FROM (an address on a domain verified in Resend)
- * to turn it on. Without them nothing is sent and the app keeps working the
- * way it did: admins pass reset links on by hand.
+ * Sends email over an HTTPS API, because Railway's Free, Trial and Hobby
+ * plans block outbound SMTP. Two services work:
+ *
+ * - Brevo (https://www.brevo.com): set BREVO_API_KEY. The free plan sends
+ *   300 emails a day, and EMAIL_FROM can be a single sender verified with a
+ *   code, such as a Gmail address, so no domain is needed.
+ * - Resend (https://resend.com): set RESEND_API_KEY. EMAIL_FROM must be on a
+ *   domain verified in Resend.
+ *
+ * EMAIL_FROM is "Name <address>" or just the address. EMAIL_PROVIDER picks
+ * one when both keys are set. Without a key nothing is sent and admins pass
+ * reset links on by hand, as before.
  *
  * Every send is logged without its body, so a reset link is never stored.
  */
-const API_URL = () => process.env.EMAIL_API_URL || 'https://api.resend.com/emails';
+const PROVIDERS = {
+  brevo: { key: 'BREVO_API_KEY', url: 'https://api.brevo.com/v3/smtp/email', name: 'Brevo' },
+  resend: { key: 'RESEND_API_KEY', url: 'https://api.resend.com/emails', name: 'Resend' },
+};
+
+/** 'brevo', 'resend' or null when email is off. */
+function provider() {
+  if (!process.env.EMAIL_FROM) return null;
+  const chosen = String(process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
+  if (chosen) return PROVIDERS[chosen] && process.env[PROVIDERS[chosen].key] ? chosen : null;
+  if (process.env.BREVO_API_KEY) return 'brevo';
+  if (process.env.RESEND_API_KEY) return 'resend';
+  return null;
+}
+
+const API_URL = (p) => process.env.EMAIL_API_URL || PROVIDERS[p].url;
 
 function configured() {
-  return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+  return provider() !== null;
+}
+
+/** "RetailPro <a@b.com>" -> { name: 'RetailPro', email: 'a@b.com' } */
+function parseAddress(value) {
+  const text = String(value || '').trim();
+  const m = text.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  if (m) return { name: m[1].trim() || undefined, email: m[2].trim() };
+  return { email: text };
+}
+
+/** The JSON body and headers each service expects. */
+function request(p, { to, subject, text, html }) {
+  if (p === 'brevo') {
+    const from = parseAddress(process.env.EMAIL_FROM);
+    return {
+      headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: {
+        sender: from.name ? { name: from.name, email: from.email } : { email: from.email },
+        to: [{ email: to }],
+        subject,
+        textContent: text,
+        htmlContent: html,
+        ...(process.env.EMAIL_REPLY_TO ? { replyTo: { email: parseAddress(process.env.EMAIL_REPLY_TO).email } } : {}),
+      },
+    };
+  }
+  return {
+    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+    body: {
+      from: process.env.EMAIL_FROM,
+      to: [to],
+      subject,
+      text,
+      html,
+      ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
+    },
+  };
 }
 
 function maskEmail(email) {
@@ -47,29 +107,24 @@ async function log(kind, to, subject, status, error, providerId) {
  * { sent: false, reason }. reason is 'not_configured' when email is off.
  */
 async function send({ kind, to, subject, text }) {
-  if (!configured()) return { sent: false, reason: 'not_configured' };
+  const p = provider();
+  if (!p) return { sent: false, reason: 'not_configured' };
   if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(to))) return { sent: false, reason: 'no_address' };
   try {
-    const res = await fetch(API_URL(), {
+    const { headers, body } = request(p, { to, subject, text, html: toHtml(text) });
+    const res = await fetch(API_URL(p), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: process.env.EMAIL_FROM,
-        to: [to],
-        subject,
-        text,
-        html: toHtml(text),
-        ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
-      }),
+      headers,
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(10000),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const reason = data?.message || `Email service answered ${res.status}`;
+      const reason = data?.message || `${PROVIDERS[p].name} answered ${res.status}`;
       await log(kind, to, subject, 'failed', reason);
       return { sent: false, reason };
     }
-    await log(kind, to, subject, 'sent', null, data?.id);
+    await log(kind, to, subject, 'sent', null, data?.id || data?.messageId);
     return { sent: true };
   } catch (err) {
     const reason = err?.name === 'TimeoutError' ? 'Email service did not answer in time' : err?.message || 'Email failed';
@@ -80,8 +135,9 @@ async function send({ kind, to, subject, text }) {
 
 /** For System Health. */
 async function status() {
-  if (!configured()) {
-    return { configured: false, sent24h: 0, failed24h: 0, lastError: null };
+  const p = provider();
+  if (!p) {
+    return { configured: false, provider: null, sent24h: 0, failed24h: 0, lastError: null };
   }
   const r = await pool.query(
     `SELECT COUNT(*) FILTER (WHERE status = 'sent')::int AS sent,
@@ -91,7 +147,7 @@ async function status() {
      FROM email_log WHERE created_at > NOW() - INTERVAL '24 hours'`
   );
   const row = r.rows[0];
-  return { configured: true, sent24h: row.sent, failed24h: row.failed, lastError: row.last_error, lastErrorAt: row.last_error_at };
+  return { configured: true, provider: PROVIDERS[p].name, sent24h: row.sent, failed24h: row.failed, lastError: row.last_error, lastErrorAt: row.last_error_at };
 }
 
-module.exports = { configured, send, status, maskEmail, toHtml };
+module.exports = { configured, provider, parseAddress, send, status, maskEmail, toHtml };

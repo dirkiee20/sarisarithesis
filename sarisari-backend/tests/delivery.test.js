@@ -140,6 +140,38 @@ test('forgot password emails the link instead of opening a support ticket', asyn
   assert.match(mail.text, /30 minutes/);
   const tickets = await sql(`SELECT 1 FROM support_requests WHERE email = $1 AND topic = 'password_reset'`, [owner.email]);
   assert.equal(tickets.length, 0);
+  assert.equal(r.data.delivery, 'email');
+
+  // Owner apps from before this change always send a phone number. That
+  // alone still emails the link and asks nobody to call.
+  const old = await api('POST', '/api/auth/forgot-password', {
+    body: { email: owner.email, phone: '0917 123 4567', storeName: 'Forgot Store' },
+  });
+  assert.equal(old.data.delivery, 'email');
+  assert.equal(emails.slice(before).filter((m) => m.to[0] === owner.email).length, 2);
+  assert.equal((await sql(`SELECT 1 FROM support_requests WHERE email = $1`, [owner.email])).length, 0);
+});
+
+test('choosing phone sends no email, and the admin texts the link instead', async () => {
+  const owner = await registerStore(api, 'PhoneChoice');
+  const before = emails.length;
+  const r = await api('POST', '/api/auth/forgot-password', {
+    body: { email: owner.email, method: 'phone', phone: '0917 123 4567', storeName: 'Phone Store' },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.delivery, 'phone');
+  const [ticket] = await sql(
+    `SELECT id, contact_phone, message FROM support_requests WHERE email = $1 AND topic = 'password_reset'`,
+    [owner.email]
+  );
+  assert.equal(ticket.contact_phone, '0917 123 4567');
+  assert.match(ticket.message, /chose to be called or texted/);
+
+  const link = await api('POST', `/api/admin/support/${ticket.id}/reset-link`, { token: admin });
+  assert.equal(link.status, 200);
+  assert.equal(link.data.sent, false);
+  assert.match(link.data.url, /reset-password\?token=[0-9a-f]{64}/);
+  assert.equal(emails.slice(before).filter((m) => m.to[0] === owner.email).length, 0, 'nothing emailed');
 });
 
 test('a support reply reaches the owner by push and email, and a guest by email', async () => {
