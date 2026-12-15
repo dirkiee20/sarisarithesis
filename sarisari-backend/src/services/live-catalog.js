@@ -99,18 +99,24 @@ async function moveStock(db, actor, { branchId, productId, delta, reason, refere
  * ({ delta, reason }). Both are recorded as one stock movement. Returns
  * { stock, delta, reason }. Runs in its own transaction.
  */
-async function changeStock(actor, branchId, productId, body = {}) {
+async function changeStock(actor, branchId, productId, body = {}, { remove = false } = {}) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await ensureStockRow(client, actor.tenantId, branchId, productId, 0);
+    if (!remove) await ensureStockRow(client, actor.tenantId, branchId, productId, 0);
     const current = await client.query(
-      'SELECT stock FROM branch_stock WHERE branch_id = $1 AND product_id = $2 FOR UPDATE',
-      [branchId, productId]
+      'SELECT stock, is_removed FROM branch_stock WHERE branch_id = $1 AND product_id = $2 AND tenant_id = $3 FOR UPDATE',
+      [branchId, productId, actor.tenantId]
     );
+    if (!current.rowCount || (remove && current.rows[0].is_removed)) {
+      throw httpError(404, 'This branch does not carry the product.');
+    }
     let delta;
     let reason;
-    if (body.count !== undefined && body.count !== null && body.count !== '') {
+    if (remove) {
+      delta = -current.rows[0].stock;
+      reason = 'adjustment';
+    } else if (body.count !== undefined && body.count !== null && body.count !== '') {
       const count = Math.round(Number(body.count));
       if (!Number.isFinite(count) || count < 0) throw httpError(422, 'Count must be zero or more.');
       delta = count - current.rows[0].stock;
@@ -123,6 +129,15 @@ async function changeStock(actor, branchId, productId, body = {}) {
     const stock = delta
       ? await moveStock(client, actor, { branchId, productId, delta, reason, reference: text(body.note, 80) })
       : current.rows[0].stock;
+    // Explicit stock changes can reassign a product. Queued device movements
+    // use a separate path and cannot undo a removal.
+    if (remove || current.rows[0].is_removed) {
+      await client.query(
+        `UPDATE branch_stock SET is_removed = $3, updated_at = NOW(), seq = nextval('live_change_seq')
+         WHERE branch_id = $1 AND product_id = $2`,
+        [branchId, productId, remove]
+      );
+    }
     await client.query('COMMIT');
     return { stock, delta, reason, before: current.rows[0].stock };
   } catch (err) {
@@ -171,10 +186,10 @@ async function ownerProduct(tenantId, productId) {
             p.cost_price::float, p.selling_price::float,
             p.image_updated_at,
             COALESCE(SUM(bs.stock), 0)::int AS stock,
-            COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock)
+            COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'isActive', b.is_active, 'stock', bs.stock)
               ORDER BY b.is_main DESC, b.name) FILTER (WHERE bs.branch_id IS NOT NULL), '[]') AS branches
      FROM live_products p
-     LEFT JOIN branch_stock bs ON bs.product_id = p.id
+     LEFT JOIN branch_stock bs ON bs.product_id = p.id AND NOT bs.is_removed
      LEFT JOIN branches b ON b.id = bs.branch_id
      WHERE p.id = $1 AND p.tenant_id = $2
      GROUP BY p.id`,

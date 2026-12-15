@@ -328,3 +328,45 @@ test('deleting the last product keeps the live catalog empty even after an offli
   const empty = await api('GET', '/api/live/stock', { token: legacy.token });
   assert.equal(empty.data.hasLiveCatalog, false);
 });
+
+test('branch removal syncs only there, preserves history and allows explicit reassignment', async () => {
+  const { owner, branchId, product } = await storeWithProduct();
+  const [other] = await sql("INSERT INTO branches (tenant_id, name) VALUES ($1, 'Surigao') RETURNING id", [owner.tenantId]);
+  const path = base(owner) + '/products/' + product.id;
+  const remove = (id) => api('DELETE', base(owner) + '/branches/' + id + '/products/' + product.id, { token: admin });
+  const count = (id, n) => api('POST', path + '/stock', { token: admin, body: { branchId: id, count: n } });
+  const pull = (since) => api('GET', '/api/live/changes?branchId=' + branchId + '&since=' + since, { token: owner.token });
+  assert.equal((await remove(other.id)).status, 404);
+  assert.equal((await count(other.id, 7)).status, 200);
+  const { shiftId, deviceId } = await startSelling(api, owner.token, branchId);
+  const cursor = (await pull(0)).data.cursor;
+  const removed = await remove(branchId);
+  assert.equal(removed.status, 200, JSON.stringify(removed.data));
+  assert.equal((await remove(branchId)).status, 404);
+  const change = (await pull(cursor)).data.products.find(p => p.id === product.id);
+  assert.equal(change.is_deleted, true);
+  assert.equal(change.tracked, false);
+  const late = await api('POST', '/api/live/push', { token: owner.token, body: { branchId, items: [{
+    kind: 'movement', id: crypto.randomUUID(), productId: product.id, delta: -1, reason: 'sale',
+    shiftId, deviceId, occurredAt: new Date(Date.now() - 60000).toISOString(),
+  }] } });
+  assert.equal(late.data.results[0].ok, true);
+  const detail = (await api('GET', path, { token: admin })).data;
+  assert.match(detail.adminChanges[0].summary, /only\./);
+  assert.ok(detail.movements.some(m => m.reason === 'sale'));
+  assert.ok(detail.movements.some(m => m.delta === -20));
+  assert.deepEqual(detail.product.branches.map(b => b.branchId), [other.id]);
+  assert.equal(detail.product.stock, 7);
+  for (const suffix of ['/branches/' + branchId + '/products', '/products?branchId=' + branchId]) {
+    assert.deepEqual((await api('GET', base(owner) + suffix, { token: admin })).data.products, []);
+  }
+  assert.deepEqual((await api('GET', '/api/live/stock?branchId=' + branchId, { token: owner.token })).data.products, []);
+  const all = (await api('GET', base(owner) + '/products', { token: admin })).data.products;
+  assert.equal(all[0].branch_id, other.id);
+  assert.equal(all[0].stock_on_hand, 7);
+  assert.equal((await count(branchId, 0)).status, 200);
+  assert.equal((await pull(change.seq)).data.products[0].is_deleted, false);
+  assert.equal((await remove(branchId)).status, 200, 'zero stock is still a branch assignment');
+  assert.equal((await remove(other.id)).status, 200);
+  assert.deepEqual((await api('GET', path, { token: admin })).data.product.branches, []);
+});

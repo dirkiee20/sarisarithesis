@@ -53,7 +53,7 @@ async function getTenantProducts(tenantId, { search, category, stock, branchId, 
               (ARRAY_AGG(b.id ORDER BY b.is_active DESC, b.is_main DESC, b.name, b.id))[1] AS branch_id,
               (ARRAY_AGG(bs.stock ORDER BY b.is_active DESC, b.is_main DESC, b.name, b.id))[1] AS branch_stock
        FROM live_products p
-       JOIN branch_stock bs ON bs.product_id = p.id
+       JOIN branch_stock bs ON bs.product_id = p.id AND NOT bs.is_removed
        JOIN branches b ON b.id = bs.branch_id
        WHERE p.tenant_id = $1 AND NOT p.is_deleted ${branchId ? 'AND bs.branch_id = $2' : ''}
        GROUP BY p.id

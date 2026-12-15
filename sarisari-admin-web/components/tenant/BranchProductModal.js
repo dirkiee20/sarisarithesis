@@ -104,7 +104,9 @@ export function EditProductModal({ tenantId, branch, summary, categories, onClos
   const [delta, setDelta] = useState('');
   const [reason, setReason] = useState('restock');
   const [note, setNote] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removeFrom, setRemoveFrom] = useState(null);
+  const removalBranch = detail?.product.branches.find((b) => b.branchId === removeFrom);
+  const removeAll = removeFrom === 'all';
   const [fullHistory, setFullHistory] = useState(null);
   const [historyError, setHistoryError] = useState('');
 
@@ -207,8 +209,13 @@ export function EditProductModal({ tenantId, branch, summary, categories, onClos
   });
 
   const remove = () => run('delete', async () => {
-    await api.deleteStoreProduct(tenantId, product.id);
-    onDeleted(`Removed ${product.name} from every branch.`);
+    if (removeAll) {
+      await api.deleteStoreProduct(tenantId, product.id);
+      onDeleted(`Removed ${product.name} from every branch.`);
+    } else if (removalBranch) {
+      await api.removeBranchProduct(tenantId, removalBranch.branchId, product.id);
+      onDeleted(`Removed ${product.name} from ${removalBranch.branchName} only.`);
+    }
   });
 
   const stockReady = branch.isActive && (stockMode === 'count'
@@ -384,18 +391,42 @@ export function EditProductModal({ tenantId, branch, summary, categories, onClos
         )}
 
         <div className="modal-section">
-          {!confirmDelete ? (
-            <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }} onClick={() => setConfirmDelete(true)} disabled={!!busy}>
+          {removeFrom === null ? (
+            <button className="btn btn-ghost btn-sm" style={{ color: 'var(--danger)' }}
+              onClick={() => setRemoveFrom('')} disabled={!!busy || !detail}>
               Remove product
             </button>
           ) : (
             <div className="warn-panel">
-              Remove <strong>{product.name}</strong> from every branch? It disappears from the store’s phones on
-              their next sync. Past sales keep it.
-              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                <button className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(false)} disabled={!!busy}>Keep it</button>
-                <button className="btn btn-primary btn-sm" style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }} onClick={remove} disabled={!!busy}>
-                  {busy === 'delete' ? 'Removing' : 'Remove from every branch'}
+              <label className="form-label" htmlFor="remove-from">Where should {product.name} be removed?</label>
+              <select id="remove-from" className="form-input" value={removeFrom} disabled={!!busy}
+                onChange={(e) => setRemoveFrom(e.target.value)}>
+                <option value="" disabled>Choose a branch or every branch</option>
+                {detail.product.branches.map((b) => (
+                  <option key={b.branchId} value={b.branchId} disabled={b.isActive === false}>
+                    {b.branchName} only · {b.stock} in stock{b.isActive === false ? ' (closed)' : ''}
+                  </option>
+                ))}
+                <option value="all">Every branch (delete from store)</option>
+              </select>
+              {removalBranch && (
+                <p style={{ marginTop: 10 }}>
+                  Remove <strong>{product.name}</strong> from <strong>{removalBranch.branchName}</strong> only?
+                  {' '}This clears its stock there on the next sync. Other branches and past sales stay unchanged.
+                  {detail.product.branches.length === 1 && ' The product will remain in the store catalog without a branch.'}
+                </p>
+              )}
+              {removeAll && (
+                <p style={{ marginTop: 10 }}>
+                  Delete <strong>{product.name}</strong> from the store catalog and <strong>every branch</strong>?
+                  {' '}It disappears from all phones on their next sync. Past sales stay unchanged.
+                </p>
+              )}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                <button className="btn btn-ghost btn-sm" onClick={() => setRemoveFrom(null)} disabled={!!busy}>Cancel</button>
+                <button className="btn btn-primary btn-sm" style={{ background: 'var(--danger)', borderColor: 'var(--danger)' }}
+                  onClick={remove} disabled={!!busy || (!removeAll && !removalBranch)}>
+                  {busy === 'delete' ? 'Removing…' : removeAll ? 'Remove from every branch' : 'Remove from branch'}
                 </button>
               </div>
             </div>

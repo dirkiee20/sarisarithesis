@@ -186,6 +186,8 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
+  removeBranchProduct: (tenantId, branchId, productId) =>
+    request(`/api/admin/tenants/${tenantId}/branches/${branchId}/products/${productId}`, { method: 'DELETE' }),
   deleteStoreProduct: (tenantId, productId) =>
     request(`/api/admin/tenants/${tenantId}/products/${productId}`, { method: 'DELETE' }),
   changeProductStock: (tenantId, productId, data) =>
