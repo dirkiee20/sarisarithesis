@@ -472,7 +472,7 @@ async function loadLiveInventorySignals(tenantId, branchId = null) {
       `WITH stock AS (
          SELECT bs.product_id, COALESCE(SUM(bs.stock), 0) AS stock
          FROM branch_stock bs
-         WHERE ($1::uuid IS NULL OR bs.tenant_id = $1) {{branch:bs}}
+         WHERE NOT bs.is_removed AND ($1::uuid IS NULL OR bs.tenant_id = $1) {{branch:bs}}
          GROUP BY bs.product_id
        ),
        moves AS (
@@ -510,7 +510,7 @@ async function loadLiveInventorySignals(tenantId, branchId = null) {
          mv.last_restocked_at
        FROM live_products p
        JOIN tenants t ON t.id = p.tenant_id
-       LEFT JOIN stock st ON st.product_id = p.id
+       JOIN stock st ON st.product_id = p.id
        LEFT JOIN moves mv ON mv.product_id = p.id
        WHERE ($1::uuid IS NULL OR p.tenant_id = $1)
          AND NOT p.is_deleted

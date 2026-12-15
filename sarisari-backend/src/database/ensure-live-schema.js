@@ -73,6 +73,8 @@ async function ensureLiveSchema() {
       PRIMARY KEY (branch_id, product_id)
     )
   `);
+  // A removed assignment must still reach devices pulling from an older cursor.
+  await pool.query('ALTER TABLE branch_stock ADD COLUMN IF NOT EXISTS is_removed BOOLEAN NOT NULL DEFAULT FALSE');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_branch_stock_seq ON branch_stock(branch_id, seq)');
 
   await pool.query(`
