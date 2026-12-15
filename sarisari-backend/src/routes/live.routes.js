@@ -21,8 +21,10 @@ const {
 } = require('../services/store-records.service');
 const {
   LOW_STOCK,
+  branchChanges,
   canonicalProductId,
   changeStock,
+  changeStockIn,
   createProduct,
   deleteProduct,
   ensureStockRow,
@@ -30,8 +32,11 @@ const {
   ownerProduct,
   parseProductImage,
   productInput,
+  removeFromBranch,
   removeProductImage,
+  resetBranchPrices,
   saveProductImage,
+  setBranchPrice,
   stockMovements,
   text,
   updateProduct,
@@ -121,6 +126,40 @@ async function applyProduct(db, req, item) {
 
   const existingId = await canonicalProductId(db, tenantId, item.id);
   if (existingId) {
+    const actor = { tenantId, userId: req.user.id };
+    // Only the owner deletes a product from every branch. A manager's delete
+    // (also from an older app) takes it off their own branch only.
+    if (item.isDeleted && req.user.role !== 'owner') {
+      await removeIfCarried(db, actor, branchId, existingId);
+      return { id: item.id, productId: existingId, removedFromBranch: true };
+    }
+    const current = await db.query(
+      `SELECT p.selling_price::float AS store_price, bs.selling_price::float AS branch_price
+       FROM live_products p
+       LEFT JOIN branch_stock bs ON bs.product_id = p.id AND bs.branch_id = $2 AND NOT bs.is_removed
+       WHERE p.id = $1`,
+      [existingId, branchId]
+    );
+    const { store_price: storePrice, branch_price: branchPrice } = current.rows[0] || {};
+    const sent = fields[5];
+    // priceScope says where a new price applies. Without it (older apps, or
+    // the price was not touched) an unchanged branch price stays as it is
+    // and a changed price is the store's, as before.
+    let nextStorePrice = storePrice ?? sent;
+    let nextBranchPrice;
+    let resetBranches = false;
+    if (item.priceScope === 'branch') {
+      nextBranchPrice = sent;
+    } else if (item.priceScope === 'store') {
+      nextStorePrice = sent;
+      resetBranches = true;
+    } else if (branchPrice !== null && branchPrice !== undefined && money(branchPrice) === sent) {
+      // The phone shows the branch price; nothing changed.
+    } else if (storePrice === undefined || money(storePrice) !== sent) {
+      nextStorePrice = sent;
+      resetBranches = true;
+    }
+    fields[5] = nextStorePrice;
     // A queued edit from an offline phone must not undo a catalog deletion.
     const updated = await db.query(
       `UPDATE live_products SET
@@ -131,7 +170,10 @@ async function applyProduct(db, req, item) {
       [existingId, tenantId, ...fields]
     );
     if (!updated.rowCount && !item.isDeleted) throw httpError(409, 'This product was deleted.');
-    if (!item.isDeleted) await ensureStockRow(db, tenantId, branchId, existingId, item.initialStock);
+    if (item.isDeleted) return { id: item.id, productId: existingId };
+    if (resetBranches) await resetBranchPrices(db, actor, existingId, nextStorePrice);
+    await ensureStockRow(db, tenantId, branchId, existingId, item.initialStock);
+    if (nextBranchPrice !== undefined) await setBranchPrice(db, actor, branchId, existingId, nextBranchPrice);
     return { id: item.id, productId: existingId };
   }
 
@@ -152,7 +194,17 @@ async function applyProduct(db, req, item) {
        ON CONFLICT (alias_id) DO NOTHING`,
       [item.id, productId]
     );
-    await ensureStockRow(db, tenantId, branchId, productId, item.initialStock);
+    const carried = await db.query(
+      'SELECT is_removed FROM branch_stock WHERE branch_id = $1 AND product_id = $2',
+      [branchId, productId]
+    );
+    if (carried.rows[0]?.is_removed) {
+      // Added again in a branch that had removed it: it is carried there again.
+      await changeStockIn(db, { tenantId, userId: req.user.id }, branchId, productId,
+        { count: Math.max(0, Math.round(Number(item.initialStock) || 0)), note: 'Added back to branch' });
+    } else {
+      await ensureStockRow(db, tenantId, branchId, productId, item.initialStock);
+    }
     // Make phones that already have it pull the alias.
     await db.query(`UPDATE live_products SET seq = nextval('live_change_seq') WHERE id = $1`, [productId]);
     return { id: item.id, productId };
@@ -167,6 +219,31 @@ async function applyProduct(db, req, item) {
   );
   await ensureStockRow(db, tenantId, branchId, item.id, item.initialStock);
   return { id: item.id, productId: item.id };
+}
+
+/** Removes a product from a branch unless it is already gone there. */
+async function removeIfCarried(db, actor, branchId, productId) {
+  const row = await db.query(
+    'SELECT is_removed FROM branch_stock WHERE branch_id = $1 AND product_id = $2',
+    [branchId, productId]
+  );
+  if (!row.rowCount || row.rows[0].is_removed) return false;
+  await removeFromBranch(db, actor, branchId, productId);
+  return true;
+}
+
+/**
+ * { kind: 'branchRemoval', id, productId }: stop selling a product in this
+ * phone's branch only. Other branches, the catalog and past sales stay.
+ */
+async function applyBranchRemoval(db, req, item) {
+  if (!canManage(req.user)) {
+    throw httpError(403, 'Only a manager or the owner can remove products.');
+  }
+  const productId = await canonicalProductId(db, req.tenantId, item.productId);
+  if (!productId) return { id: item.id, productId: null, duplicate: true };
+  const removed = await removeIfCarried(db, { tenantId: req.tenantId, userId: req.user.id }, req.liveBranch.id, productId);
+  return { id: item.id, productId, duplicate: !removed };
 }
 
 // Hold the shift row through the sale commit. Never discard a queued sale
@@ -303,6 +380,7 @@ async function applyCreditEntry(db, req, item) {
 
 const APPLY = {
   product: applyProduct,
+  branchRemoval: applyBranchRemoval,
   customer: applyCustomer,
   movement: applyMovement,
   creditEntry: applyCreditEntry,
@@ -412,7 +490,9 @@ router.get(
     const [products, aliases, customers, entries, open, initialized] = await Promise.all([
       pool.query(
         `SELECT p.id, p.name, p.category, p.barcode, p.description,
-                p.cost_price::float, p.selling_price::float, (p.is_deleted OR COALESCE(bs.is_removed, FALSE)) AS is_deleted,
+                p.cost_price::float, COALESCE(bs.selling_price, p.selling_price)::float AS selling_price,
+                p.selling_price::float AS store_price, bs.selling_price::float AS branch_price,
+                (p.is_deleted OR COALESCE(bs.is_removed, FALSE)) AS is_deleted,
                 p.image_updated_at,
                 COALESCE(bs.stock, 0)::int AS stock, bs.stock IS NOT NULL AND NOT bs.is_removed AS tracked,
                 GREATEST(p.seq, COALESCE(bs.seq, 0)) AS seq
@@ -798,11 +878,15 @@ router.get(
     }
     const result = await pool.query(
       `SELECT p.id, p.name, p.category, p.barcode, p.description,
-              p.selling_price::float, p.cost_price::float,
+              ${req.branchScope ? 'COALESCE(MAX(bs.selling_price), p.selling_price)' : 'p.selling_price'}::float AS selling_price,
+              p.selling_price::float AS store_price,
+              COUNT(bs.selling_price)::int AS branch_price_count,
+              p.cost_price::float,
               p.image_updated_at,
               COALESCE(SUM(bs.stock), 0)::int AS stock,
               MAX(bs.updated_at) AS stock_updated_at,
-              COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock)
+              COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'stock', bs.stock,
+                  'sellingPrice', bs.selling_price::float, 'price', COALESCE(bs.selling_price, p.selling_price)::float)
                 ORDER BY b.is_main DESC, b.name) FILTER (WHERE bs.branch_id IS NOT NULL), '[]') AS branches
        FROM live_products p
        LEFT JOIN branch_stock bs ON bs.product_id = p.id AND NOT bs.is_removed ${branchFilter}
@@ -843,11 +927,11 @@ router.get(
 const actorOf = (req) => ({ tenantId: req.tenantId, userId: req.user.id });
 
 /** The branch an owner/manager may write stock for (managers: their own). */
-async function writableBranch(req, branchId) {
+async function writableBranch(req, branchId, ownBranchOnly = 'You can only change stock in your own branch.') {
   const id = branchId ? String(branchId) : await getMainBranchId(req.tenantId);
   if (req.user.role !== 'owner') {
     const own = req.user.branch_id || (await getMainBranchId(req.tenantId));
-    if (id !== own) throw httpError(403, 'You can only change stock in your own branch.');
+    if (id !== own) throw httpError(403, ownBranchOnly);
   }
   const branch = await findBranch(req.tenantId, id);
   if (!branch) throw httpError(404, 'Branch not found');
@@ -896,7 +980,10 @@ router.post(
   })
 );
 
-/** GET /api/live/products/:id — one product with each branch's stock. */
+/**
+ * GET /api/live/products/:id — one product with each branch's stock and
+ * price, and its branch-only price changes and removals (branchChanges).
+ */
 router.get(
   '/products/:id',
   requireRole('owner', 'manager'),
@@ -904,7 +991,50 @@ router.get(
     const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
     const product = productId && (await ownerProduct(req.tenantId, productId));
     if (!product || product.is_deleted) throw httpError(404, 'Product not found');
-    res.json({ product });
+    res.json({ product, branchChanges: await branchChanges(req.tenantId, productId) });
+  })
+);
+
+/**
+ * PUT /api/live/products/:id/branches/:branchId/price { sellingPrice }
+ * The price in one branch only (managers: their own branch). sellingPrice
+ * null, or the store price, puts that branch back on the store price.
+ */
+router.put(
+  '/products/:id/branches/:branchId/price',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const productId = await liveProductId(req);
+    const branch = await writableBranch(req, req.params.branchId, 'You can only change prices in your own branch.');
+    const db = await pool.connect();
+    let result;
+    try {
+      await db.query('BEGIN');
+      result = await setBranchPrice(db, actorOf(req), branch.id, productId, req.body?.sellingPrice ?? null);
+      await db.query('COMMIT');
+    } catch (err) {
+      await db.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      db.release();
+    }
+    res.json({ branchId: branch.id, ...result, product: await ownerProduct(req.tenantId, productId) });
+  })
+);
+
+/**
+ * DELETE /api/live/products/:id/branches/:branchId — stop selling the product
+ * in one branch only (managers: their own). Other branches, the catalog and
+ * past sales stay; setting stock there again adds it back.
+ */
+router.delete(
+  '/products/:id/branches/:branchId',
+  requireRole('owner', 'manager'),
+  asyncHandler(async (req, res) => {
+    const productId = await liveProductId(req);
+    const branch = await writableBranch(req, req.params.branchId, 'You can only remove products from your own branch.');
+    await changeStock(actorOf(req), branch.id, productId, { note: 'Removed from branch' }, { remove: true });
+    res.json({ removed: true, branchId: branch.id, product: await ownerProduct(req.tenantId, productId) });
   })
 );
 

@@ -121,7 +121,16 @@ class Outbox {
     });
   }
 
-  static Map<String, dynamic> productPayload(Map<String, Object?> row, {int? initialStock, bool deleted = false}) => {
+  /// [priceScope] says where a changed selling price applies: 'branch' (this
+  /// branch only) or 'store' (every branch). Left out when the price did not
+  /// change.
+  static Map<String, dynamic> productPayload(
+    Map<String, Object?> row, {
+    int? initialStock,
+    bool deleted = false,
+    String? priceScope,
+  }) =>
+      {
         'id': row['server_id'],
         'name': row['name'],
         'category': row['category'],
@@ -131,7 +140,12 @@ class Outbox {
         'sellingPrice': row['selling_price'],
         'isDeleted': deleted,
         if (initialStock != null) 'initialStock': initialStock,
+        if (priceScope != null) 'priceScope': priceScope,
       };
+
+  /// Stops selling a product in this phone's branch only.
+  static Future<void> addBranchRemoval(sqflite.DatabaseExecutor db, String serverId, {required String branchKey}) =>
+      add(db, 'branchRemoval', {'id': newLiveId(), 'productId': serverId}, branchKey: branchKey);
 
   /// Queues a product's picture (a data: URL) for the server. It is sent
   /// after the product itself, in outbox order, by [LiveSyncService].
@@ -537,6 +551,7 @@ class LiveSyncService extends ChangeNotifier {
       'description': p['description'],
       'cost_price': (p['cost_price'] as num).toDouble(),
       'selling_price': (p['selling_price'] as num).toDouble(),
+      'store_price': (p['store_price'] as num?)?.toDouble(),
       'stock': stock,
       'updated_at': now,
     };

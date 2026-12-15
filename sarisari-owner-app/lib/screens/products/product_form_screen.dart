@@ -802,7 +802,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _Field(
-                      label: 'Selling price',
+                      label: BranchScope.instance.activeBranches.length > 1 ? 'Selling price (all branches)' : 'Selling price',
                       child: _moneyField(_price,
                           required: true,
                           note: _priceFilled != null && _price.text == _priceFilled ? _priceNote : null,
@@ -816,6 +816,18 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ],
               ),
+              if (_editing && widget.product!.ownPriceBranches.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    'This price is for every branch. '
+                    '${widget.product!.ownPriceBranches.map((b) => '${b.branchName} (${peso(b.ownPrice!)})').join(', ')} '
+                    '${widget.product!.ownPriceBranches.length == 1 ? 'has its own price' : 'have their own prices'}; '
+                    'a new price here replaces ${widget.product!.ownPriceBranches.length == 1 ? 'it' : 'them'}. '
+                    'To change one branch only, use ⋮ on the product screen.',
+                    style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
+                  ),
+                ),
               if (margin != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),

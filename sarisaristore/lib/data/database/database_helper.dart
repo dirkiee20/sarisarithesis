@@ -21,7 +21,7 @@ class DatabaseHelper {
   Future<sqflite.Database> openForTesting(sqflite.DatabaseFactory factory, String path) {
     return factory.openDatabase(
       path,
-      options: sqflite.OpenDatabaseOptions(version: 5, onCreate: _createDB, onUpgrade: _upgradeDB),
+      options: sqflite.OpenDatabaseOptions(version: 6, onCreate: _createDB, onUpgrade: _upgradeDB),
     );
   }
 
@@ -35,7 +35,7 @@ class DatabaseHelper {
       // Browser: online only, so the database is kept in memory for this tab.
       return web.openDatabase(
         sqflite.inMemoryDatabasePath,
-        options: sqflite.OpenDatabaseOptions(version: 5, onCreate: _createDB, onUpgrade: _upgradeDB),
+        options: sqflite.OpenDatabaseOptions(version: 6, onCreate: _createDB, onUpgrade: _upgradeDB),
       );
     }
 
@@ -44,7 +44,7 @@ class DatabaseHelper {
     final path = await deviceDatabasePath(filePath);
     return deviceDatabaseFactory().openDatabase(
       path,
-      options: sqflite.OpenDatabaseOptions(version: 5, onCreate: _createDB, onUpgrade: _upgradeDB),
+      options: sqflite.OpenDatabaseOptions(version: 6, onCreate: _createDB, onUpgrade: _upgradeDB),
     );
   }
 
@@ -164,6 +164,9 @@ class DatabaseHelper {
   /// sales. Changes wait in sync_outbox until the server has them.
   Future<void> _createLiveTables(sqflite.Database db) async {
     await _addColumnIfMissing(db, 'products', 'server_id', 'TEXT');
+    // v6: the store's price when this branch sells at its own price
+    // (selling_price); null or equal when the branch uses the store price.
+    await _addColumnIfMissing(db, 'products', 'store_price', 'REAL');
     await _addColumnIfMissing(db, 'transactions', 'cashier_id', 'TEXT');
     await _addColumnIfMissing(db, 'transactions', 'cashier_name', 'TEXT');
     await _addColumnIfMissing(db, 'transactions', 'shift_id', 'TEXT');
@@ -263,6 +266,9 @@ class DatabaseHelper {
     }
     if (oldVersion < 5) {
       await _createLiveTables(db);
+    }
+    if (oldVersion < 6) {
+      await _addColumnIfMissing(db, 'products', 'store_price', 'REAL');
     }
   }
 

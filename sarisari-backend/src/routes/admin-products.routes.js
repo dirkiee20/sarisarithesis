@@ -87,7 +87,9 @@ router.get(
     const branch = await branchOf(req, req.params.branchId);
     const result = await pool.query(
       `SELECT p.id, p.name, p.category, p.barcode, p.description,
-              p.cost_price::float, p.selling_price::float, p.image_updated_at, p.updated_at,
+              p.cost_price::float, COALESCE(bs.selling_price, p.selling_price)::float AS selling_price,
+              p.selling_price::float AS store_price, bs.selling_price IS NOT NULL AS branch_price,
+              p.image_updated_at, p.updated_at,
               COALESCE(bs.stock, 0)::int AS stock, bs.stock IS NOT NULL AS tracked,
               COALESCE(sold.units, 0)::int AS units_sold_30d,
               sold.last_sold_at,
@@ -207,7 +209,7 @@ router.put(
   guard,
   asyncHandler(async (req, res) => {
     const product = await productOf(req);
-    const { before, after } = await updateProduct(req.store.id, product.id, req.body || {});
+    const { before, after } = await updateProduct(req.store.id, product.id, req.body || {}, { adminId: req.admin.id });
     await record(req, {
       productId: product.id,
       productName: after.name,
