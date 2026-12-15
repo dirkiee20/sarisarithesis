@@ -95,7 +95,7 @@ router.get(
               last_admin.admin_name AS admin_changed_by,
               last_admin.created_at AS admin_changed_at
        FROM live_products p
-       LEFT JOIN branch_stock bs ON bs.product_id = p.id AND bs.branch_id = $2
+       JOIN branch_stock bs ON bs.product_id = p.id AND bs.branch_id = $2
        LEFT JOIN users u ON u.id = p.updated_by
        LEFT JOIN LATERAL (
          SELECT -SUM(m.delta) AS units, MAX(m.occurred_at) AS last_sold_at

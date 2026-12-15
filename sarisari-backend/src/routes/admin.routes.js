@@ -22,6 +22,7 @@ const {
   dateKey,
   describeBilling,
   logStatusEvent,
+  paymentStart,
   recordPayment,
   recordViolation,
   resolveViolation,
@@ -364,7 +365,8 @@ router.get(
          COALESCE(summary.total_expenses, 0) AS expenses,
          COALESCE(summary.reporting_cashiers, 0) AS reporting_cashiers,
          summary.latest_summary_at,
-         COALESCE(inventory.product_count, 0) AS products,
+         COALESCE((SELECT COUNT(*) FILTER (WHERE NOT is_deleted) FROM live_products
+                   WHERE tenant_id = t.id HAVING COUNT(*) > 0), inventory.product_count, 0) AS products,
          COALESCE(inventory.low_stock_count, 0) AS low_stock_count,
          COALESCE(inventory.out_of_stock_count, 0) AS out_of_stock_count
        FROM tenants t
@@ -389,6 +391,7 @@ router.get(
         features: plan.features,
       },
       billing: describeBilling(tenant),
+      paymentStart: paymentStart(tenant),
       // Plan prices with VAT, for the Record payment form.
       pricing: planPricing(await getTaxSettings()),
       payments: paymentsResult.rows,
@@ -590,19 +593,20 @@ router.patch(
 );
 
 // ── GET /api/admin/tenants/:id/products ────────────────────────────────────
-// The store's products as last synced by its cashier app.
+// Prefer live inventory. Older stores may only have cashier summaries.
 router.get(
   '/tenants/:id/products',
   asyncHandler(async (req, res) => {
-    const exists = await pool.query('SELECT 1 FROM tenants WHERE id = $1', [req.params.id]);
-    if (exists.rows.length === 0) {
-      return res.status(404).json({ error: 'Tenant not found' });
-    }
+    const exists = await pool.query(
+      'SELECT EXISTS (SELECT 1 FROM live_products WHERE tenant_id = $1) AS live FROM tenants WHERE id = $1',
+      [req.params.id]
+    );
+    if (!exists.rowCount) return res.status(404).json({ error: 'Tenant not found' });
     const { search, category, stock, branchId } = req.query;
     if (branchId && !(await findBranch(req.params.id, branchId))) {
       return res.status(404).json({ error: 'Branch not found' });
     }
-    res.json(await getTenantProducts(req.params.id, { search, category, stock, branchId }));
+    res.json(await getTenantProducts(req.params.id, { search, category, stock, branchId, live: exists.rows[0].live }));
   })
 );
 
@@ -640,7 +644,7 @@ router.get(
 router.post(
   '/tenants/:id/payments',
   asyncHandler(async (req, res) => {
-    const result = await recordPayment(req.params.id, req.body || {}, req.admin.id);
+    const result = await recordPayment(req.params.id, req.body || {}, req.admin.id, { manual: true });
     res.status(201).json({ ...result, message: 'Payment recorded' });
   })
 );

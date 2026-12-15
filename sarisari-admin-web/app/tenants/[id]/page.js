@@ -205,7 +205,7 @@ export default function TenantDetailPage() {
         ))}
       </div>
 
-      {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={branches} />}
+      {tab === 'products' && <TenantProducts tenantId={tenant.id} branches={branches} onChanged={reloadTenant} />}
       {tab === 'billing' && <TenantBilling data={data} policies={policies} onChanged={reloadTenant} />}
       {tab === 'tax' && <TenantTax tenant={tenant} onChanged={reloadTenant} />}
 

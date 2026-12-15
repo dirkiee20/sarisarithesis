@@ -5,8 +5,7 @@ import api from '@/lib/api';
 import Icon from '@/components/Icon';
 import Link from 'next/link';
 import PaymentSubmissions, { paymentPurpose } from '@/components/PaymentSubmissions';
-import { priceWithVat, vatInPaid, vatSuffix } from '@/lib/vat';
-import { planPriceLabel, usePlanTerms } from '@/lib/plans';
+import { priceWithVat, vatSuffix } from '@/lib/vat';
 import {
   BILLING_BADGES,
   SEVERITY_BADGES,
@@ -186,7 +185,7 @@ export default function TenantBilling({ data, policies, onChanged }) {
       </div>
 
       {modal?.type === 'payment' && (
-        <PaymentModal tenant={tenant} pricing={pricing} onClose={() => setModal(null)} onSaved={() => { setModal(null); onChanged(); }} />
+        <PaymentModal paymentStart={data.paymentStart} tenant={tenant} pricing={pricing} onClose={() => setModal(null)} onSaved={() => { setModal(null); onChanged(); }} />
       )}
       {modal?.type === 'violation' && (
         <ViolationModal
@@ -218,31 +217,32 @@ function Modal({ title, onClose, children }) {
   );
 }
 
-function ModalActions({ saving, onClose, onSubmit, label, danger = false }) {
+function ModalActions({ saving, disabled = false, onClose, onSubmit, label, danger = false }) {
   return (
     <div className="modal-actions">
       <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-      <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={saving} onClick={onSubmit}>
+      <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={saving || disabled} onClick={onSubmit}>
         {saving ? 'Saving' : label}
       </button>
     </div>
   );
 }
 
-function PaymentModal({ tenant, pricing, onClose, onSaved }) {
+function PaymentModal({ paymentStart, tenant, pricing, onClose, onSaved }) {
   const [tier, setTier] = useState(tenant.subscription_tier === 'enterprise' ? 'enterprise' : 'pro');
   const [months, setMonths] = useState(1);
-  const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('cash');
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const terms = usePlanTerms();
-
-  const expected = priceWithVat((terms?.plans?.[tier]?.monthlyPrice || 0) * Number(months || 0), pricing).total;
-  const total = amount === '' ? expected : Number(amount);
-  const { vat } = vatInPaid(total, pricing);
+  const price = pricing.plans[tier];
+  const monthly = pricing.vatMode === 'added' ? price.net : price.total;
+  const { total, vat } = priceWithVat(monthly * months, pricing);
+  const billingMonth = paymentStart.slice(0, 7);
+  const [year, month] = billingMonth.split('-').map(Number);
+  const monthLabel = (offset) => new Date(year, month - 1 + offset, 1)
+    .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
   const submit = async () => {
     setSaving(true);
@@ -250,8 +250,9 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
     try {
       await api.recordPayment(tenant.id, {
         tier,
-        months: Number(months),
-        amount: amount === '' ? undefined : Number(amount),
+        billingMonth,
+        months,
+        amount: total,
         method,
         reference,
         notes,
@@ -270,18 +271,26 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
       <div className="grid-2" style={{ gap: '0 12px' }}>
         <div className="form-group">
           <label className="form-label" htmlFor="pay-plan">Plan</label>
-          <select id="pay-plan" className="form-select" value={tier} onChange={(e) => setTier(e.target.value)}>
-            <option value="pro">Pro · {planPriceLabel(terms?.plans?.pro)}{vatSuffix(pricing)}</option>
-            <option value="enterprise">Enterprise · {planPriceLabel(terms?.plans?.enterprise)}{vatSuffix(pricing)}</option>
+          <select id="pay-plan" className="form-select" value={tier} disabled={tenant.subscription_tier !== 'free'} onChange={(e) => setTier(e.target.value)}>
+            <option value="pro">Pro · {formatCurrency(pricing.plans.pro.total)}/mo</option>
+            <option value="enterprise">Enterprise · {formatCurrency(pricing.plans.enterprise.total)}/mo</option>
           </select>
         </div>
         <div className="form-group">
-          <label className="form-label" htmlFor="pay-months">Months</label>
-          <input id="pay-months" type="number" min={1} max={24} className="form-input" value={months} onChange={(e) => setMonths(e.target.value)} />
+          <label className="form-label" htmlFor="pay-start">First unpaid month</label>
+          <input id="pay-start" className="form-input" readOnly value={monthLabel(0)} />
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="pay-months">Last month to pay</label>
+          <select id="pay-months" className="form-select" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+            {Array.from({ length: 24 }, (_, i) => (
+              <option key={i} value={i + 1}>{monthLabel(i)} ({i + 1} {i ? 'months' : 'month'})</option>
+            ))}
+          </select>
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="pay-amount">Amount paid (₱)</label>
-          <input id="pay-amount" type="number" min={0} step="0.01" className="form-input" placeholder={String(expected)} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input id="pay-amount" className="form-input" readOnly value={total.toFixed(2)} />
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="pay-method">Method</label>
@@ -299,10 +308,11 @@ function PaymentModal({ tenant, pricing, onClose, onSaved }) {
         <input id="pay-notes" className="form-input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
       <div className="note-panel" style={{ marginBottom: 12 }}>
-        {formatCurrency(total)} incl. {formatCurrency(vat)} VAT · due date moves {months || 0} month(s)
+        Covers {months} {months === 1 ? 'month' : 'consecutive months'} starting {formatDate(paymentStart)}.
+        {' '}{formatCurrency(total)} including {formatCurrency(vat)} VAT
         {tenant.suspension_reason === 'non_payment' && ' · reactivates the store'}
       </div>
-      <ModalActions saving={saving} onClose={onClose} onSubmit={submit} label="Record payment" />
+      <ModalActions saving={saving} disabled={total <= 0} onClose={onClose} onSubmit={submit} label="Record payment" />
     </Modal>
   );
 }
