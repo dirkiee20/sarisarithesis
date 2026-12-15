@@ -373,6 +373,11 @@ async function listCustomersOwing(ctx, { sort = 'balance', limit = 10 } = {}) {
 // ── Utang answers without an AI model ───────────────────────────────────────
 
 const UTANG_WORDS = /\b(utang|owe|owes|owed|owing|debt|debts|listahan|pautang|inutang|nautang|balance|balanse|credit|suki)\b/i;
+// Utang questions the rules leave to the AI model: what a customer took, why,
+// when, or anything about time, since the rule answer is only the balance.
+const UTANG_DETAIL = /\b(kinuha|binili|bought|buy|took|take|items?|products?|ano|what|why|bakit|when|kailan|since|last|yesterday|kahapon|week|month|linggo|buwan|paid|bayad|nagbayad|payments?|history|limit|longest|matagal|remind|record|add|idagdag)\b/i;
+const UTANG_LIST = /\b(most|pinakamalaki|pinakamarami|biggest|largest|highest|top|who|sino|sino-sino|list|lahat|all|everyone|total|kabuuan|how much|magkano)\b/i;
+const PRONOUNS = /\b(she|he|her|him|his|they|them|their|siya|niya|nila|sila|kanya|kaniya)\b/i;
 const NOT_NAMES = new Set(['who', 'sino', 'the', 'most', 'utang', 'owe', 'owes', 'owed', 'owing', 'how', 'much', 'magkano',
   'does', 'do', 'what', 'is', 'my', 'ang', 'ng', 'pinakamalaki', 'may', 'customer', 'customers', 'balance', 'credit',
   'debt', 'list', 'all', 'lahat', 'store', 'today', 'and', 'for', 'have', 'has', 'with', 'biggest', 'largest', 'top']);
@@ -396,16 +401,22 @@ function customersNamedIn(question, customers) {
 }
 
 /**
- * Answers an utang question from the store's data alone: who owes the most,
- * or one named customer's balance. Returns null for any other question.
- * Used when the AI model is not set up or fails, so utang is never left
- * unanswered.
+ * The rule-based utang answer, from the store's data alone: who owes the
+ * most, or one named customer's balance. Returns null for any other question.
+ *
+ * strict (the rules going first): only questions the rules fully answer;
+ * anything more detailed is left to the AI model. Not strict (the AI model
+ * failed or isn't set up): any utang question gets the balance answer.
  */
-async function utangFromData(ctx, question) {
+async function utangFromData(ctx, question, { strict = false } = {}) {
   const q = String(question || '');
   if (!UTANG_WORDS.test(q)) return null;
+  if (strict && UTANG_DETAIL.test(q.replace(/\bwhat(?:'?s| is)\b/gi, ' '))) return null;
   const customers = await customersInScope(ctx);
   const named = customersNamedIn(q, customers);
+  // "How much does she owe?" points back to an earlier turn; the rules don't
+  // read the chat, so the AI model answers it.
+  if (strict && !named.length && (!UTANG_LIST.test(q) || PRONOUNS.test(q))) return null;
 
   if (named.length) {
     const top = named.filter((n) => n.hits === named[0].hits && n.full === named[0].full);
@@ -427,9 +438,16 @@ async function utangFromData(ctx, question) {
     return { answer: 'No customer owes utang right now.', cards: [], tools: ['list_customers_owing'] };
   }
   const first = d.customers[0];
-  let answer = `${first.name} owes the most utang: ${pesoText(first.balance)}.`;
-  if (d.customers_owing > 1) {
-    answer += ` ${d.customers_owing} customers owe ${pesoText(d.total_outstanding)} in total.`;
+  const totalLine = `${d.customers_owing} customer${d.customers_owing === 1 ? ' owes' : 's owe'} ${pesoText(d.total_outstanding)} in total.`;
+  let answer;
+  if (/\b(most|pinakamalaki|pinakamarami|biggest|largest|highest|top)\b/i.test(q)) {
+    answer = `${first.name} owes the most utang: ${pesoText(first.balance)}.`;
+    if (d.customers_owing > 1) answer += ` ${totalLine}`;
+  } else if (/\b(total|kabuuan)\b/i.test(q)) {
+    answer = `${totalLine} ${first.name} owes the most: ${pesoText(first.balance)}.`;
+  } else {
+    const shown = d.customers.slice(0, 5).map((c) => `${c.name} ${pesoText(c.balance)}`).join(', ');
+    answer = `${totalLine} ${d.customers_owing > 5 ? 'The biggest: ' : ''}${shown}.`;
   }
   if (d.over_limit) answer += ` ${d.over_limit} ${d.over_limit === 1 ? 'is' : 'are'} over their limit.`;
   return { answer, cards: [owing.card], tools: ['list_customers_owing'] };

@@ -11,8 +11,8 @@ const tools = require('../services/assistant-tools');
  *
  * POST /api/assistant/ask   { question, history?, branchId? }
  *   -> { answer, cards, actions, tools, asOf, provider, model }
- *      provider is "openai" or "claude", or "store_data" when an utang
- *      question was answered from the data because the AI model failed.
+ *      provider is "rules" when the rule-based assistant answered from the
+ *      store's data, or "openai"/"claude" when the AI model (the backup) did.
  * GET  /api/assistant/status -> { configured, provider, model, dailyLimit }
  * GET  /api/assistant/briefing?branchId=
  *   -> today's short summary and alerts, built without an AI model.
