@@ -177,6 +177,36 @@ async function runEnforcement() {
       result.suspended.push({ id: row.id, businessName: row.business_name });
     }
 
+    // A store paused for an unpaid bill whose due date is no longer late
+    // enough for rule B3 (the admin moved the date, or made the grace period
+    // longer) opens again. Paying is still the usual way out.
+    const lifted = await client.query(
+      `UPDATE tenants t
+       SET subscription_status = 'active',
+           suspension_reason = NULL,
+           suspended_until = NULL,
+           updated_at = NOW()
+       WHERE t.subscription_tier <> 'free'
+         AND t.subscription_status = 'suspended'
+         AND t.suspension_reason = 'non_payment'
+         AND t.next_due_date IS NOT NULL
+         AND ${DAYS_OVERDUE_SQL} < $1
+       RETURNING t.id, t.business_name, t.subscription_tier, t.next_due_date`,
+      [BILLING_POLICY.suspendAfterDays]
+    );
+    for (const row of lifted.rows) {
+      await logStatusEvent(client, {
+        tenantId: row.id,
+        eventType: 'suspension_ended',
+        fromStatus: 'suspended',
+        toStatus: 'active',
+        fromTier: row.subscription_tier,
+        toTier: row.subscription_tier,
+        reason: `The bill due on ${dateKey(row.next_due_date)} is no longer late enough for suspension (rule B3).`,
+      });
+      result.reactivated.push({ id: row.id, businessName: row.business_name });
+    }
+
     const downgraded = await client.query(
       `WITH targets AS (
          SELECT t.id, t.subscription_tier, t.subscription_status, t.suspension_reason
