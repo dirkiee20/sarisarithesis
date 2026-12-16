@@ -6,8 +6,8 @@ const { PATHS } = require('./env');
 // The Android version on offer. Keep it in step with the version in both
 // apps' pubspec.yaml and the GitHub release tag (v + version).
 const ANDROID_RELEASE = {
-  version: '1.0.5',
-  releaseDate: '2026-12-16',
+  version: '1.0.6',
+  releaseDate: '2026-12-17',
 };
 
 // Android releases can ship independently of the Windows installers.

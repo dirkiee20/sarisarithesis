@@ -292,10 +292,23 @@ function renderChangelogPage() {
       <article class="card" data-reveal>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
           <div>
-            <h2>Version 1.0.5</h2>
-            <p class="form-hint">Released December 16, 2026 &bull; Stable Channel</p>
+            <h2>Version 1.0.6</h2>
+            <p class="form-hint">Released December 17, 2026 &bull; Stable Channel</p>
           </div>
           <span class="pill pill-success">Latest</span>
+        </div>
+        <p class="form-hint">Install over 1.0.5 without uninstalling. Sync pending work before changing staff roles.</p>
+        <ul class="split-list" style="margin-top:10px;">
+          <li>${checkSvg()}<span>Inventory Staff can maintain products and stock. Cashiers can sell without inventory editing access.</span></li>
+          <li>${checkSvg()}<span>Managers can add branch staff, assign tasks and manage inventory permissions.</span></li>
+          <li>${checkSvg()}<span>Owners can target offers by barcode and run Buy 1 Take 1 promotions. Receipts show the subtotal, applicable discounts, VAT and total.</span></li>
+          <li>${checkSvg()}<span>Product scans preserve existing barcodes and help prevent duplicate registrations.</span></li>
+        </ul>
+      </article>
+      <article class="card" data-reveal style="margin-top:24px;">
+        <div style="margin-bottom:16px;">
+          <h2>Version 1.0.5</h2>
+          <p class="form-hint">Released December 16, 2026 &bull; Stable Channel</p>
         </div>
         <p class="form-hint">Install the update over version 1.0.4 to keep your local data.</p>
         <ul class="split-list" style="margin-top:10px;">
