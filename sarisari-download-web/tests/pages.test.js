@@ -162,9 +162,20 @@ test('a Windows download link turns on when its release link is set', async () =
   }
 });
 
-test('Windows downloads use the GitHub release links by default', async () => {
+test('Android download metadata matches each app version and the changelog', async () => {
   const { ANDROID_RELEASE } = require('../lib/apk-catalog');
-  const base = `https://github.com/dirkiee20/sarisarithesis/releases/download/v${ANDROID_RELEASE.version}`;
+  const catalog = await (await get('/api/releases')).json();
+  for (const id of ['cashier', 'owner']) {
+    const app = catalog.apps[id];
+    assert.equal(app.version, ANDROID_RELEASE.version);
+    assert.ok(app.downloadFilename.endsWith('-v' + ANDROID_RELEASE.version + '.apk'));
+  }
+  assert.ok((await (await get('/changelog')).text()).includes('Version ' + ANDROID_RELEASE.version));
+});
+
+test('Windows downloads use the GitHub release links by default', async () => {
+  const { WINDOWS_RELEASE } = require('../lib/apk-catalog');
+  const base = `https://github.com/dirkiee20/sarisarithesis/releases/download/v${WINDOWS_RELEASE.version}`;
   for (const [path, file] of [
     ['/downloads/sarisari-cashier-windows.exe', 'SariSari-Pro-Cashier-Windows-Setup.exe'],
     ['/downloads/sarisari-owner-windows.exe', 'SariSari-Pro-Owner-Windows-Setup.exe'],

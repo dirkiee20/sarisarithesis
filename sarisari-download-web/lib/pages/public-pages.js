@@ -292,10 +292,22 @@ function renderChangelogPage() {
       <article class="card" data-reveal>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
           <div>
-            <h2>Version 1.0.4</h2>
+            <h2>Version 1.0.5</h2>
             <p class="form-hint">Released December 16, 2026 &bull; Stable Channel</p>
           </div>
           <span class="pill pill-success">Latest</span>
+        </div>
+        <p class="form-hint">Install the update over version 1.0.4 to keep your local data.</p>
+        <ul class="split-list" style="margin-top:10px;">
+          <li>${checkSvg()}<span>Both apps fill in product categories with OpenAI when available and generate barcodes and QR codes for new products.</span></li>
+          <li>${checkSvg()}<span>Owners can set product taxes, discounts and receipt preferences, customize staff permissions, assign tasks and review activity.</span></li>
+          <li>${checkSvg()}<span>Staff can complete tasks, scan product QR codes, apply eligible discounts and print receipts on compatible network thermal printers.</span></li>
+        </ul>
+      </article>
+      <article class="card" data-reveal style="margin-top:24px;">
+        <div style="margin-bottom:16px;">
+          <h2>Version 1.0.4</h2>
+          <p class="form-hint">Released December 16, 2026 &bull; Stable Channel</p>
         </div>
         <p class="form-hint">Version 1.0.4 installs over 1.0.3, so there is no need to uninstall first.</p>
         <h3 style="font-size:1rem;margin-top:16px;">RetailPro — Cashier (<code>com.sarisari_pro.app</code>)</h3>

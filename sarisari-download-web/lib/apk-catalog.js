@@ -6,12 +6,16 @@ const { PATHS } = require('./env');
 // The Android version on offer. Keep it in step with the version in both
 // apps' pubspec.yaml and the GitHub release tag (v + version).
 const ANDROID_RELEASE = {
-  version: '1.0.4',
+  version: '1.0.5',
   releaseDate: '2026-12-16',
 };
 
-// Where the GitHub release keeps the files for ANDROID_RELEASE.version.
-const RELEASE_DOWNLOAD_BASE = `https://github.com/dirkiee20/sarisarithesis/releases/download/v${ANDROID_RELEASE.version}`;
+// Android releases can ship independently of the Windows installers.
+const WINDOWS_RELEASE = {
+  version: '1.0.4',
+  releaseDate: '2026-12-16',
+};
+const RELEASE_DOWNLOAD_BASE = `https://github.com/dirkiee20/sarisarithesis/releases/download/v${WINDOWS_RELEASE.version}`;
 
 const APPS = {
   cashier: {
@@ -62,8 +66,8 @@ const APPS = {
     name: 'RetailPro — Cashier for Windows',
     shortName: 'Cashier App',
     audience: 'Store Counter PC',
-    version: process.env.CASHIER_VERSION || ANDROID_RELEASE.version,
-    releaseDate: ANDROID_RELEASE.releaseDate,
+    version: process.env.CASHIER_WINDOWS_VERSION || WINDOWS_RELEASE.version,
+    releaseDate: WINDOWS_RELEASE.releaseDate,
     platform: 'Windows',
     architecture: '64-bit installer',
     minOs: 'Windows 10 or 11 (64-bit)',
@@ -82,8 +86,8 @@ const APPS = {
     name: 'RetailPro — Owner for Windows',
     shortName: 'Owner App',
     audience: 'Owner PC or Laptop',
-    version: process.env.OWNER_VERSION || ANDROID_RELEASE.version,
-    releaseDate: ANDROID_RELEASE.releaseDate,
+    version: process.env.OWNER_WINDOWS_VERSION || WINDOWS_RELEASE.version,
+    releaseDate: WINDOWS_RELEASE.releaseDate,
     platform: 'Windows',
     architecture: '64-bit installer',
     minOs: 'Windows 10 or 11 (64-bit)',
@@ -204,6 +208,7 @@ async function getReleaseMetadata(appConfig) {
 
 module.exports = {
   ANDROID_RELEASE,
+  WINDOWS_RELEASE,
   APPS,
   resolveApkSource,
   getReleaseMetadata,
