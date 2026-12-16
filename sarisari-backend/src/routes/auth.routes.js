@@ -18,9 +18,9 @@ const router = express.Router();
 // Each token gets a unique ID (jti). Without it, two logins or refreshes for
 // the same user within one second produce identical tokens, which collide on
 // refresh_tokens.token_hash and make refresh-token rotation ineffective.
-const generateTokens = (userId, tenantId, role) => {
+const generateTokens = (userId, tenantId, role, sessionVersion = 0) => {
   const accessToken = jwt.sign(
-    { userId, tenantId, role, type: 'user' },
+    { userId, tenantId, role, sessionVersion, type: 'user' },
     process.env.JWT_SECRET,
     {
       expiresIn: process.env.JWT_EXPIRES_IN || '15m',
@@ -28,7 +28,7 @@ const generateTokens = (userId, tenantId, role) => {
     }
   );
   const refreshToken = jwt.sign(
-    { userId, tenantId, type: 'refresh' },
+    { userId, tenantId, sessionVersion, type: 'refresh' },
     process.env.JWT_REFRESH_SECRET,
     {
       expiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
@@ -234,7 +234,7 @@ router.post(
     const { email, password } = req.body;
 
     const result = await pool.query(
-      `SELECT u.id, u.tenant_id, u.email, u.password_hash, u.full_name,
+      `SELECT u.id, u.tenant_id, u.email, u.session_version, u.password_hash, u.full_name,
               u.role, u.position, u.feature_access, u.is_active, u.created_at, u.branch_id, b.name AS branch_name,
               t.business_name, t.subscription_tier, t.subscription_status
        FROM users u
@@ -266,7 +266,7 @@ router.post(
     // Update last login
     await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
 
-    const { accessToken, refreshToken } = generateTokens(user.id, user.tenant_id, user.role);
+    const { accessToken, refreshToken } = generateTokens(user.id, user.tenant_id, user.role, user.session_version);
     await storeRefreshToken(user.id, refreshToken, req);
 
     res.json({
@@ -322,7 +322,7 @@ router.post(
 
     // Get user info
     const userResult = await pool.query(
-      'SELECT id, tenant_id, role FROM users WHERE id = $1',
+      'SELECT id, tenant_id, role, session_version FROM users WHERE id = $1',
       [decoded.userId]
     );
     if (userResult.rows.length === 0) {
@@ -331,10 +331,14 @@ router.post(
 
     const user = userResult.rows[0];
 
+    if ((decoded.sessionVersion ?? 0) !== user.session_version) {
+      return res.status(401).json({ error: 'Sign in again after account recovery.' });
+    }
+
     // Rotate: delete old, issue new
     await pool.query('DELETE FROM refresh_tokens WHERE token_hash = $1', [hash]);
     const { accessToken, refreshToken: newRefreshToken } = generateTokens(
-      user.id, user.tenant_id, user.role
+      user.id, user.tenant_id, user.role, user.session_version
     );
     await storeRefreshToken(user.id, newRefreshToken, req);
 
@@ -413,7 +417,7 @@ router.post(
 
       let mailed = { sent: false, reason: 'phone_chosen' };
       if (!byPhone) {
-        const { rawToken } = await createResetToken(user.id);
+        const { rawToken } = await createResetToken(user.id, 30, pool, user.email);
         mailed = await emailResetLink({ to: user.email, name: user.full_name, rawToken, validFor: '30 minutes' });
         if (process.env.NODE_ENV !== 'production') {
           console.log(`[Password Reset] ${user.email}: ${resetLink(rawToken)}`);

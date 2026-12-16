@@ -195,6 +195,8 @@ async function ensurePlatformSchema() {
     ON ai_usage_events(tenant_id, feature, created_at)
   `);
 
+  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0');
+
   // Inventory work has its own role. The old "staff" role is folded
   // into cashier (the least access), then ruled out for good.
   await pool.query(`UPDATE users SET role = 'cashier' WHERE role = 'staff'`);

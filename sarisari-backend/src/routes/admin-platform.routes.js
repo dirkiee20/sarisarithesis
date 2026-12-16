@@ -1,4 +1,5 @@
 const express = require('express');
+const { body, validationResult } = require('express-validator');
 const bcrypt = require('bcryptjs');
 const pool = require('../config/database');
 const { authenticateAdmin, limitSupportRole, requireAdminRole } = require('../middleware/auth.middleware');
@@ -57,6 +58,32 @@ for (const action of ['suspend', 'restore', 'archive', 'unarchive']) {
     })
   );
 }
+
+router.post(
+  '/subscribers/:tenantId/owner-password',
+  superOnly,
+  body('email').isString().bail().trim().isEmail().bail().normalizeEmail(),
+  asyncHandler(async (req, res) => {
+    if (!validationResult(req).isEmpty()) return res.status(422).json({ error: 'Enter a valid owner email.' });
+    const { adminPassword, newPassword, verificationNote, ownerId, email } = req.body;
+    if (typeof newPassword !== 'string' || checkPassword(newPassword) || Buffer.byteLength(newPassword) > 72) {
+      return res.status(422).json({ error: 'Use at least 10 characters with letters and numbers, up to 72 bytes.' });
+    }
+    if (typeof adminPassword !== 'string' || !adminPassword || adminPassword === newPassword) {
+      return res.status(422).json({ error: 'Enter your admin password and choose a different password for the owner.' });
+    }
+    const { rows: [admin] } = await pool.query(
+      "SELECT password_hash FROM platform_admins WHERE id=$1 AND is_active AND role='super_admin'", [req.admin.id]);
+    if (!admin || !(await bcrypt.compare(adminPassword, admin.password_hash))) {
+      return res.status(422).json({ error: 'Your admin password is incorrect.' });
+    }
+    const result = await subscribers.resetOwnerPassword(req.params.tenantId, req.admin, {
+      ownerId, email, verificationNote, hash: await bcrypt.hash(newPassword, 12),
+    });
+    res.locals.auditSummary = result.emailChanged ? 'Reset owner password and corrected email' : 'Reset owner password';
+    res.json(result);
+  })
+);
 
 router.post(
   '/subscribers/:tenantId/recovery-link',
@@ -158,7 +185,7 @@ router.post(
     if (user.rows.length === 0) {
       return res.status(404).json({ error: 'No active account uses this email.' });
     }
-    const { rawToken, expiresAt } = await createResetToken(user.rows[0].id, 24 * 60);
+    const { rawToken, expiresAt } = await createResetToken(user.rows[0].id, 24 * 60, pool, user.rows[0].email);
     await pool.query(
       `UPDATE support_requests SET status = 'in_progress', updated_at = NOW(), last_activity_at = NOW(),
          assigned_admin_id = COALESCE(assigned_admin_id, $2), assigned_at = COALESCE(assigned_at, NOW())

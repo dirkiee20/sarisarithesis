@@ -410,6 +410,7 @@ test('support admins can work tickets but not change stores; every change is log
   const sup = signedIn.data.token;
 
   const owner = await registerStore(api, 'Roles');
+  assert.equal((await api('POST', `/api/admin/subscribers/${owner.tenantId}/owner-password`, { token: sup, body: {} })).status, 403);
   assert.equal((await api('GET', `/api/admin/subscribers/${owner.tenantId}`, { token: sup })).status, 200);
   const suspend = await api('POST', `/api/admin/subscribers/${owner.tenantId}/suspend`, { token: sup, body: { reason: 'Testing roles' } });
   assert.equal(suspend.status, 403);

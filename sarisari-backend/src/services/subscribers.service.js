@@ -389,7 +389,7 @@ async function recoveryLink(tenantId, admin, body) {
   if (!o) throw httpError(404, 'This store has no owner account.');
   if (o.archived_at) throw httpError(409, 'The store is archived. Restore it first.');
   if (!o.is_active) throw httpError(409, 'The owner account is turned off.');
-  const { rawToken, expiresAt } = await createResetToken(o.id, 24 * 60);
+  const { rawToken, expiresAt } = await createResetToken(o.id, 24 * 60, pool, o.email);
   await logStatusEvent(pool, {
     tenantId,
     eventType: 'account_recovery',
@@ -409,7 +409,40 @@ async function recoveryLink(tenantId, admin, body) {
   };
 }
 
+async function resetOwnerPassword(tenantId, admin, { ownerId, email, verificationNote, hash }) {
+  const note = typeof verificationNote === 'string' ? verificationNote.trim() : '';
+  if (note.length < 15 || note.length > 1000) {
+    throw httpError(422, 'Describe how you verified the owner in 15 to 1000 characters.');
+  }
+  try {
+    return await inTransaction(async client => {
+      const tenant = await lockTenant(client, tenantId);
+      if (tenant.archived_at) throw httpError(409, 'Restore the archived store first.');
+      const { rows: [owner] } = await client.query(
+        "SELECT id, email, is_active FROM users WHERE tenant_id=$1 AND role='owner' FOR UPDATE", [tenantId]);
+      if (!owner || owner.id !== ownerId) throw httpError(409, 'Reload the store and verify its current owner.');
+      if (!owner.is_active) throw httpError(409, 'The owner account is turned off.');
+      const emailChanged = email !== owner.email;
+      await client.query(
+        `UPDATE users SET email=$2, password_hash=$3, session_version=session_version+1, updated_at=NOW()
+         WHERE id=$1`, [owner.id, email, hash]);
+      await client.query('UPDATE tenants SET owner_email=$2, updated_at=NOW() WHERE id=$1', [tenantId, email]);
+      await client.query('DELETE FROM refresh_tokens WHERE user_id=$1', [owner.id]);
+      await client.query('DELETE FROM password_reset_tokens WHERE user_id=$1 AND used_at IS NULL', [owner.id]);
+      await logStatusEvent(client, {
+        tenantId, eventType: 'account_recovery', actor: admin.email,
+        reason: `Owner password reset${emailChanged ? ' and email corrected' : ''}. Identity check: ${note}`,
+      });
+      return { email, emailChanged };
+    });
+  } catch (err) {
+    if (err.code === '23505') throw httpError(409, 'That email is already registered. No changes were made.');
+    throw err;
+  }
+}
+
 module.exports = {
+  resetOwnerPassword,
   STATUS_LABELS,
   STATUS_SQL,
   listSubscribers,

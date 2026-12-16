@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS users (
   tenant_id     UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   email         TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
+  session_version INTEGER NOT NULL DEFAULT 0,
   full_name     TEXT NOT NULL,
   role          TEXT NOT NULL DEFAULT 'cashier'
                 CHECK (role IN ('owner','manager','cashier','inventory')),

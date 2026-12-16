@@ -4,17 +4,23 @@ const pool = require('../config/database');
 // Creates a one-time password reset token for a user. Only the SHA-256 hash
 // is stored; the raw token is returned once so it can be put in a link.
 // Any earlier unused token for the same user stops working.
-async function createResetToken(userId, ttlMinutes = 30, db = pool) {
+async function createResetToken(userId, ttlMinutes = 30, db = pool, expectedEmail = null) {
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   const expiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
   await db.query('DELETE FROM password_reset_tokens WHERE user_id = $1 AND used_at IS NULL', [userId]);
-  await db.query(
+  // Serialize issuance against manual email correction. A request started
+  // before recovery must never create a usable link for the old inbox.
+  const issued = await db.query(
     `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-     VALUES ($1, $2, $3)`,
-    [userId, tokenHash, expiresAt]
+     SELECT id, $2, $3 FROM users
+     WHERE id=$1 AND ($4::text IS NULL OR email=$4) FOR SHARE`,
+    [userId, tokenHash, expiresAt, expectedEmail]
   );
+  if (!issued.rowCount) {
+    throw Object.assign(new Error('The account changed. Verify the current email and try again.'), { status: 409 });
+  }
   return { rawToken, expiresAt };
 }
 

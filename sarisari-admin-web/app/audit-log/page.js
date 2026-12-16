@@ -30,6 +30,7 @@ const ACTION_LABELS = {
   'subscriber.restored': 'Restored a store',
   'subscriber.archived': 'Archived a store',
   'subscriber.unarchived': 'Restored an archived store',
+  'subscriber.owner_password_reset': 'Reset an owner password directly',
   'subscriber.recovery_link_created': 'Created an account recovery link',
   'subscriber.transfer_requested': 'Started an ownership transfer',
   'subscriber.transfer_cancelled': 'Cancelled an ownership transfer',

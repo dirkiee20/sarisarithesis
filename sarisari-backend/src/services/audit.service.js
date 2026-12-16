@@ -81,6 +81,7 @@ const ACTIONS = [
   [/^\/subscribers\/([^/]+)\/restore$/, 'subscriber.restored', 'tenant'],
   [/^\/subscribers\/([^/]+)\/archive$/, 'subscriber.archived', 'tenant'],
   [/^\/subscribers\/([^/]+)\/unarchive$/, 'subscriber.unarchived', 'tenant'],
+  [/^\/subscribers\/([^/]+)\/owner-password$/, 'subscriber.owner_password_reset', 'tenant'],
   [/^\/subscribers\/([^/]+)\/recovery-link$/, 'subscriber.recovery_link_created', 'tenant'],
   [/^\/subscribers\/([^/]+)\/transfers$/, 'subscriber.transfer_requested', 'tenant'],
   [/^\/transfers\/([^/]+)\/cancel$/, 'subscriber.transfer_cancelled', 'ownership_transfer'],

@@ -152,7 +152,7 @@ export default function StoreAccount({ data, onChanged }) {
       {dialog === 'details' && (
         <StoreDetailsModal tenant={tenant} onClose={() => setDialog(null)} onSaved={() => onChanged()} />
       )}
-      {dialog === 'recovery' && <RecoveryModal id={id} owner={owner} onClose={() => setDialog(null)} />}
+      {dialog === 'recovery' && <RecoveryModal id={id} owner={owner} canManage={canManage} onDone={done} onClose={() => setDialog(null)} />}
       {dialog === 'transfer' && (
         <TransferModal
           id={id}
@@ -283,7 +283,12 @@ export function Activity({ data }) {
   );
 }
 
-function RecoveryModal({ id, owner, onClose }) {
+function RecoveryModal({ id, owner, canManage, onDone, onClose }) {
+  const [manual, setManual] = useState(false);
+  const [email, setEmail] = useState(owner?.email || '');
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [note, setNote] = useState('');
   const [link, setLink] = useState(null);
   const [error, setError] = useState('');
@@ -294,8 +299,17 @@ function RecoveryModal({ id, owner, onClose }) {
     setBusy(true);
     setError('');
     try {
+      if (manual) {
+        const result = await api.subscriberAction(id, 'owner-password', {
+          ownerId: owner.id, email: email.trim(), newPassword: password,
+          adminPassword, verificationNote: note.trim(),
+        });
+        onDone(`Password updated for ${result.email}. Previous sessions and reset links have been revoked. No email was sent.`);
+        return;
+      }
       setLink(await api.subscriberAction(id, 'recovery-link', { verificationNote: note }));
     } catch (err) {
+      setAdminPassword('');
       setError(err.message);
     } finally {
       setBusy(false);
@@ -344,28 +358,76 @@ function RecoveryModal({ id, owner, onClose }) {
   return (
     <Modal
       title="Account recovery"
-      onClose={onClose}
+      onClose={busy ? undefined : onClose}
       actions={
         <>
-          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary" disabled={note.trim().length < 15 || busy} onClick={create}>
-            Create reset link
+          <button className="btn btn-ghost" disabled={busy} onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={note.trim().length < 15 || busy ||
+            (manual && (!adminPassword || !email.trim() || password.length < 10 || confirmation !== password))}
+            onClick={create}>
+            {busy ? 'Working…' : manual ? 'Set owner password' : 'Create reset link'}
           </button>
         </>
       }
     >
-      <p className="muted" style={{ marginBottom: 12 }}>
+      {canManage && owner?.id && (
+        <div className="form-group">
+          <label className="form-label" htmlFor="recovery-method">Recovery method</label>
+          <select className="form-select" id="recovery-method" disabled={busy}
+            value={manual ? 'manual' : 'link'} onChange={event => {
+              setManual(event.target.value === 'manual');
+              setPassword('');
+              setConfirmation('');
+              setAdminPassword('');
+              setError('');
+            }}>
+            <option value="link">Email a reset link</option>
+            <option value="manual">Set password directly without email</option>
+          </select>
+        </div>
+      )}
+      {manual ? (
+        <>
+          <p className="muted" style={{ marginBottom: 12 }}>
+            Verify {owner.full_name} independently before continuing. The current sign-in is <strong>{owner.email}</strong>.
+            Saving ends existing sessions and cancels unused reset links. No email will be sent.
+          </p>
+          <div className="form-group">
+            <label className="form-label" htmlFor="recovery-email">Owner sign-in and store email</label>
+            <input className="form-input" id="recovery-email" type="email" disabled={busy} autoComplete="off"
+              value={email} onChange={event => setEmail(event.target.value)} />
+            <p className="form-hint">Correct any typo here. Future recovery emails will go to this address.</p>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="owner-new">New owner password</label>
+            <input className="form-input" id="owner-new" type="password" autoComplete="new-password"
+              value={password} disabled={busy} onChange={event => setPassword(event.target.value)} />
+            <p className="form-hint">Use at least 10 characters with letters and numbers. Ask the owner to change it after signing in.</p>
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="owner-confirm">Confirm new owner password</label>
+            <input className="form-input" id="owner-confirm" type="password" autoComplete="new-password"
+              value={confirmation} disabled={busy} onChange={event => setConfirmation(event.target.value)} />
+            {confirmation && confirmation !== password && <p role="alert">Passwords do not match.</p>}
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="admin-current">Your admin password</label>
+            <input className="form-input" id="admin-current" type="password" autoComplete="current-password"
+              value={adminPassword} disabled={busy} onChange={event => setAdminPassword(event.target.value)} />
+          </div>
+        </>
+      ) : <p className="muted" style={{ marginBottom: 12 }}>
         Creates a one-time link for {owner?.full_name || 'the owner'} to set a new password, for the email on file ({owner?.email}).
         When email is set up, the link is emailed there directly.
         First confirm it is really the owner, and write down how.
-      </p>
+      </p>}
       <div className="form-group">
-        <label className="form-label">How you verified the owner</label>
-        <textarea
+        <label className="form-label" htmlFor="recovery-note">How you verified the owner</label>
+        <textarea id="recovery-note" disabled={busy} maxLength={1000}
           className="form-input"
           rows={3}
           value={note}
-          placeholder="e.g. Called the number on the account; they confirmed the business permit number and last payment reference."
+          placeholder="Describe the check in at least 15 characters. Leave out passwords and private identifiers."
           onChange={(event) => setNote(event.target.value)}
         />
       </div>

@@ -102,6 +102,7 @@ const authLimiter = rateLimit({
 app.use('/api/', generalLimiter);
 app.use('/api/auth/', authLimiter);
 app.use('/api/admin/auth/', authLimiter);
+app.post('/api/admin/subscribers/:tenantId/owner-password', authLimiter);
 
 app.get('/health', async (_req, res) => {
   const db = await monitor.checkDatabase();
