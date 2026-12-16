@@ -132,9 +132,11 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: HelpCenterScreen()));
       expect(find.text('How do I sell something?'), findsOneWidget);
       await tester.enterText(find.byKey(const Key('help-search')), 'credit limit');
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('What is a credit limit?'), findsOneWidget);
       expect(find.text('How do I sell something?'), findsNothing);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
     });
   });
 }

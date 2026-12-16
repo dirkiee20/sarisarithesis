@@ -1,3 +1,6 @@
+import '../../core/staff_role.dart';
+import '../../core/pos_rules.dart';
+import '../../data/database/database_helper.dart';
 // ignore_for_file: unused_element, unused_local_variable
 
 import 'package:flutter/material.dart';
@@ -59,6 +62,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   void initState() {
     super.initState();
+    PosRules.revision.addListener(_rulesChanged);
+    StaffRole.revision.addListener(_rulesChanged);
+    _loadPricing();
     // Initialize cart items from arguments if provided
     // The same list as the Products tab, so items removed here leave its cart too.
     if (widget.cartItems != null) {
@@ -74,8 +80,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
+  void _rulesChanged() {
+    setState(() {
+      _offer = null;
+      _paymentAmount = null;
+      _paymentController.clear();
+    });
+    _loadPricing();
+  }
+
   @override
   void dispose() {
+    PosRules.revision.removeListener(_rulesChanged);
+    StaffRole.revision.removeListener(_rulesChanged);
     _paymentController.dispose();
     super.dispose();
   }
@@ -128,14 +145,50 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     HapticFeedback.mediumImpact();
   }
 
-  double get _cartTotal {
-    double total = 0;
-    for (final item in _cartItems) {
-      final product = item['productModel'] as ProductModel;
-      final quantity = item['quantity'] as int;
-      total += product.sellingPrice * quantity;
-    }
-    return total;
+  Offer? _offer;
+  Map<int,Map> _taxes={};
+  Future<void> _loadPricing()async{
+    try{
+      final db=await DatabaseHelper.instance.database;
+      final rows=await db.query('products',columns:['id','tax_mode','benefit_eligible']);
+      if(mounted)setState(()=>_taxes={for(final r in rows)r['id'] as int:r});
+    }catch(e){debugPrint('Product tax lookup failed: $e');}
+  }
+  PriceLine _line(int? id,double price,int count){
+    final tax=_taxes[id];
+    return PriceLine((price*100).round()*count,eligible:tax?['benefit_eligible']==1,
+      standard:(tax?['tax_mode']??'standard')=='standard');
+  }
+  List<PriceLine> get _cartLines=>_cartItems.map((item){
+    final p=item['productModel'] as ProductModel;
+    return _line(p.id,p.sellingPrice,item['quantity'] as int);
+  }).toList();
+  double get _cartTotal=>Ticket(_cartLines,_offer,PosRules.vat).total/100;
+  Widget _discountPicker(List<PriceLine> lines){
+    if(!StaffRole.allows('discounts') || PosRules.offers.isEmpty)return const SizedBox.shrink();
+    final ticket=Ticket(lines,_offer,PosRules.vat);
+    return Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Column(children:[
+      DropdownButtonFormField<String>(
+        isExpanded:true,decoration:const InputDecoration(labelText:'Discount or promotion'),
+        value:_offer?.name??'',
+        items:[const DropdownMenuItem(value:'',child:Text('No discount')),
+          for(final r in PosRules.offers) DropdownMenuItem(value:r.name,
+            enabled:!r.benefit||lines.any((l)=>l.eligible),
+            child:Text(r.label,overflow:TextOverflow.ellipsis))],
+        onChanged:_isProcessing?null:(name)async{
+          final offer=PosRules.offers.where((r)=>r.name==name).firstOrNull;
+          if(offer?.benefit==true){
+            final verified=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+              title:Text(offer!.name),content:const Text('Confirm valid ID and eligibility. Only marked products qualify. Separate any items for other buyers before checkout.'),
+              actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),
+                FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Verified'))]));
+            if(!mounted)return;
+            if(!StaffRole.allows('discounts') || !PosRules.offers.any((r)=>r.label==offer!.label) || verified!=true){setState(()=>_offer=null);return;}
+          }
+          setState((){_offer=offer;_paymentController.clear();_paymentAmount=null;});
+        },key:ValueKey(_offer?.name??'no-offer')),
+      if(_offer!=null)Text('Discount ₱${(ticket.discount/100).toStringAsFixed(2)} · VAT removed ₱${(ticket.relief/100).toStringAsFixed(2)}'),
+    ]));
   }
 
   Future<Map<String, dynamic>?> _showPaymentDialog(double totalAmount) async {
@@ -499,6 +552,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       // Create transaction with payment data (this will decrease stock automatically)
       final saleId = await _transactionService.createTransaction(
         transactionItems,
+        offer:_offer,expectedCents:(_cartTotal*100).round(),
         paymentMethod: _selectedPaymentMethod!,
         paymentAmount: _paymentAmount ?? 0,
         customerName: _selectedPaymentMethod == 'credit'
@@ -569,13 +623,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
-  double get _singleProductTotal {
-    if (widget.product == null) return 0.0;
+  double get _singleProductTotal=>Ticket(_singleLines,_offer,PosRules.vat).total/100;
+  List<PriceLine> get _singleLines {
+    if (widget.product == null) return [];
     final price = double.tryParse(
             (widget.product!["sellingPrice"] as String?)?.replaceAll('₱', '') ??
                 '0') ??
         0.0;
-    return price * _singleProductQuantity;
+    return [_line(widget.product!['id'] as int?,price,_singleProductQuantity)];
   }
 
   Future<void> _completeSingleProductPurchase() async {
@@ -632,6 +687,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       final saleId = await _transactionService.createTransaction(
         transactionItems,
+        offer:_offer,expectedCents:(_singleProductTotal*100).round(),
         paymentMethod: _selectedPaymentMethod!,
         paymentAmount: _paymentAmount ?? 0,
         customerName: _selectedPaymentMethod == 'credit'
@@ -869,7 +925,7 @@ Widget _paymentChip(String label, String value) {
                     );
                   }),
                 ),
-              // Credit asks for the customer under Payment Details instead.
+              _discountPicker(_cartLines),
               if (_selectedPaymentMethod != 'credit') ...[
               const SizedBox(height: 10),
               Container(
@@ -1579,6 +1635,7 @@ Widget _paymentChip(String label, String value) {
 
             const SizedBox(height: 16),
 
+            _discountPicker(_singleLines),
             // Customer Details Section (Optional). Credit asks for the
             // customer under Payment Details instead.
             if (_selectedPaymentMethod != 'credit') ...[

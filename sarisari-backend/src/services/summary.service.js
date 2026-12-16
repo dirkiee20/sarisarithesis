@@ -395,7 +395,7 @@ const SUMMARY_TOTALS_SQL = `
     COALESCE(SUM(gcash_sales), 0)::float AS gcash_sales,
     COALESCE(SUM(credit_sales), 0)::float AS credit_sales,
     COALESCE(SUM(other_payment_sales), 0)::float AS other_payment_sales,
-    COUNT(DISTINCT cashier_key)::int AS reporting_cashiers,
+    COUNT(DISTINCT COALESCE(cashier_user_id::text, cashier_key))::int AS reporting_cashiers,
     COUNT(*)::int AS summary_count,
     MAX(received_at) AS latest_summary_at
 `;

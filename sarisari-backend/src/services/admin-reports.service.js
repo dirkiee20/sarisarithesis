@@ -155,7 +155,7 @@ async function salesByTenant(startDate, endDate, tenantId = null) {
        t.id, t.business_name, t.owner_email, t.subscription_tier,
        t.subscription_status, t.tin, t.tax_type, t.rdo_code,
        COALESCE(s.transaction_count, 0)::int AS transaction_count,
-       COALESCE(s.revenue, 0)::float AS revenue,
+       COALESCE(s.revenue, 0)::float AS revenue, COALESCE(s.excluded,0)::float AS vat_excluded,
        COALESCE(s.gross_profit, 0)::float AS gross_profit,
        (COALESCE(s.cashier_expenses, 0) + COALESCE(e.manual_expenses, 0))::float AS expenses
      FROM tenants t
@@ -163,6 +163,8 @@ async function salesByTenant(startDate, endDate, tenantId = null) {
        SELECT tenant_id,
               SUM(transaction_count) AS transaction_count,
               SUM(net_revenue) AS revenue,
+              SUM(CASE WHEN jsonb_typeof(metadata->'vatExcluded')='number'
+                THEN LEAST(net_revenue, GREATEST(0,(metadata->>'vatExcluded')::numeric)) ELSE 0 END) AS excluded,
               SUM(gross_profit) AS gross_profit,
               SUM(expense_total) AS cashier_expenses
        FROM cashier_daily_summaries
@@ -199,7 +201,7 @@ async function taxEstimates(startDate, endDate, tenantId = null) {
       ...row,
       tax: estimateTax({
         taxType: row.tax_type,
-        grossSales: row.revenue,
+        grossSales: row.revenue, vatExcluded: row.vat_excluded,
         salesBeforePeriodThisYear: before.get(row.id) || 0,
         settings,
       }),

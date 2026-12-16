@@ -249,7 +249,7 @@ async function saveTaxProfile(tenantId, input, db = pool) {
  * `salesBeforePeriodThisYear` is needed for the 8% option's ₱250,000
  * yearly exemption.
  */
-function estimateTax({ taxType, grossSales, salesBeforePeriodThisYear = 0, settings }) {
+function estimateTax({ taxType, grossSales, vatExcluded = 0, salesBeforePeriodThisYear = 0, settings }) {
   const sales = Number(grossSales) || 0;
   const type = TAX_TYPES[taxType] ? taxType : 'non_vat';
   const yearToDate = (Number(salesBeforePeriodThisYear) || 0) + sales;
@@ -258,9 +258,10 @@ function estimateTax({ taxType, grossSales, salesBeforePeriodThisYear = 0, setti
   let basis;
 
   if (type === 'vat') {
-    taxableBase = sales / (1 + settings.vatRate / 100);
-    estimatedTax = sales - taxableBase;
-    basis = `${settings.vatRate}/${100 + settings.vatRate} of VAT-inclusive gross sales (output VAT, before input VAT credits)`;
+    const taxable = Math.max(0, sales - vatExcluded);
+    taxableBase = taxable / (1 + settings.vatRate / 100);
+    estimatedTax = taxable - taxableBase;
+    basis = `${settings.vatRate}/${100 + settings.vatRate} of VAT-inclusive taxable sales (output VAT, before input VAT credits)`;
   } else if (type === 'eight_percent') {
     const exemption = settings.eightPercentExemption;
     const taxableBefore = Math.max(0, (Number(salesBeforePeriodThisYear) || 0) - exemption);

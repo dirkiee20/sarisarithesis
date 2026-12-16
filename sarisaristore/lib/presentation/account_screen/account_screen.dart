@@ -418,7 +418,7 @@ class _AccountScreenState extends State<AccountScreen> {
                               ),
                               _ActionTile(
                                 icon: Icons.point_of_sale_outlined,
-                                label: StaffRole.isCashier ? 'My sales and receipts' : 'Sales and receipts',
+                                label: !StaffRole.allows('reports') ? 'My sales and receipts' : 'Sales and receipts',
                                 onTap: () => Navigator.pushNamed(context, AppRoutes.sales),
                               ),
                               _InfoTile(
@@ -443,36 +443,36 @@ class _AccountScreenState extends State<AccountScreen> {
                   ),
 
                   // ── Manager tools (managers and the owner) ──────
-                  if (StaffRole.canManage)
+                  if (StaffRole.canManage || ['products','expenses','stock','reports'].any(StaffRole.allows))
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(4.w, 1.5.h, 4.w, 0),
                         child: _SectionCard(
                           key: const Key('manager-section'),
-                          title: 'Manager',
+                          title: 'Staff tools',
                           children: [
-                            _ActionTile(
+                            if(StaffRole.canManage) _ActionTile(
                               icon: Icons.groups_outlined,
                               label: 'Branch shifts',
                               iconColor: const Color(0xFF4F46E5),
                               onTap: () => Navigator.pushNamed(context, AppRoutes.branchShifts),
                             ),
-                            _ActionTile(
+                            if(StaffRole.allows('reports')) _ActionTile(
                               icon: Icons.analytics_outlined,
                               label: 'Analytics and reports',
                               onTap: () => Navigator.pushReplacementNamed(context, AppRoutes.analyticsTab),
                             ),
-                            _ActionTile(
+                            if(StaffRole.allows('stock')) _ActionTile(
                               icon: Icons.warehouse_outlined,
                               label: 'Stock and restocking',
                               onTap: () => Navigator.pushReplacementNamed(context, AppRoutes.stockManagementTab),
                             ),
-                            _ActionTile(
+                            if(StaffRole.allows('products')) _ActionTile(
                               icon: Icons.add_box_outlined,
                               label: 'Add a product',
                               onTap: () => Navigator.pushNamed(context, AppRoutes.addProduct),
                             ),
-                            _ActionTile(
+                            if(StaffRole.allows('expenses')) _ActionTile(
                               icon: Icons.receipt_long_outlined,
                               label: 'Expenses',
                               onTap: () => Navigator.pushNamed(context, AppRoutes.expenses),

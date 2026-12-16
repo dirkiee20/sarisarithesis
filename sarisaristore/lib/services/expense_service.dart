@@ -1,3 +1,4 @@
+import '../core/staff_role.dart';
 import 'dart:async';
 
 import '../data/repositories/expense_repository.dart';
@@ -14,6 +15,7 @@ class ExpenseService {
 
   /// Create a new expense
   Future<int> createExpense(ExpenseModel expense) async {
+    StaffRole.require('expenses');
     // Validate expense data
     if (expense.category.isEmpty) {
       throw Exception('Expense category is required');
@@ -76,6 +78,7 @@ class ExpenseService {
 
   /// Update expense
   Future<int> updateExpense(ExpenseModel expense) async {
+    StaffRole.require('expenses');
     if (expense.id == null) {
       throw Exception('Expense ID is required for update');
     }
@@ -95,6 +98,7 @@ class ExpenseService {
 
   /// Delete expense
   Future<int> deleteExpense(int id) async {
+    StaffRole.require('expenses');
     final expense = await _expenseRepository.getExpenseById(id);
     final result = await _expenseRepository.deleteExpense(id);
     unawaited(_syncForDate(expense?.expenseDate ?? DateTime.now()));

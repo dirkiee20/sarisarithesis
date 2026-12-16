@@ -1,3 +1,4 @@
+import 'pos_settings.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -140,6 +141,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.transparent,
         actions: [
+          IconButton(tooltip:'Discounts & receipts',icon:const Icon(Icons.local_offer_outlined),
+            onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const PosSettingsScreen()))),
           IconButton(
             tooltip: 'Refresh products',
             icon: const Icon(Icons.refresh),

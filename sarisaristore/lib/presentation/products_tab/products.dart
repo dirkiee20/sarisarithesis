@@ -462,7 +462,7 @@ class _ProductsTabState extends State<ProductsTab>
                             )
                           : EmptyStateWidget(
                               title: 'No products yet',
-                              subtitle: StaffRole.canManage
+                              subtitle: StaffRole.allows('products')
                                   ? 'Tap + to add your first product.'
                                   : 'Your manager or the store owner adds the products.',
                             )
@@ -479,14 +479,14 @@ class _ProductsTabState extends State<ProductsTab>
                                 product: product,
                                 onTap: () => _openDetails(product),
                                 // Changing products and stock is for managers and the owner.
-                                onEdit: StaffRole.canManage ? () => _editProduct(product) : null,
+                                onEdit: StaffRole.allows('products') ? () => _editProduct(product) : null,
                                 // With synced branches, a manager removes a product from
                                 // their own branch only; the owner chooses this branch or
                                 // every branch.
                                 onDelete: _canDeleteEverywhere ? () => _deleteProduct(product) : null,
                                 onRemoveFromBranch: _canRemoveFromBranch ? () => _removeFromBranch(product) : null,
-                                onStockUpdate: StaffRole.canManage ? () => _updateStock(product) : null,
-                                showMargin: StaffRole.canManage,
+                                onStockUpdate: StaffRole.allows('stock') ? () => _updateStock(product) : null,
+                                showMargin: StaffRole.allows('reports') || StaffRole.allows('products'),
                                 onAddToCart: () => _addToCart(product),
                                 onRemoveFromCart: () => _removeOneFromCart(product),
                                 isInCart: _isInCart(productId),
@@ -533,7 +533,7 @@ class _ProductsTabState extends State<ProductsTab>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            if (!StaffRole.canManage)
+            if (!StaffRole.allows('products'))
               const SizedBox.shrink()
             else
             FloatingActionButton(
@@ -650,7 +650,7 @@ class _ProductsTabState extends State<ProductsTab>
               SnackBar(
                 content: Text('Product not found for barcode: $scannedBarcode'),
                 backgroundColor: AppTheme.warningLight,
-                action: !StaffRole.canManage ? null : SnackBarAction(
+                action: !StaffRole.allows('products') ? null : SnackBarAction(
                   label: 'Add Product',
                   textColor: Colors.white,
                   onPressed: () {
@@ -730,7 +730,7 @@ class _ProductsTabState extends State<ProductsTab>
                   size: 24,
                 ),
               ),
-              if (StaffRole.canManage)
+              if (StaffRole.allows('products'))
               CheckboxListTile(
                 value: _showHighProfit,
                 onChanged: (value) {
@@ -821,8 +821,8 @@ class _ProductsTabState extends State<ProductsTab>
   }
 
   bool get _branchesSync => LiveSyncService.instance.running;
-  bool get _canRemoveFromBranch => StaffRole.canManage && _branchesSync;
-  bool get _canDeleteEverywhere => StaffRole.isOwner || (StaffRole.isManager && !_branchesSync);
+  bool get _canRemoveFromBranch => StaffRole.allows('products') && _branchesSync;
+  bool get _canDeleteEverywhere => StaffRole.isOwner || (StaffRole.allows('products') && !_branchesSync);
 
   Future<void> _removeFromBranch(Map<String, dynamic> product) async {
     final productId = product["id"] as int?;

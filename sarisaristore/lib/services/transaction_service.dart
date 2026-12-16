@@ -1,3 +1,4 @@
+import '../core/pos_rules.dart';
 import 'dart:async';
 
 import '../data/repositories/transaction_repository.dart';
@@ -16,6 +17,7 @@ class TransactionService {
   /// Create a new transaction with items
   Future<int> createTransaction(
     List<Map<String, dynamic>> items, {
+    Offer? offer, int? expectedCents,
     String? notes,
     String? paymentMethod,
     double? paymentAmount,
@@ -72,7 +74,7 @@ class TransactionService {
     final transactionId = await _transactionRepository.createTransaction(
       transaction,
       transactionItems,
-      live: live,
+      live: live, offer:offer,expectedCents:expectedCents,
       shiftId: shift.id,
       approveSale: shift.isManagerShift ? (ids) => shifts.approveManagerSale(shift, ids) : null,
       customerId: customerId,

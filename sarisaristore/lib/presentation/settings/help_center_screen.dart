@@ -98,7 +98,7 @@ class _ArticleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-      child: ExpansionTile(
+      child: Material(type:MaterialType.transparency,child: ExpansionTile(
         // A new key when searching starts or stops, so the open state follows.
         key: PageStorageKey('${article.question}-$initiallyExpanded'),
         initiallyExpanded: initiallyExpanded,
@@ -111,7 +111,7 @@ class _ArticleTile extends StatelessWidget {
         children: [
           Text(article.answer, style: GoogleFonts.inter(fontSize: 13, color: const Color(0xFF475569), height: 1.45)),
         ],
-      ),
+      )),
     );
   }
 }

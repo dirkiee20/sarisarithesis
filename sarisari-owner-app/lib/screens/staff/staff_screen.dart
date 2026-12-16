@@ -1,3 +1,4 @@
+import 'staff_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -147,7 +148,16 @@ class _StaffScreenState extends State<StaffScreen> {
       backgroundColor: Colors.white,
       builder: (context) => _StaffActionsSheet(staff: staff, branches: branches),
     );
-    if (action == null) return;
+    if (action == null || !mounted) return;
+    if(action.access){
+      final saved=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>StaffAccessScreen(staff)));
+      if(saved==true && mounted)await _loadStaff();
+      return;
+    }
+    if(action.activity){
+      await Navigator.push(context,MaterialPageRoute(builder:(_)=>ActivityScreen(staff:staff)));
+      return;
+    }
     if (action.resetPassword) return _resetPassword(staff);
     try {
       await _dataService.updateStaff(
@@ -207,6 +217,12 @@ class _StaffScreenState extends State<StaffScreen> {
           child: Container(height: 1, color: OwnerTheme.border),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: 'Activity log',
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const ActivityScreen())),
+          ),
           IconButton(
             key: const Key('staff-compare-roles'),
             tooltip: 'Cashier and manager',
@@ -328,7 +344,8 @@ class _StaffScreenState extends State<StaffScreen> {
 }
 
 class _StaffAction {
-  const _StaffAction({this.branch, this.setActive, this.resetPassword = false});
+  final bool access,activity;
+  const _StaffAction({this.access=false,this.activity=false,this.branch, this.setActive, this.resetPassword = false});
   final OwnerBranch? branch;
   final bool? setActive;
   final bool resetPassword;
@@ -353,6 +370,10 @@ class _StaffActionsSheet extends StatelessWidget {
           Text('${staff['role']} · ${staff['branchName']}',
               style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary)),
           const SizedBox(height: 14),
+          if(staff['access'] is Map) ListTile(leading:const Icon(Icons.tune),title:const Text('Feature access'),
+            onTap:()=>Navigator.pop(context,const _StaffAction(access:true))),
+          ListTile(leading:const Icon(Icons.history),title:const Text('Activity log'),
+            onTap:()=>Navigator.pop(context,const _StaffAction(activity:true))),
           if (others.isNotEmpty) ...[
             Text('Move to another branch',
                 style: GoogleFonts.inter(

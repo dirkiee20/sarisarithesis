@@ -52,6 +52,14 @@ async function ensureStockRow(db, tenantId, branchId, productId, initialStock) {
 function productInput(body, { partial = false } = {}) {
   const out = {};
   const has = (k) => body[k] !== undefined;
+  if (has('taxMode')) {
+    if (!['standard','exempt','zero'].includes(body.taxMode)) throw httpError(422, 'Invalid product tax treatment.');
+    out.taxMode = body.taxMode;
+  }
+  if (has('benefitEligible')) {
+    if (typeof body.benefitEligible !== 'boolean') throw httpError(422, 'Invalid discount eligibility.');
+    out.benefitEligible = body.benefitEligible;
+  }
   if (!partial || has('name')) {
     out.name = text(body.name, 120);
     if (!out.name) throw httpError(422, 'Product name is required.');
@@ -286,10 +294,10 @@ async function createProduct(actor, input, lines) {
     await client.query('BEGIN');
     await client.query(
       `INSERT INTO live_products
-         (id, tenant_id, name, category, barcode, description, cost_price, selling_price, is_deleted, updated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, $9)`,
+         (id, tenant_id, name, category, barcode, description, cost_price, selling_price, is_deleted, updated_by, tax_mode, benefit_eligible)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, $9, $10, $11)`,
       [id, actor.tenantId, input.name, input.category, input.barcode, input.description,
-        input.costPrice, input.sellingPrice, actor.userId || null]
+        input.costPrice, input.sellingPrice, actor.userId || null, input.taxMode ?? 'standard', input.benefitEligible ?? false]
     );
     for (const { branchId, quantity } of lines) {
       await ensureStockRow(client, actor.tenantId, branchId, id, 0);
@@ -310,7 +318,7 @@ async function createProduct(actor, input, lines) {
 async function ownerProduct(tenantId, productId) {
   const result = await pool.query(
     `SELECT p.id, p.name, p.category, p.barcode, p.description, p.is_deleted,
-            p.cost_price::float, p.selling_price::float,
+            p.cost_price::float, p.selling_price::float, p.tax_mode, p.benefit_eligible,
             p.image_updated_at,
             COALESCE(SUM(bs.stock), 0)::int AS stock,
             COALESCE(JSON_AGG(JSON_BUILD_OBJECT('branchId', b.id, 'branchName', b.name, 'isActive', b.is_active, 'stock', bs.stock,
@@ -445,11 +453,11 @@ async function updateProduct(tenantId, productId, body, { userId = null, adminId
       await db.query(
         `UPDATE live_products SET
            name = $3, category = $4, barcode = $5, description = $6,
-           cost_price = $7, selling_price = $8, updated_by = $9,
+           cost_price = $7, selling_price = $8, updated_by = $9, tax_mode=COALESCE($10,tax_mode), benefit_eligible=COALESCE($11,benefit_eligible),
            updated_at = NOW(), seq = nextval('live_change_seq')
          WHERE id = $1 AND tenant_id = $2`,
         [productId, tenantId, merged.name, merged.category, merged.barcode, merged.description,
-          merged.costPrice, merged.sellingPrice, userId]
+          merged.costPrice, merged.sellingPrice, userId, input.taxMode, input.benefitEligible]
       );
       if (resetPrices) {
         await resetBranchPrices(db, { tenantId, userId, adminId, name: actorName }, productId, merged.sellingPrice);

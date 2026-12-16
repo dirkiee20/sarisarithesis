@@ -341,7 +341,7 @@ class _StockManagementTabState extends State<StockManagementTab>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            if (viewOnly) const Spacer() else
+            if (!StaffRole.allows('products')) const Spacer() else
             ScaleTransition(
               scale: _fabAnimation,
               child: FloatingActionButton.extended(
@@ -406,7 +406,7 @@ class _StockManagementTabState extends State<StockManagementTab>
   }
 
   /// Cashiers see stock levels but can't change them.
-  bool get viewOnly => StaffRole.isCashier;
+  bool get viewOnly => !StaffRole.allows('stock');
 
   List<ProductModel> _getFilteredProducts() {
     List<ProductModel> filtered = List.from(_products);
@@ -1159,7 +1159,7 @@ class _StockManagementTabState extends State<StockManagementTab>
             Text(
               filtering
                   ? 'Try a different search or filter.'
-                  : viewOnly
+                  : !StaffRole.allows('products')
                       ? 'Your manager or the owner adds products.'
                       : 'Tap Add Product to start your inventory.',
               style: GoogleFonts.inter(

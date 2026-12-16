@@ -10,6 +10,7 @@ import '../../widgets/custom_bottom_bar.dart';
 import '../../widgets/custom_icon_widget.dart';
 import '../../widgets/report_preview.dart';
 import '../../services/analytics_service.dart';
+import '../../services/analytics_snapshot.dart';
 import '../../services/file_service.dart';
 import '../../services/product_service.dart';
 import '../../services/summary_sync_service.dart';
@@ -35,7 +36,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
 
   /// A cashier sees today's sales only: revenue, payments, a sales trend and
   /// top products. No profit, expenses or other days.
-  bool get _cashier => StaffRole.isCashier;
+  bool get _cashier => !StaffRole.allows('reports');
   List<String> get _periods =>
       _cashier ? const ['Today'] : const ['Today', 'Week', 'Month', 'Year', 'Custom'];
 
@@ -44,6 +45,8 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   final AnalyticsService _analyticsService = AnalyticsService();
   final SummarySyncService _summarySyncService = SummarySyncService();
   bool _isLoading = true;
+  bool _loadFailed = false;
+  late AnalyticsSnapshot _snapshot;
 
   // Real data
   List<Map<String, dynamic>> _metrics = [];
@@ -62,6 +65,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   Future<void> _loadAnalyticsData() async {
     setState(() {
       _isLoading = true;
+      _loadFailed = false;
     });
 
     try {
@@ -71,54 +75,36 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         _isLoading = false;
       });
     } catch (e) {
-      // Show error message
+      debugPrint('Analytics failed: $e');
       if (!mounted) return;
       setState(() {
         _isLoading = false;
+        _loadFailed = true;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to load analytics data: $e'),
-          backgroundColor: const Color(0xFFE74C3C),
-        ),
-      );
     }
   }
 
   Future<void> _loadRealAnalyticsData() async {
-    await _summarySyncService.syncToday(daysToSync: _syncDaysForPeriod());
-
     if (_cashier) _selectedPeriod = 'Today';
     final cashier = _cashier;
-    final revenue =
-        await _analyticsService.getRevenueForPeriod(_selectedPeriod);
-    final transactionCount =
-        await _analyticsService.getTransactionCountForPeriod(_selectedPeriod);
-    final profit = cashier ? 0.0 : await _analyticsService.getProfitForPeriod(_selectedPeriod);
-    final expenses = cashier
-        ? 0.0
-        : await _analyticsService.getExpensesForPeriod(_selectedPeriod);
-    final netIncome = cashier
-        ? 0.0
-        : await _analyticsService.getNetIncomeForPeriod(_selectedPeriod);
-    final profitMargin = cashier
-        ? 0.0
-        : await _analyticsService.getProfitMarginForPeriod(_selectedPeriod);
-
-    final profitTrends = cashier
-        ? await _analyticsService.getSalesTrendsForPeriod(_selectedPeriod)
-        : await _analyticsService.getProfitTrendsForPeriod(_selectedPeriod);
-    final topProducts =
-        await _analyticsService.getTopProductsForPeriod(_selectedPeriod);
-    final expenseCategories = cashier
-        ? const <String, double>{}
-        : await _analyticsService.getExpensesByCategoryForPeriod(_selectedPeriod);
+    await _summarySyncService.syncToday(
+      daysToSync: kIsWeb ? 1 : _syncDaysForPeriod(),
+      throwOnError: kIsWeb,
+    );
+    final data = kIsWeb
+        ? await AnalyticsSnapshot.web(_analyticsService, _selectedPeriod, cashier)
+        : await AnalyticsSnapshot.local(_analyticsService, _selectedPeriod, cashier);
+    final revenue = data.revenue;
+    final transactionCount = data.transactionCount;
+    final profit = data.profit;
+    final expenses = data.expenses;
+    final netIncome = data.netIncome;
+    final profitMargin = data.profitMargin;
     final lowStockCount = await _analyticsService.getLowStockProductsCount();
-    final paymentMethodAmounts = await _analyticsService
-        .getPaymentMethodAmountsForPeriod(_selectedPeriod);
 
     if (!mounted) return;
     setState(() {
+      _snapshot = data;
       _metrics = cashier
           ? [
               {
@@ -158,11 +144,11 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         },
       ];
 
-      _profitTrends = profitTrends;
-      _topProducts = topProducts;
-      _paymentMethodAmounts = paymentMethodAmounts;
+      _profitTrends = data.trends;
+      _topProducts = data.topProducts;
+      _paymentMethodAmounts = data.payments;
 
-      _expenseData = expenseCategories.entries
+      _expenseData = data.categories.entries
           .map((entry) => {
                 "category": entry.key,
                 "amount": entry.value,
@@ -229,7 +215,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (_isLoading) {
+    if (_isLoading || _loadFailed) {
       return Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
@@ -239,7 +225,16 @@ class _AnalyticsTabState extends State<AnalyticsTab>
           elevation: 0,
           centerTitle: false,
         ),
-        body: const Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: _isLoading
+              ? const CircularProgressIndicator()
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Couldn’t load analytics.'),
+                  FilledButton(onPressed: _loadAnalyticsData, child: const Text('Retry')),
+                  if (_selectedPeriod != 'Today')
+                    TextButton(onPressed: () => _onPeriodChanged('Today'), child: const Text('Show today')),
+                ]),
+        ),
         bottomNavigationBar: CustomBottomBar(
           currentIndex: 1,
           onTap: _onBottomNavTap,
@@ -257,7 +252,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
         scrolledUnderElevation: 0,
         centerTitle: false,
         actions: [
-          if (!_cashier)
+          if (StaffRole.allows('expenses'))
           IconButton(
             onPressed: () => Navigator.pushNamed(context, '/expenses'),
             icon: CustomIconWidget(
@@ -299,6 +294,14 @@ class _AnalyticsTabState extends State<AnalyticsTab>
                 child: _CustomRangeBar(
                   label: _customRange!.label,
                   onChange: _pickCustomRange,
+                ),
+              ),
+
+            if (_snapshot.limitedByPlan)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('Only dates included in your plan are shown.'),
                 ),
               ),
 
@@ -479,10 +482,9 @@ class _AnalyticsTabState extends State<AnalyticsTab>
   }
 
   Future<void> _refreshAnalytics() async {
-    // Refresh real data
-    await _loadRealAnalyticsData();
+    await _loadAnalyticsData();
 
-    if (mounted) {
+    if (mounted && !_loadFailed) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Analytics updated for $_periodLabel'),
@@ -745,12 +747,10 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     buffer.writeln('');
 
     // Summary metrics
-    final revenue =
-        await _analyticsService.getRevenueForPeriod(_selectedPeriod);
-    final transactionCount =
-        await _analyticsService.getTransactionCountForPeriod(_selectedPeriod);
+    final revenue = _snapshot.revenue;
+    final transactionCount = _snapshot.transactionCount;
     final cashier = _cashier;
-    final profit = cashier ? 0.0 : await _analyticsService.getProfitForPeriod(_selectedPeriod);
+    final profit = _snapshot.profit;
 
     buffer.writeln('SUMMARY:');
     buffer.writeln('Total Revenue: ₱${revenue.toStringAsFixed(2)}');
@@ -759,8 +759,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     buffer.writeln('');
 
     if (cashier) {
-      final payments = await _analyticsService
-          .getPaymentMethodAmountsForPeriod(_selectedPeriod);
+      final payments = _snapshot.payments;
       buffer.writeln('PAYMENTS:');
       buffer.writeln('Method,Amount');
       payments.forEach((method, amount) {
@@ -770,8 +769,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     }
 
     // Top products
-    final topProducts =
-        await _analyticsService.getTopProductsForPeriod(_selectedPeriod);
+    final topProducts = _snapshot.topProducts;
     buffer.writeln('TOP PRODUCTS:');
     buffer.writeln('Product Name,Quantity Sold');
     for (final product in topProducts) {
@@ -780,9 +778,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     buffer.writeln('');
 
     // Profit trends (sales trends for a cashier, who doesn't see profit)
-    final profitTrends = cashier
-        ? await _analyticsService.getSalesTrendsForPeriod(_selectedPeriod)
-        : await _analyticsService.getProfitTrendsForPeriod(_selectedPeriod);
+    final profitTrends = _snapshot.trends;
     buffer.writeln(cashier ? 'SALES TRENDS:' : 'PROFIT TRENDS:');
     buffer.writeln(cashier ? 'Period,Sales Amount' : 'Period,Profit Amount');
     for (final trend in profitTrends) {
@@ -803,15 +799,11 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     buffer.writeln('');
 
     // Financial summary
-    final revenue =
-        await _analyticsService.getRevenueForPeriod(_selectedPeriod);
-    final profit = await _analyticsService.getProfitForPeriod(_selectedPeriod);
-    final expenses =
-        await _analyticsService.getExpensesForPeriod(_selectedPeriod);
-    final netIncome =
-        await _analyticsService.getNetIncomeForPeriod(_selectedPeriod);
-    final profitMargin =
-        await _analyticsService.getProfitMarginForPeriod(_selectedPeriod);
+    final revenue = _snapshot.revenue;
+    final profit = _snapshot.profit;
+    final expenses = _snapshot.expenses;
+    final netIncome = _snapshot.netIncome;
+    final profitMargin = _snapshot.profitMargin;
 
     buffer.writeln('FINANCIAL SUMMARY:');
     buffer.writeln('Total Revenue: ₱${revenue.toStringAsFixed(2)}');
@@ -822,8 +814,7 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     buffer.writeln('');
 
     // Expense breakdown
-    final expenseCategories =
-        await _analyticsService.getExpensesByCategoryForPeriod(_selectedPeriod);
+    final expenseCategories = _snapshot.categories;
     buffer.writeln('EXPENSE BREAKDOWN:');
     buffer.writeln('Category,Amount');
     expenseCategories.forEach((category, amount) {
@@ -889,10 +880,8 @@ class _AnalyticsTabState extends State<AnalyticsTab>
     buffer.writeln('');
 
     // Transaction analysis
-    final transactionCount =
-        await _analyticsService.getTransactionCountForPeriod(_selectedPeriod);
-    final revenue =
-        await _analyticsService.getRevenueForPeriod(_selectedPeriod);
+    final transactionCount = _snapshot.transactionCount;
+    final revenue = _snapshot.revenue;
 
     buffer.writeln('TRANSACTION ANALYSIS:');
     buffer.writeln('Total Transactions: $transactionCount');
@@ -996,8 +985,7 @@ class _NoExpenseAuthorityNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              "Expenses: a cashier doesn't have the authority to record an "
-              'expense. Ask your manager or the store owner to record it.',
+              "Ask the store owner for full report access to view the expense breakdown.",
               style: GoogleFonts.inter(fontSize: 13, height: 1.4, color: AppTheme.textPrimaryLight),
             ),
           ),

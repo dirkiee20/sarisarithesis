@@ -1,3 +1,4 @@
+const { permit } = require('../services/staff-access');
 const express = require('express');
 const pool = require('../config/database');
 const { authenticate, requireRole, requireTier } = require('../middleware/auth.middleware');
@@ -54,7 +55,7 @@ const getDateRange = (period) => {
 // Main KPI dashboard: revenue, profit, expenses, transactions
 router.get(
   '/overview',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'today' } = req.query;
@@ -123,7 +124,7 @@ function customTrendFormat(startDate, endDate) {
 // Revenue/profit grouped by time for charts
 router.get(
   '/sales-trend',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'week' } = req.query;
@@ -159,7 +160,7 @@ router.get(
 // ── GET /api/analytics/top-products ────────────────────────────────────────
 router.get(
   '/top-products',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'month', limit = 10 } = req.query;
@@ -195,7 +196,7 @@ router.get(
 // ── GET /api/analytics/payment-methods ─────────────────────────────────────
 router.get(
   '/payment-methods',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'month' } = req.query;
@@ -232,7 +233,7 @@ router.get(
 // ── GET /api/analytics/expenses-by-category ────────────────────────────────
 router.get(
   '/expenses-by-category',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { period = 'month' } = req.query;
@@ -292,7 +293,7 @@ router.get(
 // ── GET /api/analytics/inventory-value ─────────────────────────────────────
 router.get(
   '/inventory-value',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const result = await query(req, 
@@ -324,7 +325,7 @@ router.get(
 // Daily sales for the past N days (for sparklines/mini-charts)
 router.get(
   '/daily-breakdown',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const days = Math.min(parseInt(req.query.days) || 30, 90);
@@ -351,7 +352,7 @@ router.get(
 // AI-powered forecasting and restock recommendations
 router.get(
   '/ai-insights',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   requireFeature('ai_insights'),
   asyncHandler(async (req, res) => {

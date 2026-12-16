@@ -1,3 +1,5 @@
+import 'thermal_printer.dart';
+import '../core/pos_rules.dart';
 import 'dart:convert';
 import 'dart:io' show Directory, File, Platform;
 
@@ -164,8 +166,8 @@ class ReceiptService {
     return (regular: pw.Font.helvetica(), bold: pw.Font.helveticaBold(), peso: false);
   }
 
-  /// The receipt as a PDF, 80 mm wide like a thermal printer's paper roll.
-  /// A wider [format] (A4, Letter) gets the same 80 mm receipt at the top.
+  /// Receipt width follows the store's configured paper size.
+  PdfPageFormat get roll=>PdfPageFormat(PosRules.width*PdfPageFormat.mm,double.infinity);
   Future<Uint8List> buildPdf(ReceiptData data, {PdfPageFormat? format}) async {
     final fonts = await _loadFonts();
     String money(num value) {
@@ -174,7 +176,7 @@ class ReceiptService {
     }
 
     final pageFormat = format == null || format.width < 100 * PdfPageFormat.mm
-        ? PdfPageFormat.roll80.copyWith(height: double.infinity)
+        ? roll
         : format;
     final doc = pw.Document(title: 'Receipt ${data.sale.transactionNumber}', author: data.store.name);
     final base = pw.TextStyle(font: fonts.regular, fontBold: fonts.bold, fontSize: 8.5);
@@ -202,7 +204,7 @@ class ReceiptService {
     final sale = data.sale;
     final store = data.store;
     final receipt = pw.Container(
-      width: 72 * PdfPageFormat.mm,
+      width: (PosRules.width-8) * PdfPageFormat.mm,
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
@@ -222,9 +224,12 @@ class ReceiptService {
           divider(),
           for (final item in data.items) ...[
             pw.Text(item.productName, style: base),
-            row('  ${item.quantity} x ${money(item.unitPrice)}', money(item.subtotal)),
+            row('  ${item.quantity} x ${money(item.unitPrice)}', money(item.unitPrice*item.quantity)),
           ],
           divider(),
+          if(sale.discount>0) row(sale.offerName??'Discount','-${money(sale.discount)}'),
+          if(sale.vatRelief>0)row('VAT removed','-${money(sale.vatRelief)}'),
+          if(sale.vat>0)row('Included VAT',money(sale.vat)),
           row('TOTAL', money(sale.totalAmount), style: bold.copyWith(fontSize: 10)),
           row('${data.itemCount} item${data.itemCount == 1 ? '' : 's'}', '', style: small),
           pw.SizedBox(height: 3),
@@ -258,10 +263,15 @@ class ReceiptService {
 
   /// Opens the system's print window: Android's (which can also save a
   /// PDF), the browser's, or the Windows one.
-  Future<bool> print(ReceiptData data) {
+  Future<bool> print(ReceiptData data) async {
+    final ip=kIsWeb?'':await ThermalPrinter.address();
+    if(ip.isNotEmpty){
+      await ThermalPrinter.send(ip,await buildPdf(data),PosRules.width);
+      return true;
+    }
     return Printing.layoutPdf(
       name: data.fileName,
-      format: PdfPageFormat.roll80,
+      format: roll,
       onLayout: (format) => buildPdf(data, format: format),
     );
   }

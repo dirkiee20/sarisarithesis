@@ -1,3 +1,6 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/pos_rules.dart';
+import '../../core/staff_role.dart';
 import '../../services/live/live_sync_service.dart';
 import '../../services/utang_service.dart';
 import '../database/database_helper.dart';
@@ -17,6 +20,8 @@ class TransactionRepository {
   Future<int> createTransaction(
     TransactionModel transaction,
     List<TransactionItemModel> items, {
+    Offer? offer,
+    int? expectedCents,
     LiveContext? live,
     String? shiftId,
     Future<void> Function(List<String>)? approveSale,
@@ -38,6 +43,7 @@ class TransactionRepository {
       }
       double totalAmount = 0;
       double totalProfit = 0;
+      final prices=<PriceLine>[];
       final resolvedItems = <TransactionItemModel>[];
 
       for (final item in items) {
@@ -57,6 +63,7 @@ class TransactionRepository {
         }
 
         final product = productRows.first;
+        prices.add(PriceLine.fromRow(product,item.quantity));
         final currentStock = product['stock'] as int;
         if (currentStock < item.quantity) {
           throw Exception(
@@ -96,14 +103,38 @@ class TransactionRepository {
         );
       }
 
+      StaffRole.require('checkout');
+      if(offer!=null){
+        StaffRole.require('discounts');
+        if(!PosRules.offers.any((r)=>r.name==offer.name && r.value==offer.value && r.type==offer.type) ||
+          (offer.benefit && !prices.any((p)=>p.eligible))){
+          throw StateError('Offer unavailable. Review your sale.');
+        }
+      }
+      final ticket=Ticket(prices,offer,PosRules.vat);
+      if(expectedCents!=null && expectedCents!=ticket.total)throw StateError('Price changed. Please reopen checkout.');
+      totalAmount=ticket.total/100;
+      totalProfit=0;
+      for(int i=0;i<resolvedItems.length;i++){
+        final line=resolvedItems[i];
+        final amount=ticket.amounts[i]/100;
+        final profit=amount-line.costPrice*line.quantity;
+        resolvedItems[i]=line.copyWith(subtotal:amount,profit:profit);
+        totalProfit+=profit;
+      }
       final isCredit = transaction.paymentMethod == 'credit';
       if (isCredit && customerId == null) {
         throw Exception('Choose who is buying on utang');
       }
       final paymentAmount = transaction.paymentAmount ?? (isCredit ? 0.0 : totalAmount);
+      if (!paymentAmount.isFinite || paymentAmount < 0 ||
+          (isCredit ? paymentAmount > totalAmount : paymentAmount < totalAmount)) {
+        throw StateError('Check the payment against the new total.');
+      }
       final savedTransaction = TransactionModel(
         transactionNumber: transaction.transactionNumber,
         totalAmount: totalAmount,
+        discount:ticket.discount/100,vatRelief:ticket.relief/100,vat:ticket.vat/100,offerName:offer?.name,
         totalProfit: totalProfit,
         transactionDate: transaction.transactionDate,
         notes: transaction.notes,
@@ -130,7 +161,8 @@ class TransactionRepository {
       await txn.update(
         'transactions',
         {
-          'cashier_id': live?.userId,
+          'vat_excluded':ticket.excluded/100,
+          'cashier_id': live?.userId ?? (await SharedPreferences.getInstance()).getString('auth_user_id'),
           'cashier_name': live?.userName,
           'shift_id': shiftId,
           'customer_id': customerId,
@@ -153,6 +185,7 @@ class TransactionRepository {
               'productId': await Outbox.serverIdFor(txn, item.productId),
               'delta': -item.quantity,
               'reason': 'sale',
+              if(offer!=null)'discount':offer.label,
               'deviceId': deviceId,
               'reference': transaction.transactionNumber,
               if (shiftId != null) 'shiftId': shiftId,

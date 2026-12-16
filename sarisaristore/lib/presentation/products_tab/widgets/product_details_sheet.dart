@@ -1,3 +1,4 @@
+import '../../../widgets/product_barcode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -185,6 +186,7 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
                   ),
               ],
             ),
+            ProductBarcode(product['barcode'] as String? ?? ''),
             const SizedBox(height: 14),
             Row(
               children: [
@@ -194,7 +196,7 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
                   color: isLow ? AppTheme.errorLight : null,
                 ),
                 // Cashiers don't see cost prices or margins.
-                if (StaffRole.canManage) ...[
+                if (StaffRole.allows('reports') || StaffRole.allows('products')) ...[
                   const SizedBox(width: 8),
                   _fact(
                     label: 'Margin',
@@ -268,18 +270,18 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
               width: double.infinity,
               child: _mainButton(outOfStock),
             ),
-            if (StaffRole.canManage) ...[
+            if (StaffRole.allows('stock') || StaffRole.allows('products')) ...[
             const SizedBox(height: 6),
             Row(
               children: [
-                TextButton.icon(
+                if(StaffRole.allows('products')) TextButton.icon(
                   onPressed: () => Navigator.of(context)
                       .pop(const ProductDetailsResult.edit()),
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   label: const Text('Edit product'),
                 ),
                 const Spacer(),
-                TextButton.icon(
+                if(StaffRole.allows('stock')) TextButton.icon(
                   onPressed: () => Navigator.of(context)
                       .pop(const ProductDetailsResult.updateStock()),
                   icon: const Icon(Icons.inventory_2_outlined, size: 18),

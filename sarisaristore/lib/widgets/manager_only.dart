@@ -6,19 +6,20 @@ import '../core/staff_role.dart';
 /// Shows [child] to managers and the owner. A cashier who reaches a manager
 /// page (an old link, a shortcut) sees who to ask instead.
 class ManagerOnly extends StatelessWidget {
-  const ManagerOnly({super.key, required this.child, required this.what});
+  const ManagerOnly({super.key, required this.child, required this.what, this.feature});
 
   final Widget child;
 
   /// What the page is, for the notice: "Analytics and reports".
   final String what;
+  final String? feature;
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: StaffRole.current,
-      builder: (context, _, __) {
-        if (StaffRole.canManage) return child;
+    return ListenableBuilder(
+      listenable: Listenable.merge([StaffRole.current,StaffRole.revision]),
+      builder: (context, _) {
+        if (feature==null?StaffRole.canManage:StaffRole.allows(feature!)) return child;
         return Scaffold(
           appBar: AppBar(title: Text(what)),
           body: Center(
@@ -30,13 +31,13 @@ class ManagerOnly extends StatelessWidget {
                 children: [
                   const Icon(Icons.lock_outline_rounded, size: 44, color: Color(0xFF64748B)),
                   const SizedBox(height: 14),
-                  Text('For managers and the owner',
+                  Text('Access restricted',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
                   Text(
-                    '$what is open to your manager and the store owner. '
-                    'Ask them if something needs changing.',
+                    '$what is disabled for your account. '
+                    'Ask the store owner for access.',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.inter(height: 1.45, color: const Color(0xFF475569)),
                   ),

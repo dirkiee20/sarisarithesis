@@ -1,3 +1,4 @@
+import '../../core/product_defaults.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import '../models/category_model.dart';
@@ -78,19 +79,9 @@ class CategoryDao {
 
     if (count > 0) return; // Categories already initialized
 
-    final defaultCategories = [
-      CategoryModel(name: 'Food & Beverages', icon: 'restaurant'),
-      CategoryModel(name: 'Personal Care', icon: 'face'),
-      CategoryModel(name: 'Household Items', icon: 'home'),
-      CategoryModel(name: 'School & Office', icon: 'school'),
-      CategoryModel(name: 'Electronics', icon: 'electrical_services'),
-      CategoryModel(name: 'Clothing', icon: 'checkroom'),
-      CategoryModel(name: 'Medicine', icon: 'medical_services'),
-    ];
-
     final batch = db.batch();
-    for (final category in defaultCategories) {
-      batch.insert('categories', category.toMap());
+    for (final name in defaultCategories) {
+      batch.insert('categories', CategoryModel(name: name, icon: 'category').toMap());
     }
     await batch.commit(noResult: true);
   }

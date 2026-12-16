@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sarisari_pro/core/api_client.dart';
+import 'package:sarisari_pro/presentation/add_product_screen/widgets/category_picker_widget.dart';
 import 'package:sarisari_pro/data/models/product_model.dart';
 import 'package:sarisari_pro/presentation/add_product_screen/add_product_screen.dart';
 import 'package:sarisari_pro/presentation/add_product_screen/widgets/stock_quantity_picker_widget.dart';
@@ -298,7 +299,7 @@ void main() {
       expect(find.text('Product photo: the restock photo you took'), findsOneWidget);
       expect(find.text('Starting stock: 2 units counted in the photo'), findsOneWidget);
       expect(find.textContaining('The bottle appears nearly empty.'), findsOneWidget);
-      expect(find.textContaining('Pick a category and add the prices'), findsOneWidget);
+      expect(find.textContaining('Check the category and add the prices'), findsOneWidget);
       expect(find.text('Tap to change the photo'), findsOneWidget);
       expect(await _fieldText(tester, 'Enter product name'), "Nature's Spring Purified Drinking Water, 350 mL bottle");
       await tester.scrollUntilVisible(find.byType(StockQuantityPickerWidget), 200, scrollable: find.byType(Scrollable).first);
@@ -469,7 +470,8 @@ void main() {
     await tester.tap(find.text('Take photo'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Read on this phone by your trained model'), findsOneWidget);
-    expect(find.textContaining('Pick a category below'), findsOneWidget);
+    expect(find.textContaining('Check the category below'), findsOneWidget);
+    expect(tester.widget<CategoryPickerWidget>(find.byType(CategoryPickerWidget, skipOffstage:false)).selectedCategory, 'Instant Noodles');
     expect(await _fieldText(tester, 'Enter product name'), 'Lucky Me Pancit Canton 60g');
     await _settleFonts(tester);
   });

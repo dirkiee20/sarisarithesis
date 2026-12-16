@@ -5,8 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api_client.dart';
 import '../data/database/database_helper.dart';
 import 'device_branch_service.dart';
+import 'live/live_sync_service.dart';
 
 class SummarySyncService {
+  // The browser database lasts exactly one tab session. Its cumulative
+  // totals must replace only that session's previous upload.
+  static final _tabId = newLiveId();
+  static final _uploadedDays = <String>{};
+
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
   String? _cashierId;
 
@@ -43,8 +49,18 @@ class SummarySyncService {
         return false;
       }
 
+      final prefs = await SharedPreferences.getInstance();
+      final actor = prefs.getString('auth_user_id');
       final payload = await buildSummaryPayload(start, end);
+      if (actor != prefs.getString('auth_user_id') || actor != _cashierId) return false;
+      final key = "${payload['deviceId']}:${payload['branchId']}:${payload['summaryDate']}";
+      // Still send zero if the last sale or expense in this tab was deleted.
+      if (kIsWeb && payload['sales']['transactionCount'] == 0 &&
+          payload['expenses']['count'] == 0 && !_uploadedDays.contains(key)) {
+        return true;
+      }
       await apiClient.post('/summaries/cashier', data: payload);
+      if (kIsWeb) _uploadedDays.add(key);
       return true;
     } on DioException catch (e) {
       debugPrint('Summary sync failed: ${e.response?.data ?? e.message}');
@@ -85,6 +101,7 @@ class SummarySyncService {
     final branchId = isOwner ? await DeviceBranchService().branchIdFor(start) : null;
 
     return {
+      if (kIsWeb) 'deviceId': 'web:$_tabId:$_cashierId',
       if (branchId != null) 'branchId': branchId,
       'summaryDate': _dateOnly(start),
       'periodStart': start.toIso8601String(),
@@ -97,7 +114,8 @@ class SummarySyncService {
       'productSummaries': productSummaries,
       'metadata': {
         'source': 'sarisari_store_app',
-        'schemaVersion': 1,
+        'schemaVersion': 2,
+        'vatExcluded':sales.remove('vatExcluded'),
       },
     };
   }
@@ -110,6 +128,9 @@ class SummarySyncService {
     final transactionRows = await db.rawQuery(
       '''
       SELECT
+        COALESCE(SUM(discount),0) AS discounts,
+        COALESCE(SUM(vat_relief),0) AS relief,
+        COALESCE(SUM(vat_excluded),0) AS excluded,
         COUNT(*) AS transaction_count,
         COALESCE(SUM(total_amount), 0) AS net_revenue,
         COALESCE(SUM(total_profit), 0) AS gross_profit,
@@ -134,7 +155,9 @@ class SummarySyncService {
     return {
       'transactionCount': _toInt(row['transaction_count']),
       'itemsSoldCount': _toInt(itemRows.first['items_sold_count']),
-      'grossRevenue': netRevenue,
+      'grossRevenue': netRevenue + _toDouble(row['discounts']) + _toDouble(row['relief']),
+      'discountTotal':_toDouble(row['discounts']),
+      'vatExcluded':_toDouble(row['excluded']),
       'netRevenue': netRevenue,
       'totalCost': _toDouble(row['total_cost']),
       'grossProfit': _toDouble(row['gross_profit']),

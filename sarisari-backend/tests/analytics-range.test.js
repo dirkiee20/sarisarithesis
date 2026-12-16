@@ -67,3 +67,20 @@ test('a range older than the plan allows starts at the plan limit and says so', 
   assert.ok(overview.data.range.startDate > day(90), 'start was not moved');
   assert.equal(overview.data.kpis.revenue, 300);
 });
+
+test('a browser reload preserves earlier sales and retries replace only the same tab', async () => {
+  const owner = await registerStore(api, 'BrowserSessions');
+  for (const [deviceId, revenue] of [['web:first', 30], ['web:second', 10], ['web:second', 15]]) {
+    const response = await api('POST', '/api/summaries/cashier', {
+      token: owner.token, body: {
+        deviceId, summaryDate: day(0),
+        sales: { transactionCount: 1, grossRevenue: revenue, netRevenue: revenue },
+      },
+    });
+    assert.ok([200, 201].includes(response.status));
+  }
+  const result = await api('GET', '/api/summaries/cashiers', { token: owner.token });
+  assert.equal(result.data.cashiers.length, 1);
+  assert.equal(result.data.cashiers[0].total_revenue, 45);
+  assert.equal(result.data.cashiers[0].transaction_count, 2);
+});

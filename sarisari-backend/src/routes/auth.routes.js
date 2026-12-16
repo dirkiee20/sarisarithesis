@@ -235,7 +235,7 @@ router.post(
 
     const result = await pool.query(
       `SELECT u.id, u.tenant_id, u.email, u.password_hash, u.full_name,
-              u.role, u.is_active, u.created_at, u.branch_id, b.name AS branch_name,
+              u.role, u.feature_access, u.is_active, u.created_at, u.branch_id, b.name AS branch_name,
               t.business_name, t.subscription_tier, t.subscription_status
        FROM users u
        JOIN tenants t ON t.id = u.tenant_id
@@ -277,6 +277,7 @@ router.post(
         email: user.email,
         fullName: user.full_name,
         role: user.role,
+        feature_access: user.feature_access,
         branchId: user.branch_id,
         branchName: user.branch_name,
       },

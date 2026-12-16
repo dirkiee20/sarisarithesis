@@ -74,7 +74,14 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
           Expanded(
             child: widget.chartData.isEmpty
                 ? _buildEmptyState(theme)
-                : _buildChart(theme, isLight),
+                : widget.chartData.length == 1
+                    ? Center(
+                        child: Text(
+                          "${widget.chartData.first['label']}   ₱${(widget.chartData.first['value'] as num).toStringAsFixed(2)}",
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      )
+                    : _buildChart(theme, isLight),
           ),
         ],
       ),
@@ -139,7 +146,7 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
               sideTitles: SideTitles(
                 showTitles: true,
                 reservedSize: 30,
-                interval: 1,
+                interval: (widget.chartData.length / 6).ceilToDouble(),
                 getTitlesWidget: (value, meta) {
                   final index = value.toInt();
                   if (index >= 0 && index < widget.chartData.length) {
@@ -285,7 +292,7 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
     final values =
         widget.chartData.map((data) => data['value'] as double).toList();
     final minValue = values.reduce((a, b) => a < b ? a : b);
-    return (minValue * 0.9).floorToDouble();
+    return (minValue - minValue.abs() * 0.1).floorToDouble();
   }
 
   double _getMaxY() {
@@ -293,7 +300,7 @@ class _ProfitTrendChartWidgetState extends State<ProfitTrendChartWidget> {
     final values =
         widget.chartData.map((data) => data['value'] as double).toList();
     final maxValue = values.reduce((a, b) => a > b ? a : b);
-    return (maxValue * 1.1).ceilToDouble();
+    return maxValue == 0 ? 1 : (maxValue + maxValue.abs() * 0.1).ceilToDouble();
   }
 
   double _calculateInterval() {

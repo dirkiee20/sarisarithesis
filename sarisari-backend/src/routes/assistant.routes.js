@@ -20,6 +20,7 @@ const tools = require('../services/assistant-tools');
  * Owners can pick a branch (or all branches); managers and cashiers always
  * get their own branch.
  */
+const { allowed } = require('../services/staff-access');
 const router = express.Router();
 router.use(authenticate);
 router.use(requireFeature('ai_insights'));
@@ -42,7 +43,7 @@ async function assistantScope(req, _res, next) {
       if (!branch) throw httpError(404, 'Branch not found');
       branchName = branch.name;
     }
-    req.assistantCtx = { tenantId: req.tenantId, user: req.user, branchId, branchName };
+    req.assistantCtx = { tenantId: req.tenantId, user: allowed(req.user, "reports") ? req.user : {...req.user, role: "cashier"}, branchId, branchName };
     next();
   } catch (err) {
     next(err);

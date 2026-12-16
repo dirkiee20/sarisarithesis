@@ -1,3 +1,4 @@
+import '../core/staff_role.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -31,6 +32,7 @@ class ProductService {
 
   /// Create a new product
   Future<int> createProduct(ProductModel product) async {
+    StaffRole.require('products');
     // Validate product data
     if (product.name.isEmpty) {
       throw Exception('Product name is required');
@@ -58,6 +60,10 @@ class ProductService {
       );
     }
 
+    final code = product.barcode?.trim();
+    if (code != null && code.isNotEmpty && await getProductByBarcode(code) != null) {
+      throw Exception('Another product already uses this barcode.');
+    }
     final result = await _productRepository.createProduct(product);
     await _shareProduct(result, initialStock: product.stock);
     await _shareImage(result, product.imagePath);
@@ -70,6 +76,7 @@ class ProductService {
   /// [priceScope] says where a changed selling price applies for a store
   /// that syncs: 'branch' (this branch only) or 'store' (every branch).
   Future<int> updateProduct(ProductModel product, {String? priceScope}) async {
+    StaffRole.require('products');
     if (product.id == null) {
       throw Exception('Product ID is required for update');
     }
@@ -89,6 +96,7 @@ class ProductService {
     }
 
     final before = await _productRepository.getProductById(product.id!);
+    if(before!=null && before.stock!=product.stock)StaffRole.require('stock');
     final result = await _productRepository.updateProduct(product);
     final priceChanged = before != null && before.sellingPrice != product.sellingPrice;
     final scope = priceChanged ? priceScope : null;
@@ -119,6 +127,7 @@ class ProductService {
     String reason, {
     String? notes,
   }) async {
+    StaffRole.require('stock');
     final product = await _productRepository.getProductById(productId);
     if (product == null) {
       throw Exception('Product not found');
@@ -152,6 +161,7 @@ class ProductService {
     required String reason,
     String? notes,
   }) async {
+    StaffRole.require('stock');
     var unitsAdded = 0;
     for (final entry in quantities.entries) {
       if (entry.value <= 0) continue;
@@ -209,6 +219,7 @@ class ProductService {
 
   /// Delete product
   Future<int> deleteProduct(int id) async {
+    StaffRole.require('products');
     final db = await DatabaseHelper.instance.database;
     final row = (await db.query('products', where: 'id = ?', whereArgs: [id], limit: 1)).firstOrNull;
     final result = await _productRepository.deleteProduct(id);
@@ -221,6 +232,7 @@ class ProductService {
   /// the branch's other phones, while other branches keep selling it. On a
   /// phone that does not sync, this is the same as [deleteProduct].
   Future<void> removeFromBranch(int id) async {
+    StaffRole.require('products');
     final live = await LiveContext.load();
     final db = await DatabaseHelper.instance.database;
     final row = (await db.query('products', where: 'id = ?', whereArgs: [id], limit: 1)).firstOrNull;

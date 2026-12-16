@@ -1,13 +1,14 @@
+const { permit, auditRequests } = require('../services/staff-access');
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
-const { authenticate, requireRole } = require('../middleware/auth.middleware');
+const { authenticate } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 const { findBranch, resolveBranchScope } = require('../services/branch-scope');
 const { ADMIN_ACTOR_LABEL } = require('../services/live-catalog');
 
 const router = express.Router();
-router.use(authenticate);
+router.use(authenticate, auditRequests);
 
 /**
  * The branch an expense is recorded against. Staff and managers record for
@@ -27,11 +28,10 @@ async function expenseBranchId(req, requested) {
 }
 
 // ── GET /api/expenses ──────────────────────────────────────────────────────
-// Expense lists and totals are for the owner and managers; cashiers only
-// record payouts from the drawer (POST).
+// Expense access is configurable for each staff member.
 router.get(
   '/',
-  requireRole('owner', 'manager'),
+  permit('expenses'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { page = 1, limit = 20, startDate, endDate, category } = req.query;
@@ -98,8 +98,7 @@ router.get(
 // ── POST /api/expenses ─────────────────────────────────────────────────────
 router.post(
   '/',
-  // A cashier has no authority to record expenses.
-  requireRole('owner', 'manager'),
+  permit('expenses'),
   [
     body('title').trim().notEmpty().withMessage('Title is required'),
     body('amount').isFloat({ min: 0.01 }).withMessage('Amount must be > 0'),
@@ -132,7 +131,7 @@ router.post(
 // ── PUT /api/expenses/:id ──────────────────────────────────────────────────
 router.put(
   '/:id',
-  requireRole('owner', 'manager'),
+  permit('expenses'),
   asyncHandler(async (req, res) => {
     const { title, description, amount, category, expenseDate, branchId } = req.body;
     const changeBranch = req.user.role === 'owner' && branchId !== undefined;
@@ -167,7 +166,7 @@ router.put(
 // ── DELETE /api/expenses/:id ───────────────────────────────────────────────
 router.delete(
   '/:id',
-  requireRole('owner', 'manager'),
+  permit('expenses'),
   asyncHandler(async (req, res) => {
     const result = await pool.query(
       `DELETE FROM expenses
@@ -186,7 +185,7 @@ router.delete(
 // ── GET /api/expenses/summary/period ──────────────────────────────────────
 router.get(
   '/summary/period',
-  requireRole('owner', 'manager'),
+  permit('expenses'),
   asyncHandler(async (req, res) => {
     const { period = 'month' } = req.query;
     const now = new Date();

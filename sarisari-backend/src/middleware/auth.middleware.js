@@ -19,7 +19,7 @@ const buildAuthenticate = ({ allowSuspendedOwner = false, allowInactiveOwner = f
 
     // Fetch fresh user data
     const result = await pool.query(
-      `SELECT u.id, u.tenant_id, u.email, u.full_name, u.role, u.is_active, u.created_at,
+      `SELECT u.id, u.tenant_id, u.email, u.full_name, u.role, u.feature_access, t.pos_settings, t.tax_type, u.is_active, u.created_at,
               u.branch_id, b.name AS branch_name, b.is_active AS branch_active,
               t.subscription_tier, t.subscription_status, t.business_name,
               t.suspension_reason, t.suspended_until, t.auto_renew,

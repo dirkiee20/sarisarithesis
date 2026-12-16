@@ -1,13 +1,14 @@
+const { permit, auditRequests, allowed } = require('../services/staff-access');
 const express = require('express');
 const { body, query, validationResult } = require('express-validator');
 const pool = require('../config/database');
-const { authenticate, requireRole } = require('../middleware/auth.middleware');
+const { authenticate } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 
 const router = express.Router();
 
 // All product routes require authentication
-router.use(authenticate);
+router.use(authenticate, auditRequests);
 
 // ── GET /api/products ──────────────────────────────────────────────────────
 // List all products for the tenant
@@ -112,7 +113,7 @@ router.get(
 // ── POST /api/products ─────────────────────────────────────────────────────
 router.post(
   '/',
-  requireRole('owner', 'manager'),
+  permit('products'),
   [
     body('name').trim().notEmpty().withMessage('Name is required'),
     body('category').trim().notEmpty().withMessage('Category is required'),
@@ -147,11 +148,12 @@ router.post(
 // ── PUT /api/products/:id ──────────────────────────────────────────────────
 router.put(
   '/:id',
-  requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const { name, description, category, barcode, costPrice, sellingPrice, stock, imageUrl } =
       req.body;
 
+    if (stock != null && !allowed(req.user, 'stock')) return res.status(403).json({error:'Stock access required.'});
     const result = await pool.query(
       `UPDATE products SET
          name = COALESCE($1, name),
@@ -180,7 +182,7 @@ router.put(
 // ── DELETE /api/products/:id (soft delete) ─────────────────────────────────
 router.delete(
   '/:id',
-  requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const result = await pool.query(
       `UPDATE products SET is_active = FALSE, updated_at = NOW()

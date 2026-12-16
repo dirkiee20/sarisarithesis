@@ -13,6 +13,7 @@ dependencies:
   # UI & responsive
   sizer: ^2.0.15
   google_fonts: ^6.1.0
+  barcode: ^2.2.9
   flutter_svg: ^2.0.9
 
   # State & storage

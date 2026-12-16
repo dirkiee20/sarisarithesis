@@ -1,3 +1,4 @@
+import '../../core/staff_role.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -489,7 +490,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
               const SizedBox(height: 12),
 
               // Stock Quantity
-              StockQuantityPickerWidget(
+              if(StaffRole.allows('stock')) StockQuantityPickerWidget(
                 controller: _quantityController,
                 validator: _validateQuantity,
               ),

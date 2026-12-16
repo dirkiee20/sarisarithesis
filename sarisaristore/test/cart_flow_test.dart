@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import 'package:sarisari_pro/core/api_client.dart';
 // Selling from the Products tab: swipe right or press + to add one, tap a
 // product to pick how many (a tap alone adds nothing), swipe left to take one out, then pay at checkout and see the stock go down.
 import 'dart:convert';
@@ -36,7 +38,7 @@ Future<int> stockOf(WidgetTester tester, String name) async {
 
 Future<void> openProducts(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({
-    'auth_user_id': 'u1',
+    'auth_user_id': 'u1', 'auth_token':'test-only',
     'auth_user_name': 'Angel',
     'auth_user_role': 'cashier',
     // Selling needs an open shift.
@@ -61,6 +63,9 @@ Future<void> openProducts(WidgetTester tester) async {
         'stock': p[4], 'created_at': now, 'updated_at': now,
       });
     }
+    DatabaseHelper.useForTesting(db);
+    await db.execute("CREATE TABLE checkout_device (id INTEGER PRIMARY KEY,device TEXT,selling_shift TEXT, mode TEXT)");
+    await db.execute("INSERT INTO checkout_device VALUES(1,'test-register','s1','active')");
     ShiftService.instance.resetForTesting();
     await ShiftService.instance.loadLocal();
   });
@@ -96,6 +101,9 @@ Future<void> finish(WidgetTester tester) async {
 void main() {
   setUpAll(() {
     serveInterFontForTests();
+    // A checkout requires an authenticated register. Keep this widget test offline.
+    apiClient.interceptors.insert(0,InterceptorsWrapper(onRequest:(o,h)=>h.reject(
+      DioException(requestOptions:o,type:DioExceptionType.connectionError))));
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('plugins.flutter.io/path_provider'), (call) async => '/tmp');
   });

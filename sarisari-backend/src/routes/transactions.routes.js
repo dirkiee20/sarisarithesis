@@ -1,3 +1,4 @@
+const { permit, auditRequests, allowed } = require('../services/staff-access');
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
@@ -5,12 +6,13 @@ const { authenticate } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 
 const router = express.Router();
-router.use(authenticate);
+router.use(authenticate, auditRequests);
 
 // ── POST /api/transactions ──────────────────────────────────────────────────
 // Create a new transaction (checkout)
 router.post(
   '/',
+  permit('checkout'),
   [
     body('items').isArray({ min: 1 }).withMessage('At least one item is required'),
     body('items.*.productId').notEmpty().withMessage('Product ID is required'),
@@ -140,6 +142,10 @@ router.get(
     let whereClause = 'WHERE tenant_id = $1';
     let paramIndex = 2;
 
+    if (!allowed(req.user, 'reports')) {
+      whereClause += ` AND created_by = $${paramIndex++}`;
+      params.push(req.user.id);
+    }
     if (startDate) {
       whereClause += ` AND transaction_date >= $${paramIndex}`;
       params.push(new Date(startDate));
@@ -186,8 +192,8 @@ router.get(
   '/:id',
   asyncHandler(async (req, res) => {
     const txResult = await pool.query(
-      `SELECT * FROM transactions WHERE id = $1 AND tenant_id = $2`,
-      [req.params.id, req.tenantId]
+      `SELECT * FROM transactions WHERE id = $1 AND tenant_id = $2 AND ($3 OR created_by = $4)`,
+      [req.params.id, req.tenantId, allowed(req.user,'reports'), req.user.id]
     );
     if (txResult.rows.length === 0) {
       return res.status(404).json({ error: 'Transaction not found' });
@@ -210,6 +216,7 @@ router.get(
 // ── GET /api/transactions/summary/period ──────────────────────────────────
 router.get(
   '/summary/period',
+  permit('reports'),
   asyncHandler(async (req, res) => {
     const { period = 'today' } = req.query;
 

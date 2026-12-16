@@ -197,6 +197,8 @@ router.get(
 );
 
 router.use(authenticate);
+require('./owner-controls')(router);
+router.use(require('../services/staff-access').auditRequests);
 
 // ── GET /api/users ─────────────────────────────────────────────────────────
 // Owner/manager: list staff on this tenant
@@ -213,7 +215,7 @@ router.get(
       branchFilter = `AND u.branch_id = $${params.length}`;
     }
     const result = await pool.query(
-      `SELECT u.id, u.email, u.full_name, u.role, u.is_active, u.last_login_at, u.created_at,
+      `SELECT u.id, u.email, u.full_name, u.role, u.feature_access, u.is_active, u.last_login_at, u.created_at,
               u.branch_id, b.name AS branch_name
        FROM users u
        LEFT JOIN branches b ON b.id = u.branch_id
@@ -223,7 +225,7 @@ router.get(
     );
     const paused = await pausedEmployeeIds(req.tenantId, req.user.subscription_tier);
     res.json({
-      users: result.rows.map((u) => ({ ...u, over_plan_limit: paused.has(u.id) })),
+      users: result.rows.map((u) => ({ ...u, access: require('../services/staff-access').access(u), over_plan_limit: paused.has(u.id) })),
       pausedMessage: paused.size ? seatMessage(req.user.subscription_tier) : null,
     });
   })

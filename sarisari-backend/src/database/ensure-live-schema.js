@@ -11,6 +11,17 @@ const pool = require('../config/database');
 async function ensureLiveSchema() {
   await pool.query('CREATE SEQUENCE IF NOT EXISTS live_change_seq');
 
+  await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS feature_access JSONB NOT NULL DEFAULT '{}';
+    ALTER TABLE tenants ADD COLUMN IF NOT EXISTS pos_settings JSONB NOT NULL DEFAULT '{}';
+    CREATE TABLE IF NOT EXISTS staff_activity (
+      id BIGSERIAL PRIMARY KEY, tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      actor_id UUID NOT NULL, actor_name TEXT NOT NULL, actor_role TEXT NOT NULL,
+      branch_id UUID, action TEXT NOT NULL, detail TEXT NOT NULL, recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS staff_activity_store ON staff_activity(tenant_id, id DESC);
+  `);
+
   // Catalog, shared by the store's branches. Stock is per branch.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS live_products (
@@ -42,6 +53,8 @@ async function ensureLiveSchema() {
   // A product's picture, set from the owner app. Kept apart from the row so
   // pulling the catalog stays small; image_updated_at tells apps when to
   // fetch it again.
+  await pool.query(`ALTER TABLE live_products ADD COLUMN IF NOT EXISTS tax_mode TEXT NOT NULL DEFAULT 'standard',
+      ADD COLUMN IF NOT EXISTS benefit_eligible BOOLEAN NOT NULL DEFAULT FALSE`);
   await pool.query('ALTER TABLE live_products ADD COLUMN IF NOT EXISTS image_updated_at TIMESTAMPTZ');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS live_product_images (

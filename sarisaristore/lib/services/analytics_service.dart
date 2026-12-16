@@ -14,7 +14,7 @@ class AnalyticsService {
   AnalyticsRange? customRange;
 
   /// Get date range for period
-  Map<String, DateTime> _getDateRangeForPeriod(String period) {
+  Map<String, DateTime> getDateRangeForPeriod(String period) {
     final custom = customRange;
     if (period.toLowerCase() == 'custom' && custom != null) {
       return {'start': custom.start, 'end': custom.end};
@@ -46,7 +46,7 @@ class AnalyticsService {
 
   /// Get revenue for period
   Future<double> getRevenueForPeriod(String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     return await _transactionRepository.getTotalRevenue(
       dateRange['start']!,
       dateRange['end']!,
@@ -55,7 +55,7 @@ class AnalyticsService {
 
   /// Get profit for period
   Future<double> getProfitForPeriod(String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     return await _transactionRepository.getTotalProfit(
       dateRange['start']!,
       dateRange['end']!,
@@ -64,7 +64,7 @@ class AnalyticsService {
 
   /// Get cost of goods sold for period.
   Future<double> getProductCostsForPeriod(String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
 
     // Get all transactions for the period
     final transactions =
@@ -88,7 +88,7 @@ class AnalyticsService {
 
   /// Get business expenses for period (rent, utilities, supplies, wages, etc.)
   Future<double> getBusinessExpensesForPeriod(String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     return await _expenseRepository.getTotalExpenses(
       dateRange['start']!,
       dateRange['end']!,
@@ -109,7 +109,7 @@ class AnalyticsService {
 
   /// Get transaction count for period
   Future<int> getTransactionCountForPeriod(String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     return await _transactionRepository.getTransactionCount(
       dateRange['start']!,
       dateRange['end']!,
@@ -135,7 +135,7 @@ class AnalyticsService {
 
   Future<List<Map<String, dynamic>>> _trendsForPeriod(
       String period, double Function(TransactionModel) amountOf) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     final transactions =
         await _transactionRepository.getTransactionsByDateRange(
       dateRange['start']!,
@@ -199,7 +199,7 @@ class AnalyticsService {
   /// Get top products by quantity sold for period
   Future<List<Map<String, dynamic>>> getTopProductsForPeriod(
       String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     final transactions =
         await _transactionRepository.getTransactionsByDateRange(
       dateRange['start']!,
@@ -232,7 +232,7 @@ class AnalyticsService {
   /// Get expenses grouped by category for period
   Future<Map<String, double>> getExpensesByCategoryForPeriod(
       String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     return await _expenseRepository.getExpensesByCategoryGrouped(
       dateRange['start']!,
       dateRange['end']!,
@@ -248,7 +248,7 @@ class AnalyticsService {
 
   /// Get payment method statistics for period
   Future<Map<String, int>> getPaymentMethodStatsForPeriod(String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     final transactions =
         await _transactionRepository.getTransactionsByDateRange(
       dateRange['start']!,
@@ -268,7 +268,7 @@ class AnalyticsService {
   /// Get payment method amounts for period (cumulative amounts by payment method)
   Future<Map<String, double>> getPaymentMethodAmountsForPeriod(
       String period) async {
-    final dateRange = _getDateRangeForPeriod(period);
+    final dateRange = getDateRangeForPeriod(period);
     final transactions =
         await _transactionRepository.getTransactionsByDateRange(
       dateRange['start']!,

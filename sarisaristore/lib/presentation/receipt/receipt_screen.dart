@@ -1,3 +1,5 @@
+import 'printer_setup.dart';
+import '../../core/pos_rules.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -41,6 +43,9 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       _data = data;
       _loading = false;
     });
+    if(widget.justSold && data!=null && PosRules.autoPrint){
+      WidgetsBinding.instance.addPostFrameCallback((_){if(mounted)_print();});
+    }
   }
 
   Future<void> _run(String action, Future<void> Function(ReceiptData data) work) async {
@@ -90,6 +95,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
         title: Text(widget.justSold ? 'Sale complete' : 'Receipt'),
         automaticallyImplyLeading: !widget.justSold,
         actions: [
+          IconButton(tooltip:'Receipt printer',icon:const Icon(Icons.settings_outlined),onPressed:_busy==null?()=>setupPrinter(context):null),
           if (widget.justSold)
             TextButton(
               key: const Key('receipt-done'),
@@ -224,11 +230,14 @@ class ReceiptCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text(formatPeso(item.subtotal), style: base),
+                  Text(formatPeso(item.unitPrice*item.quantity), style: base),
                 ],
               ),
             ),
           divider,
+          if(sale.discount>0)row(sale.offerName??'Discount','-${formatPeso(sale.discount)}'),
+          if(sale.vatRelief>0)row('VAT removed','-${formatPeso(sale.vatRelief)}'),
+          if(sale.vat>0)row('Included VAT',formatPeso(sale.vat)),
           row('Total', formatPeso(sale.totalAmount), style: bold.copyWith(fontSize: 16), key: const Key('receipt-total')),
           row('${data.itemCount} item${data.itemCount == 1 ? '' : 's'}', '', style: muted),
           const SizedBox(height: 6),

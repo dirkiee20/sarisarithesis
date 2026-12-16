@@ -113,9 +113,9 @@ class _MyAppState extends State<MyApp> {
                   boldText: AppSettings.instance.boldText,
                 ),
                 child: OnlineOnlyGate(
-                  child: ValueListenableBuilder<String>(
-                    valueListenable: StaffRole.current,
-                    builder: (context, _, __) => AppShell(
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([StaffRole.current,StaffRole.revision]),
+                    builder: (context, _) => AppShell(
                       navigatorKey: MyApp.navigatorKey,
                       observer: MyApp.routeObserver,
                       title: 'RetailPro',

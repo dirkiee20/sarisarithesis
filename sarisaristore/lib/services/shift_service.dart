@@ -1,3 +1,4 @@
+import '../core/staff_role.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -137,6 +138,7 @@ class ShiftService extends ChangeNotifier {
   bool get holdsCheckout => !_changing && _mine != null && _sellingShift == _mine!.id &&
       (_mode == 'active' || _mode == 'solo');
   bool get canSell {
+    if(!StaffRole.allows('checkout'))return false;
     if (!holdsCheckout) return false;
     if (!_mine!.isManagerShift || managerOffline) return true;
     final sync = LiveSyncService.instance;
@@ -144,6 +146,7 @@ class ShiftService extends ChangeNotifier {
   }
 
   String get checkoutStatus {
+    if(!StaffRole.allows('checkout'))return 'Checkout disabled by the store owner.';
     if (_mode == 'waiting') return 'Waiting for the manager to sync. Checkout will start automatically.';
     if (_changing || _mode == 'switching') return 'Synchronizing checkout…';
     if (managerOffline) return 'You can sell offline. When a cashier joins, sync to sell together online.';

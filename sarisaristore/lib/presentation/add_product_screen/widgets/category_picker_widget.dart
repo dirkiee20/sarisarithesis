@@ -1,3 +1,5 @@
+import '../../../core/product_defaults.dart';
+import '../../../services/product_service.dart';
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 
@@ -15,106 +17,73 @@ class CategoryPickerWidget extends StatefulWidget {
     this.validator,
   });
 
-  static const List<Map<String, dynamic>> categories = [
-    {
-      'name': 'Food & Beverages',
-      'icon': 'restaurant',
-      'subcategories': [
-        'Snacks',
-        'Drinks',
-        'Canned Goods',
-        'Instant Noodles',
-        'Rice & Grains'
-      ]
-    },
-    {
-      'name': 'Personal Care',
-      'icon': 'face',
-      'subcategories': [
-        'Soap & Shampoo',
-        'Toothpaste',
-        'Deodorant',
-        'Skincare',
-        'Feminine Care'
-      ]
-    },
-    {
-      'name': 'Household Items',
-      'icon': 'home',
-      'subcategories': [
-        'Cleaning Supplies',
-        'Detergent',
-        'Kitchen Utensils',
-        'Storage',
-        'Batteries'
-      ]
-    },
-    {
-      'name': 'School & Office',
-      'icon': 'school',
-      'subcategories': [
-        'Notebooks',
-        'Pens & Pencils',
-        'Paper',
-        'Folders',
-        'Calculators'
-      ]
-    },
-    {
-      'name': 'Electronics',
-      'icon': 'electrical_services',
-      'subcategories': [
-        'Phone Accessories',
-        'Chargers',
-        'Earphones',
-        'Memory Cards',
-        'Cables'
-      ]
-    },
-    {
-      'name': 'Clothing',
-      'icon': 'checkroom',
-      'subcategories': ['T-shirts', 'Underwear', 'Socks', 'Caps', 'Slippers']
-    },
-    {
-      'name': 'Medicine',
-      'icon': 'medical_services',
-      'subcategories': [
-        'Pain Relief',
-        'Vitamins',
-        'First Aid',
-        'Cough & Cold',
-        'Antiseptic'
-      ]
-    },
-    {
-      'name': 'Tobacco & Alcohol',
-      'icon': 'smoking_rooms',
-      'subcategories': ['Cigarettes', 'Beer', 'Liquor', 'Wine', 'Vape Products']
-    },
-    {
-      'name': 'Others',
-      'icon': 'category',
-      'subcategories': [
-        'Toys',
-        'Games',
-        'Gifts',
-        'Seasonal Items',
-        'Miscellaneous'
-      ]
-    },
-  ];
-
-  /// The category names a product can have.
-  static List<String> get categoryNames =>
-      categories.map((c) => c['name'] as String).toList();
-
   @override
   State<CategoryPickerWidget> createState() => _CategoryPickerWidgetState();
 }
 
 class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
-  List<Map<String, dynamic>> get _categories => CategoryPickerWidget.categories;
+  List<String> _categories = defaultCategories;
+
+  Future<void> _loadCategories() async {
+    try {
+      final products = await ProductService().getAllProducts();
+      if (mounted)
+        setState(() =>
+            _categories = categoryOptions(products.map((p) => p.category)));
+    } catch (_) {
+      // The built-in choices are always available offline.
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
+
+  String _icon(String name) => switch (name) {
+        'Medicine' => 'medical_services',
+        'Drinks' => 'local_drink',
+        'Detergent' => 'home',
+        'Soap & Shampoo' => 'face',
+        'Others' => 'category',
+        _ => defaultCategories.contains(name) ? 'restaurant' : 'category',
+      };
+
+  Future<void> _customCategory(BuildContext sheet) async {
+    String value = '';
+    final name = await showDialog<String>(
+      context: sheet,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Custom category'),
+        content: TextField(
+          autofocus: true,
+          maxLength: 60,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Category name'),
+          onChanged: (text) => value = text.trim(),
+          onSubmitted: (text) {
+            if (text.trim().isNotEmpty) Navigator.pop(dialog, text.trim());
+          },
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () {
+                if (value.isNotEmpty) Navigator.pop(dialog, value);
+              },
+              child: const Text('Use category')),
+        ],
+      ),
+    );
+    if (!mounted || !sheet.mounted || name == null) return;
+    widget.onCategorySelected(_categories.firstWhere(
+        (c) => c.toLowerCase() == name.toLowerCase(),
+        orElse: () => name));
+    Navigator.pop(sheet);
+  }
 
   void _showCategoryPicker() {
     showModalBottomSheet(
@@ -150,17 +119,22 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
               Expanded(
                 child: ListView.builder(
                   controller: scrollController,
-                  itemCount: _categories.length,
+                  itemCount: _categories.length + 1,
                   itemBuilder: (context, index) {
+                    if (index == _categories.length) {
+                      return ListTile(
+                          leading: const Icon(Icons.add),
+                          title: const Text('Custom category'),
+                          onTap: () => _customCategory(context));
+                    }
                     final category = _categories[index];
-                    final isSelected =
-                        widget.selectedCategory == category['name'];
+                    final isSelected = widget.selectedCategory == category;
 
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: InkWell(
                         onTap: () {
-                          widget.onCategorySelected(category['name'] as String);
+                          widget.onCategorySelected(category);
                           Navigator.pop(context);
                         },
                         borderRadius: BorderRadius.circular(12),
@@ -194,7 +168,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                                 ),
                                 child: Center(
                                   child: CustomIconWidget(
-                                    iconName: category['icon'] as String,
+                                    iconName: _icon(category),
                                     color: isSelected
                                         ? Colors.white
                                         : AppTheme
@@ -209,7 +183,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      category['name'] as String,
+                                      category,
                                       style: AppTheme
                                           .lightTheme.textTheme.titleSmall
                                           ?.copyWith(
@@ -222,21 +196,6 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                                             ? FontWeight.w600
                                             : FontWeight.w500,
                                       ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      (category['subcategories']
-                                              as List<String>)
-                                          .take(3)
-                                          .join(', '),
-                                      style: AppTheme
-                                          .lightTheme.textTheme.bodySmall
-                                          ?.copyWith(
-                                        color: AppTheme
-                                            .lightTheme.colorScheme.outline,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ],
                                 ),
@@ -302,10 +261,7 @@ class _CategoryPickerWidgetState extends State<CategoryPickerWidget> {
                     ),
                     child: Center(
                       child: CustomIconWidget(
-                        iconName: _categories.firstWhere(
-                          (cat) => cat['name'] == widget.selectedCategory,
-                          orElse: () => {'icon': 'category'},
-                        )['icon'] as String,
+                        iconName: _icon(widget.selectedCategory!),
                         color: AppTheme.lightTheme.colorScheme.primary,
                         size: 16,
                       ),

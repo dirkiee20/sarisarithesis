@@ -1,3 +1,5 @@
+import '../../core/staff_role.dart';
+import '../../core/pos_rules.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -113,6 +115,7 @@ class Outbox {
     required String branchKey,
   }) async {
     await db.insert('sync_outbox', {
+      'actor_id': (await SharedPreferences.getInstance()).getString('auth_user_id'),
       'id': newLiveId(),
       'kind': kind,
       'payload': jsonEncode(payload),
@@ -284,10 +287,19 @@ class LiveSyncService extends ChangeNotifier {
       }
       final cursorKey = 'live_cursor_${context.branchKey}';
       final cursor = prefs.getInt(cursorKey) ?? 0;
-      if (cursor == 0) await _bootstrap(context, prefs);
+      if (cursor == 0 && StaffRole.allows("products")) await _bootstrap(context, prefs);
 
-      await _flush();
+      await _flush(context, prefs);
       final changes = await api.changes(context.branchId, cursor);
+      if (prefs.getString('auth_user_id') != context.userId) return false;
+      if(changes['userId']==context.userId && prefs.getString('auth_user_id')==context.userId){
+        if (changes['role'] is String && changes['role'] != context.role) {
+          StaffRole.set(changes['role']);
+          await prefs.setString('auth_user_role', StaffRole.role);
+        }
+        await StaffRole.sync(prefs,changes['feature_access'] as Map?);
+        if(changes['pos'] is Map)await PosRules.save(prefs,context.tenantId,changes['pos']);
+      }
       final changed = await _apply(changes);
       await prefs.setInt(cursorKey, (changes['cursor'] as num?)?.toInt() ?? cursor);
 
@@ -348,10 +360,13 @@ class LiveSyncService extends ChangeNotifier {
     await prefs.setString('live_stock_branch', context.branchKey);
   }
 
-  Future<void> _flush() async {
+  Future<void> _flush(LiveContext context, SharedPreferences prefs) async {
     final db = await _db;
     while (true) {
-      final rows = await db.query('sync_outbox', orderBy: 'seq', limit: 200);
+      if (prefs.getString('auth_user_id') != context.userId) return;
+      final rows = await db.query('sync_outbox',
+          where: 'actor_id IS NULL OR actor_id = ?', whereArgs: [context.userId],
+          orderBy: 'seq', limit: 200);
       if (rows.isEmpty) return;
       if (rows.first['kind'] == Outbox.productImageKind) {
         if (!await _sendImage(db, rows.first)) return; // try again next time
@@ -365,6 +380,7 @@ class LiveSyncService extends ChangeNotifier {
       final items = batch
           .map((r) => {...jsonDecode(r['payload'] as String) as Map<String, dynamic>, 'kind': r['kind']})
           .toList();
+      if (prefs.getString('auth_user_id') != context.userId) return;
       final results = await api.push(branchKey.isEmpty ? null : branchKey, items);
 
       for (var i = 0; i < batch.length; i++) {
@@ -550,6 +566,8 @@ class LiveSyncService extends ChangeNotifier {
       'category': p['category'],
       'description': p['description'],
       'cost_price': (p['cost_price'] as num).toDouble(),
+      'tax_mode':p['tax_mode']??'standard',
+      'benefit_eligible':p['benefit_eligible']==true?1:0,
       'selling_price': (p['selling_price'] as num).toDouble(),
       'store_price': (p['store_price'] as num?)?.toDouble(),
       'stock': stock,
@@ -573,6 +591,8 @@ class LiveSyncService extends ChangeNotifier {
     return local == null ||
         local['stock'] != stock ||
         local['name'] != p['name'] ||
+        local['tax_mode']!=(p['tax_mode']??'standard') ||
+        local['benefit_eligible']!=(p['benefit_eligible']==true?1:0) ||
         (local['selling_price'] as num).toDouble() != (p['selling_price'] as num).toDouble();
   }
 }

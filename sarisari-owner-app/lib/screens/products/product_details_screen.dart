@@ -1,3 +1,5 @@
+import '../../widgets/product_barcode.dart';
+import 'product_tax.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -341,7 +343,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                               fontSize: 16, fontWeight: FontWeight.w700, color: OwnerTheme.textPrimary)),
                       const SizedBox(height: 2),
                       Text(
-                        [_category, if (p != null && p.barcode.isNotEmpty) p.barcode].join(' · '),
+                        _category,
                         style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textMuted),
                       ),
                     ]),
@@ -350,6 +352,10 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               ),
               const SizedBox(height: 12),
 
+              if (p != null && p.barcode.isNotEmpty) ...[
+                ProductBarcode(p.barcode),
+                const SizedBox(height: 12),
+              ],
               // Numbers
               Row(children: [
                 Expanded(child: _Stat(label: priceLabel, value: price)),
@@ -373,6 +379,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   _profitLine(shownPrice ?? p.sellingPrice, p.costPrice),
                   style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textSecondary),
                 ),
+                ProductTax(price:shownPrice??p.sellingPrice,mode:p.taxMode),
+                if(p.benefitEligible) const Text('Senior and PWD discounts eligible'),
                 if (scoped != null && scoped.hasOwnPrice)
                   Text('Store price ${peso(p.sellingPrice)}. ${scoped.branchName} has its own price.',
                       style: GoogleFonts.inter(fontSize: 12, color: OwnerTheme.textMuted))

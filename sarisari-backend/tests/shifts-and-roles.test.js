@@ -202,3 +202,32 @@ test('a manager ends a cashier\'s shift with the totals the cashier\'s phone rep
   const next = await api('POST', '/api/live/shifts/start', { token: cashier2, body: { deviceId: crypto.randomUUID(), openingCash: 100 } });
   assert.equal(next.status, 201);
 });
+
+test('web analytics limits cashiers to their sales today and gives managers branch totals', async () => {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+  for (const [token, summaryDate, revenue] of [
+    [cashier, yesterday, 10], [cashier2, today, 30], [cashier, today, 20],
+  ]) {
+    const result = await api('POST', '/api/summaries/cashier', { token, body: {
+      summaryDate, sales: { transactionCount: 1, netRevenue: revenue, grossRevenue: revenue, grossProfit: 5 },
+      paymentBreakdown: { cash: revenue },
+      productSummaries: [{ productName: 'Coffee', unitsSold: revenue / 10, salesRevenue: revenue }],
+    } });
+    assert.ok([200, 201].includes(result.status), JSON.stringify(result.data));
+  }
+  const mine = await api('GET', `/api/summaries/my-sales-today?startDate=${yesterday}`, { token: cashier });
+  assert.equal(mine.status, 200, JSON.stringify(mine.data));
+  assert.deepEqual(mine.data.totals, { transactions: 1, revenue: 20 });
+  assert.deepEqual(mine.data.daily, [{ date: today, transactions: 1, revenue: 20 }]);
+  assert.deepEqual(mine.data.topProducts, [{ product_name: 'Coffee', units_sold: 2 }]);
+  assert.equal(mine.data.payments.find(p => p.method === 'cash').amount, 20);
+  const url = `/api/summaries/report?view=pos&startDate=${yesterday}&endDate=${today}`;
+  assert.equal((await api('GET', url, { token: cashier })).status, 403);
+  for (const token of [manager, owner.token]) {
+    const report = await api('GET', url, { token });
+    assert.equal(report.status, 200, JSON.stringify(report.data));
+    assert.equal(report.data.totals.revenue, 60);
+    assert.equal(report.data.totals.grossProfit, 15);
+  }
+});

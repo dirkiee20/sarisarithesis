@@ -1,3 +1,4 @@
+const { permit, auditRequests, record, allowed } = require('../services/staff-access');
 const express = require('express');
 const pool = require('../config/database');
 const { authenticate, requireRole } = require('../middleware/auth.middleware');
@@ -66,6 +67,25 @@ router.post(
     let result;
     try {
       await client.query('BEGIN');
+      const prior = (await client.query(
+        'SELECT cashier_user_id,expense_total,expense_count,transaction_count,net_revenue,discount_total,expense_breakdown FROM cashier_daily_summaries WHERE tenant_id=$1 AND cashier_key=$2 AND summary_date=$3 FOR UPDATE',
+        [req.tenantId,summary.cashierKey,summary.summaryDate])).rows[0];
+      if (prior?.cashier_user_id && prior.cashier_user_id !== req.user.id)
+        throw Object.assign(new Error('This summary belongs to another staff member.'), {statusCode:403});
+      if (summary.discountTotal > Number(prior?.discount_total || 0) && !allowed(req.user,'discounts'))
+        throw Object.assign(new Error('Discount access required.'), {statusCode:403});
+      const changedExpenses = Number(prior?.expense_total || 0) !== summary.expenseTotal ||
+        Number(prior?.expense_count || 0) !== summary.expenseCount ||
+        JSON.stringify(Object.entries(prior?.expense_breakdown || {}).sort()) !== JSON.stringify(Object.entries(summary.expenseBreakdown || {}).sort());
+      if (changedExpenses) {
+        if (!allowed(req.user,'expenses')) throw Object.assign(new Error('Expense access required.'), {statusCode:403});
+        await record(client,req,'Updated expenses',summary.summaryDate + ' · ₱' + summary.expenseTotal,branchId);
+      }
+      if (!allowed(req.user,'checkout') && (Number(prior?.transaction_count || 0) !== summary.transactionCount ||
+          Number(prior?.net_revenue || 0) !== summary.netRevenue)) throw Object.assign(new Error('Checkout access required.'), {statusCode:403});
+      if (Number(prior?.discount_total || 0) !== summary.discountTotal) {
+        await record(client,req,'Updated discounts on sales',summary.summaryDate + ' · ₱' + summary.discountTotal,branchId);
+      }
       result = await client.query(
         `
         INSERT INTO cashier_daily_summaries (
@@ -271,7 +291,7 @@ router.post(
 
 router.get(
   '/store',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { startDate, endDate } = getDateRange(req.query, req.user);
@@ -402,14 +422,14 @@ router.get(
 
 router.get(
   '/cashiers',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { startDate, endDate } = getDateRange(req.query, req.user);
 
     const result = await query(req, 
       `SELECT
-         cashier_key,
+         COALESCE(cashier_user_id::text, cashier_key) AS cashier_key,
          cashier_user_id,
          COALESCE(MAX(cashier_name), 'Unknown cashier') AS cashier_name,
          COALESCE(SUM(transaction_count), 0)::int AS transaction_count,
@@ -421,7 +441,7 @@ router.get(
          MAX(received_at) AS latest_summary_at
        FROM cashier_daily_summaries
        WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
-       GROUP BY cashier_key, cashier_user_id
+       GROUP BY COALESCE(cashier_user_id::text, cashier_key), cashier_user_id
        ORDER BY total_revenue DESC, latest_summary_at DESC`,
       [req.tenantId, startDate, endDate]
     );
@@ -435,7 +455,7 @@ router.get(
 
 router.get(
   '/expenses',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { startDate, endDate } = getDateRange(req.query, req.user);
@@ -582,7 +602,7 @@ router.get(
 
 router.get(
   '/products',
-  requireRole('owner', 'manager'),
+  requireRole('owner', 'manager'), permit('reports'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
     const { startDate, endDate } = getDateRange(req.query, req.user);
@@ -722,11 +742,46 @@ async function creditAndShifts(req, startDate, endDate) {
   };
 }
 
+// A cashier may read only their own sales today. Keep this separate from
+// the full report, which includes costs, margins and other staff.
 router.get(
-  '/report',
-  requireRole('owner', 'manager'),
+  '/my-sales-today',
+  requireRole('cashier','manager'),
   resolveBranchScope,
   asyncHandler(async (req, res) => {
+    const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    const params = [req.tenantId, req.user.id, date];
+    const filter = 'tenant_id = $1 {{branch}} AND cashier_user_id = $2 AND summary_date = $3';
+    const [sales, products] = await Promise.all([
+      query(req, `SELECT COALESCE(SUM(transaction_count), 0)::int AS transactions,
+                        COALESCE(SUM(net_revenue), 0)::float AS revenue,
+                        COALESCE(SUM(cash_sales), 0)::float AS cash,
+                        COALESCE(SUM(gcash_sales), 0)::float AS gcash,
+                        COALESCE(SUM(credit_sales), 0)::float AS credit,
+                        COALESCE(SUM(other_payment_sales), 0)::float AS other
+                 FROM cashier_daily_summaries WHERE ${filter}`, params),
+      query(req, `SELECT MAX(product_name) AS product_name, SUM(units_sold)::float AS units_sold
+                 FROM cashier_product_summaries WHERE ${filter}
+                 GROUP BY product_key HAVING SUM(units_sold) > 0
+                 ORDER BY units_sold DESC, product_key LIMIT 5`, params),
+    ]);
+    const { transactions, revenue, ...payments } = sales.rows[0];
+    res.json({
+      totals: { transactions, revenue },
+      daily: [{ date, transactions, revenue }],
+      payments: Object.entries(payments).map(([method, amount]) => ({ method, amount })),
+      topProducts: products.rows,
+    });
+  })
+);
+
+router.get(
+  '/report',
+  permit('reports'), auditRequests,
+  resolveBranchScope,
+  asyncHandler(async (req, res) => {
+    const pos = req.query.view === 'pos';
+    if (pos && !req.branchScope) req.branchScope = await getMainBranchId(req.tenantId);
     const range = getDateRange({ period: 'week', ...req.query }, req.user);
     const { startDate, endDate } = range;
     if (startDate === '1970-01-01') {
@@ -775,7 +830,7 @@ router.get(
          WHERE tenant_id = $1 {{branch}} AND summary_date BETWEEN $2 AND $3
          GROUP BY product_key
          HAVING SUM(units_sold) > 0
-         ORDER BY revenue DESC, units_sold DESC
+         ORDER BY ${pos ? 'units_sold DESC, revenue DESC' : 'revenue DESC, units_sold DESC'}
          LIMIT 10`,
         [t, startDate, endDate]),
       query(req,

@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/staff_role.dart';
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
 import '../models/transaction_model.dart';
@@ -6,6 +8,13 @@ import '../models/transaction_item_model.dart';
 /// Data Access Object for Transaction operations
 class TransactionDao {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
+
+  Future<String> _scope() async {
+    if (StaffRole.allows('reports')) return '1=1';
+    final actor = (await SharedPreferences.getInstance()).getString('auth_user_id');
+    if (actor == null || actor.isEmpty) return '1=0';
+    return "cashier_id = '${actor.replaceAll("'", "''")}'";
+  }
 
   /// Insert a new transaction with items
   Future<int> insertTransaction(
@@ -39,6 +48,7 @@ class TransactionDao {
     final db = await _dbHelper.database;
     final List<Map<String, dynamic>> maps = await db.query(
       'transactions',
+      where: await _scope(),
       orderBy: 'transaction_date DESC',
     );
 
@@ -52,7 +62,7 @@ class TransactionDao {
     final db = await _dbHelper.database;
     final List<Map<String, dynamic>> maps = await db.query(
       'transactions',
-      where: 'id = ?',
+      where: 'id = ? AND ${await _scope()}',
       whereArgs: [id],
     );
 
@@ -68,7 +78,7 @@ class TransactionDao {
     final db = await _dbHelper.database;
     final List<Map<String, dynamic>> maps = await db.query(
       'transactions',
-      where: 'transaction_date >= ? AND transaction_date < ?',
+      where: 'transaction_date >= ? AND transaction_date < ? AND ${await _scope()}',
       whereArgs: [
         startDate.toIso8601String(),
         endDate.toIso8601String(),
@@ -103,7 +113,7 @@ class TransactionDao {
     final result = await db.rawQuery('''
       SELECT SUM(total_amount) as total
       FROM transactions
-      WHERE transaction_date >= ? AND transaction_date < ?
+      WHERE transaction_date >= ? AND transaction_date < ? AND ${await _scope()}
     ''', [
       startDate.toIso8601String(),
       endDate.toIso8601String(),
@@ -118,7 +128,7 @@ class TransactionDao {
     final result = await db.rawQuery('''
       SELECT SUM(total_profit) as total
       FROM transactions
-      WHERE transaction_date >= ? AND transaction_date < ?
+      WHERE transaction_date >= ? AND transaction_date < ? AND ${await _scope()}
     ''', [
       startDate.toIso8601String(),
       endDate.toIso8601String(),
@@ -133,7 +143,7 @@ class TransactionDao {
     final result = await db.rawQuery('''
       SELECT COUNT(*) as count
       FROM transactions
-      WHERE transaction_date >= ? AND transaction_date < ?
+      WHERE transaction_date >= ? AND transaction_date < ? AND ${await _scope()}
     ''', [
       startDate.toIso8601String(),
       endDate.toIso8601String(),
@@ -147,7 +157,7 @@ class TransactionDao {
     final db = await _dbHelper.database;
     return await db.delete(
       'transactions',
-      where: 'id = ?',
+      where: 'id = ? AND ${await _scope()}',
       whereArgs: [id],
     );
   }

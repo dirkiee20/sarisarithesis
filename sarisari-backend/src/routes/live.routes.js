@@ -52,7 +52,14 @@ const {
  * after a dropped connection is harmless.
  */
 const router = express.Router();
-router.use(authenticate);
+const { permit, allowed, record, auditRequests } = require('../services/staff-access');
+router.use(authenticate, auditRequests);
+router.use('/products', (req,res,next) => {
+  if (req.method !== 'GET' && req.user.role !== 'owner' &&
+      (req.body?.taxMode !== undefined || req.body?.benefitEligible !== undefined))
+    return res.status(403).json({error:'Only the owner can change tax and discount rules.'});
+  next();
+});
 
 // Rows are numbered when written but become visible when their transaction
 // commits, so a pull re-reads a little behind its cursor. Applying a row twice
@@ -98,7 +105,7 @@ async function shiftIdFor(db, tenantId, value) {
 // ── Push items ──────────────────────────────────────────────────────────────
 
 /** Cashiers sell; managers and the owner change products, prices and stock. */
-const canManage = (user) => ['owner', 'manager'].includes(user.role);
+const canManage = user => allowed(user, 'products');
 // The only stock change a cashier's phone makes: selling.
 const CASHIER_STOCK_REASONS = ['sale'];
 
@@ -179,7 +186,7 @@ async function applyProduct(db, req, item) {
 
   // Same product created on another phone first? Keep that one.
   const match = await db.query(
-    `SELECT id FROM live_products
+    `SELECT id, name, barcode FROM live_products
      WHERE tenant_id = $1 AND NOT is_deleted
        AND (($2::text IS NOT NULL AND barcode = $2)
             OR (LOWER(name) = LOWER($3) AND LOWER(category) = LOWER($4)))
@@ -188,6 +195,9 @@ async function applyProduct(db, req, item) {
     [tenantId, barcode, name, category]
   );
   if (match.rows[0]) {
+    if (barcode && match.rows[0].barcode === barcode && match.rows[0].name.toLowerCase() !== name.toLowerCase()) {
+      throw httpError(409, 'Another product already uses that barcode.');
+    }
     const productId = match.rows[0].id;
     await db.query(
       `INSERT INTO live_product_aliases (alias_id, product_id) VALUES ($1, $2)
@@ -249,6 +259,8 @@ async function applyBranchRemoval(db, req, item) {
 // Hold the shift row through the sale commit. Never discard a queued sale
 // when the phone needs to reconnect under the correct shift.
 async function requireSeller(db, req, item) {
+  if (!allowed(req.user,'checkout')) throw httpError(403,'Checkout access required.');
+  if (item.discount && !allowed(req.user,'discounts')) throw httpError(403,'Discount access required.');
   const match = await db.query(
     `SELECT id, online_checkout FROM shifts
      WHERE id = $1 AND branch_id = $2 AND user_id = $3
@@ -282,7 +294,8 @@ async function applyMovement(db, req, item) {
   const delta = Math.round(Number(item.delta));
   if (!Number.isFinite(delta) || delta === 0) throw httpError(400, 'delta must be a non-zero whole number');
   const reason = STOCK_REASONS.includes(item.reason) ? item.reason : 'adjustment';
-  if (!canManage(req.user) && !CASHIER_STOCK_REASONS.includes(reason)) {
+  if (reason === 'sale' && (delta >= 0 || !allowed(req.user,'checkout'))) throw httpError(403,'Checkout is not allowed.');
+  if (!allowed(req.user, 'stock') && !CASHIER_STOCK_REASONS.includes(reason)) {
     throw httpError(403, 'Only a manager or the owner can restock or adjust stock.');
   }
 
@@ -409,6 +422,18 @@ router.post(
         try {
           await client.query('BEGIN');
           const result = await apply(client, req, item);
+          if (!result.duplicate) {
+            const action = item.kind === 'movement' ? item.reason || 'adjustment'
+              : item.kind === 'product' ? (item.isDeleted ? 'Removed product' : 'Saved product')
+              : item.kind === 'creditEntry' ? 'Credit ' + item.type : item.kind;
+            let detail = item.kind === 'product' ? item.name : item.id;
+            if (item.kind === 'movement') {
+              const product = await client.query('SELECT name FROM live_products WHERE tenant_id=$1 AND id=$2',
+                [req.tenantId, result.productId]);
+              detail = [product.rows[0]?.name, item.delta + ' units', text(item.reference,80), text(item.discount,60)].filter(Boolean).join(' · ');
+            }
+            await record(client,req,action,detail);
+          }
           await client.query('COMMIT');
           results.push({ ...result, ok: true });
         } catch (err) {
@@ -490,7 +515,7 @@ router.get(
     const [products, aliases, customers, entries, open, initialized] = await Promise.all([
       pool.query(
         `SELECT p.id, p.name, p.category, p.barcode, p.description,
-                p.cost_price::float, COALESCE(bs.selling_price, p.selling_price)::float AS selling_price,
+                p.tax_mode, p.benefit_eligible, p.cost_price::float, COALESCE(bs.selling_price, p.selling_price)::float AS selling_price,
                 p.selling_price::float AS store_price, bs.selling_price::float AS branch_price,
                 (p.is_deleted OR COALESCE(bs.is_removed, FALSE)) AS is_deleted,
                 p.image_updated_at,
@@ -528,6 +553,10 @@ router.get(
 
     res.json({
       branch: { id: branchId, name: req.liveBranch.name, stockInitialized: initialized.rows[0].yes },
+      feature_access: req.user.feature_access,
+      userId: req.user.id, role: req.user.role,
+      pos: { ...req.user.pos_settings, taxType: req.user.tax_type,
+        vatRate: (await require('../services/tax.service').getTaxSettings()).vatRate },
       cursor: maxSeq,
       products: products.rows,
       aliases: aliases.rows,
@@ -565,6 +594,7 @@ router.get(
  */
 router.post(
   '/shifts/start',
+  permit('checkout'),
   resolveLiveBranch,
   asyncHandler(async (req, res) => {
     if (!isUuid(req.body?.deviceId)) {
@@ -947,6 +977,7 @@ async function writableBranch(req, branchId, ownBranchOnly = 'You can only chang
 router.post(
   '/products',
   requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const input = productInput(req.body || {});
     const stockLines = Array.isArray(req.body?.stock) ? req.body.stock.slice(0, 50) : [];
@@ -987,6 +1018,7 @@ router.post(
 router.get(
   '/products/:id',
   requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
     const product = productId && (await ownerProduct(req.tenantId, productId));
@@ -1003,6 +1035,7 @@ router.get(
 router.put(
   '/products/:id/branches/:branchId/price',
   requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const productId = await liveProductId(req);
     const branch = await writableBranch(req, req.params.branchId, 'You can only change prices in your own branch.');
@@ -1030,6 +1063,7 @@ router.put(
 router.delete(
   '/products/:id/branches/:branchId',
   requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const productId = await liveProductId(req);
     const branch = await writableBranch(req, req.params.branchId, 'You can only remove products from your own branch.');
@@ -1042,6 +1076,7 @@ router.delete(
 router.put(
   '/products/:id',
   requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
     if (!productId) throw httpError(404, 'Product not found');
@@ -1070,6 +1105,7 @@ router.delete(
 router.post(
   '/products/:id/stock',
   requireRole('owner', 'manager'),
+  permit('stock'),
   asyncHandler(async (req, res) => {
     const productId = await canonicalProductId(pool, req.tenantId, req.params.id);
     if (!productId) throw httpError(404, 'Product not found');
@@ -1093,7 +1129,7 @@ async function liveProductId(req) {
 /** PUT /api/live/products/:id/image { image: "data:image/jpeg;base64,..." } */
 router.put(
   '/products/:id/image',
-  requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const productId = await liveProductId(req);
     await saveProductImage(req.tenantId, productId, parseProductImage(req.body?.image), { userId: req.user.id });
@@ -1104,7 +1140,7 @@ router.put(
 /** DELETE /api/live/products/:id/image — removes the picture. */
 router.delete(
   '/products/:id/image',
-  requireRole('owner', 'manager'),
+  permit('products'),
   asyncHandler(async (req, res) => {
     const productId = await liveProductId(req);
     await removeProductImage(req.tenantId, productId, { userId: req.user.id });

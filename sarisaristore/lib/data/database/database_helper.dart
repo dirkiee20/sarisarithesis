@@ -21,7 +21,7 @@ class DatabaseHelper {
   Future<sqflite.Database> openForTesting(sqflite.DatabaseFactory factory, String path) {
     return factory.openDatabase(
       path,
-      options: sqflite.OpenDatabaseOptions(version: 6, onCreate: _createDB, onUpgrade: _upgradeDB),
+      options: sqflite.OpenDatabaseOptions(version: 7, onCreate: _createDB, onUpgrade: _upgradeDB),
     );
   }
 
@@ -35,7 +35,7 @@ class DatabaseHelper {
       // Browser: online only, so the database is kept in memory for this tab.
       return web.openDatabase(
         sqflite.inMemoryDatabasePath,
-        options: sqflite.OpenDatabaseOptions(version: 6, onCreate: _createDB, onUpgrade: _upgradeDB),
+        options: sqflite.OpenDatabaseOptions(version: 7, onCreate: _createDB, onUpgrade: _upgradeDB),
       );
     }
 
@@ -44,7 +44,7 @@ class DatabaseHelper {
     final path = await deviceDatabasePath(filePath);
     return deviceDatabaseFactory().openDatabase(
       path,
-      options: sqflite.OpenDatabaseOptions(version: 6, onCreate: _createDB, onUpgrade: _upgradeDB),
+      options: sqflite.OpenDatabaseOptions(version: 7, onCreate: _createDB, onUpgrade: _upgradeDB),
     );
   }
 
@@ -156,6 +156,7 @@ class DatabaseHelper {
     await db
         .execute('CREATE INDEX idx_expenses_date ON expenses(expense_date)');
     await _createLiveTables(db);
+    await _pricing(db);
   }
 
   /// v5: shared branch data (stock, utang, shifts). Products get the id the
@@ -267,8 +268,19 @@ class DatabaseHelper {
     if (oldVersion < 5) {
       await _createLiveTables(db);
     }
+    if(oldVersion<7)await _pricing(db);
     if (oldVersion < 6) {
       await _addColumnIfMissing(db, 'products', 'store_price', 'REAL');
+    }
+  }
+
+  Future<void> _pricing(sqflite.Database db) async {
+    await _addColumnIfMissing(db,'sync_outbox','actor_id','TEXT');
+    await _addColumnIfMissing(db,'products','tax_mode',"TEXT NOT NULL DEFAULT 'standard'");
+    await _addColumnIfMissing(db,'products','benefit_eligible','INTEGER NOT NULL DEFAULT 0');
+    await _addColumnIfMissing(db,'transactions','offer_name','TEXT');
+    for(final k in ['discount','vat','vat_relief','vat_excluded']){
+      await _addColumnIfMissing(db,'transactions',k,'REAL NOT NULL DEFAULT 0');
     }
   }
 

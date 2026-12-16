@@ -1,3 +1,4 @@
+import '../../core/product_defaults.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +48,7 @@ class AddProductScreen extends StatefulWidget {
   /// Filled in from Restock by photo. When set, saving returns to the
   /// restock screen (pops with `true`) instead of opening Stock.
   final RestockPrefill? prefill;
+  final String? scannedBarcode;
 
   /// Optional overrides, used by tests. Defaults use the real camera,
   /// local database and backend.
@@ -58,6 +60,7 @@ class AddProductScreen extends StatefulWidget {
 
   const AddProductScreen({
     super.key,
+    this.scannedBarcode,
     this.pickImage,
     this.requestCameraPermission,
     this.productScanner,
@@ -83,7 +86,15 @@ class _AddProductScreenState extends State<AddProductScreen> {
   final _quantityController = TextEditingController();
 
   // Form state
+  bool _manualCategory = false;
   String? _selectedCategory;
+  String _lastName = '';
+  void _suggest() {
+    if (_manualCategory || _lastName == _nameController.text) return;
+    _lastName = _nameController.text;
+    final next = suggestCategory(_lastName, defaultCategories);
+    _selectedCategory = next.isEmpty ? null : next;
+  }
   XFile? _selectedImage;
   bool _isSaving = false;
   // Errors show only after the first Save, not while the form is still empty.
@@ -107,6 +118,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
   @override
   void initState() {
     super.initState();
+    _nameController.addListener(_suggest);
+    _barcodeController.text = widget.scannedBarcode ?? '';
     _quantityController.text = '0';
     final prefill = widget.prefill;
     if (prefill != null) _applyPrefill(prefill);
@@ -114,7 +127,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   }
 
   /// Fills the form from Restock by photo: name, picture and the count.
-  /// The cashier still picks the category and enters the prices.
+  /// The cashier reviews the category and enters the prices.
   void _applyPrefill(RestockPrefill prefill) {
     final notes = <String>['Name: ${prefill.name}'];
     _nameController.text = prefill.name;
@@ -131,7 +144,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     _scanNotes = notes;
     _scanWarning = [
       if (prefill.note != null && prefill.note!.trim().isNotEmpty) prefill.note!.trim(),
-      'Pick a category and add the prices, then save.',
+      'Check the category and add the prices, then save.',
     ].join(' ');
   }
 
@@ -283,7 +296,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       final result = await scanner.scan(
         imageBytes: bytes,
         mediaType: _mediaTypeFor(file),
-        categories: CategoryPickerWidget.categoryNames,
+        categories: categoryOptions(products.map((p) => p.category)),
         catalog: products,
       );
       if (!mounted) return;
@@ -332,7 +345,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     if (product.description != null && product.description!.isNotEmpty) {
       _descriptionController.text = product.description!;
     }
-    if (product.category != null) {
+    if (!_manualCategory && product.category != null) {
       _selectedCategory = product.category;
       notes.add('Category: ${product.category}');
     }
@@ -358,8 +371,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
     }
     if (product.category == null) {
       checks.add(product.suggestedCategory != null
-          ? 'Pick a category below (it looks like ${product.suggestedCategory}).'
-          : 'Pick a category below.');
+          ? 'Check the category below (it looks like ${product.suggestedCategory}).'
+          : 'Check the category below.');
     }
     if (result.photoIssue != null) checks.add(result.photoIssue!);
     checks.addAll(prices);
@@ -520,6 +533,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
     });
 
     try {
+      if (_barcodeController.text.trim().isEmpty) {
+        _barcodeController.text = internalBarcode();
+      }
       final product = ProductModel(
         name: _nameController.text.trim(),
         description: _descriptionController.text.trim().isEmpty
@@ -774,6 +790,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       selectedCategory: _selectedCategory,
                       onCategorySelected: (category) {
                         setState(() {
+                          _manualCategory = category != null;
                           _selectedCategory = category;
                         });
                         _onFormChanged();

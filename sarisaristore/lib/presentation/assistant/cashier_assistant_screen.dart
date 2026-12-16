@@ -125,7 +125,7 @@ class _CashierAssistantScreenState extends State<CashierAssistantScreen> {
       _products,
       todayRevenue: _todayRevenue,
       todayTransactions: _todayTransactions,
-      canManage: StaffRole.canManage,
+      canManage: StaffRole.canManage && StaffRole.allows('reports'),
     );
 
     setState(() {

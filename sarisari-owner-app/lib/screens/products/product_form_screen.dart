@@ -1,3 +1,5 @@
+import '../../core/product_defaults.dart';
+import 'product_tax.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -11,19 +13,6 @@ import '../../core/photo_resize.dart';
 import '../../core/product_scan_service.dart';
 import '../../theme/owner_theme.dart';
 import '../../widgets/product_photo.dart';
-
-const _defaultCategories = [
-  'Snacks',
-  'Drinks',
-  'Canned Goods',
-  'Instant Noodles',
-  'Condiments',
-  'Rice & Grains',
-  'Soap & Shampoo',
-  'Detergent',
-  'Medicine',
-  'Others',
-];
 
 /// What Restock by photo found for a product that is not in the store's
 /// list yet. Add product opens with it filled in.
@@ -89,6 +78,13 @@ class ProductFormScreen extends StatefulWidget {
 
 class _ProductFormScreenState extends State<ProductFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  bool _manualCategory = false;
+  void _suggest() {
+    if (!_manualCategory) {
+      final next = suggestCategory(_name.text, [...widget.categories, ...defaultCategories]);
+      if (_category.text != next) _category.text = next;
+    }
+  }
   late final TextEditingController _name;
   late final TextEditingController _category;
   late final TextEditingController _barcode;
@@ -121,6 +117,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   /// Set when a new product was saved but its photo did not upload, so a
   /// retry updates it instead of adding it twice.
   String? _savedId;
+  late String _taxMode = widget.product?.taxMode ?? 'standard';
+  late bool _eligible = widget.product?.benefitEligible ?? false;
 
   bool get _editing => widget.product != null;
   bool get _hasSavedPhoto => (widget.product?.hasImage ?? false) && !_removePhoto;
@@ -134,6 +132,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     _name = TextEditingController(text: p?.name ?? '');
     _category = TextEditingController(text: p?.category ?? '');
     _barcode = TextEditingController(text: p?.barcode ?? '');
+    if (p == null) _name.addListener(_suggest);
     _description = TextEditingController(text: p?.description ?? '');
     _cost = TextEditingController(text: p == null ? '' : money(p.costPrice));
     _price = TextEditingController(text: p == null ? '' : money(p.sellingPrice));
@@ -145,7 +144,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _scanNotes = ['Name: ${prefill.name}'];
       _scanWarning = [
         if (prefill.note != null && prefill.note!.trim().isNotEmpty) prefill.note!.trim(),
-        'Pick a category and add the prices, then save.',
+        'Check the category and add the prices, then save.',
       ].join(' ');
       if (prefill.photo != null) {
         _pickingPhoto = true;
@@ -195,13 +194,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   double? _amount(TextEditingController c) => double.tryParse(c.text.replaceAll(',', '').trim());
 
-  List<String> get _categoryOptions {
-    final seen = <String>{};
-    return [...widget.categories, ..._defaultCategories]
-        .where((c) => c.trim().isNotEmpty && seen.add(c.trim().toLowerCase()))
-        .take(12)
-        .toList();
-  }
+  List<String> get _categoryOptions => categoryOptions(widget.categories);
 
   Future<XFile?> _pick(ImageSource source) {
     // The Windows app has no camera: choose a photo file instead.
@@ -460,7 +453,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   void _applyScan(ProductScan scan, LiveStockItem? existing) {
     final notes = <String>['Name: ${scan.name}'];
     _name.text = scan.name;
-    if (scan.category != null) {
+    if (!_manualCategory && scan.category != null) {
       _category.text = scan.category!;
       notes.add('Category: ${scan.category}');
     }
@@ -483,7 +476,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       if (scan.confidence == 'low') 'Some details were hard to read. Check them before saving.',
       if (scan.photoIssue != null) scan.photoIssue!,
       if (scan.onDevice) 'Read by your trained product model on this phone; no photo scan was used.',
-      if (scan.category == null) 'Pick a category.',
+      if (scan.category == null) 'Check the suggested category.',
       ...prices,
       if (scan.scanLimit != null) '${scan.scansUsed} of ${scan.scanLimit} photo scans used this month.',
     ];
@@ -643,7 +636,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
+    if (!_editing && _barcode.text.trim().isEmpty) _barcode.text = internalBarcode();
     final draft = ProductDraft(
+      taxMode:_taxMode, benefitEligible:_eligible,
       name: _name.text.trim(),
       category: _category.text.trim(),
       barcode: _barcode.text.trim(),
@@ -740,6 +735,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   children: [
                     TextFormField(
                       controller: _category,
+                      onChanged: (value) => _manualCategory = value.trim().isNotEmpty,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       decoration: _input('e.g. Canned Goods'),
@@ -752,7 +748,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       children: _categoryOptions.map((c) {
                         final selected = _category.text.trim().toLowerCase() == c.toLowerCase();
                         return GestureDetector(
-                          onTap: () => setState(() => _category.text = c),
+                          onTap: () => setState(() { _manualCategory = true; _category.text = c; }),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
@@ -782,7 +778,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   controller: _barcode,
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.next,
-                  decoration: _input('Scan or type the number on the pack'),
+                  decoration: _input('Scan or type the number on the pack').copyWith(helperText: _editing ? null : 'Leave blank to generate a store barcode on save.'),
                 ),
               ),
             ]),
@@ -816,6 +812,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ],
               ),
+              ProductTax(price:price??0,mode:_taxMode,onChanged:(v)=>setState(()=>_taxMode=v)),
+              Material(color:Colors.transparent,child:SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Eligible for senior and PWD discounts'),
+                subtitle:const Text('Enable only for qualifying products.'),value:_eligible,onChanged:(v)=>setState(()=>_eligible=v))),
               if (_editing && widget.product!.ownPriceBranches.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),

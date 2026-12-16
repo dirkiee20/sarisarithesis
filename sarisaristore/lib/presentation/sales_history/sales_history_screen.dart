@@ -40,7 +40,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     var sales = await _service.getTransactionsByDateRange(_day, _day.add(const Duration(days: 1)));
-    if (StaffRole.isCashier) {
+    if (!StaffRole.allows('reports')) {
       final me = (await LiveContext.load())?.userId;
       sales = sales.where((s) => s.cashierId != null && s.cashierId == me).toList();
     }
@@ -75,7 +75,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     final total = _sales.fold<double>(0, (sum, s) => sum + s.totalAmount);
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
-      appBar: AppBar(title: Text(StaffRole.isCashier ? 'My sales' : 'Sales')),
+      appBar: AppBar(title: Text(!StaffRole.allows('reports') ? 'My sales' : 'Sales')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -118,7 +118,7 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
               Padding(
                 padding: const EdgeInsets.all(32),
                 child: Text(
-                  StaffRole.isCashier
+                  !StaffRole.allows('reports')
                       ? 'You have no sales on this device for this day.'
                       : 'No sales on this device for this day.',
                   textAlign: TextAlign.center,

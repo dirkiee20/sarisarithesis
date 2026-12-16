@@ -1,3 +1,4 @@
+import '../core/pos_rules.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -76,6 +77,7 @@ class AuthService extends ChangeNotifier {
     String? branchId,
     String? branchName,
     String? userId,
+    Map? featureAccess,
   }) async {
     _token = token;
     _refreshToken = refreshToken;
@@ -93,7 +95,9 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_keyUserEmail, userEmail);
     await prefs.setString(_keyUserRole, userRole);
     StaffRole.set(userRole);
+    await StaffRole.sync(prefs,featureAccess);
     await prefs.setString(_keyTenantId, tenantId);
+    PosRules.load(prefs);
     await prefs.setString(_keyTenantName, tenantName);
     await prefs.setBool(_keyOnboarded, true);
     await _saveBranch(prefs, branchId, branchName);
@@ -122,6 +126,7 @@ class AuthService extends ChangeNotifier {
     await prefs.remove(_keyUserEmail);
     await prefs.remove(_keyUserRole);
     StaffRole.set(null);
+    await StaffRole.sync(prefs,null);
     await prefs.remove(_keyTenantId);
     await prefs.remove(_keyTenantName);
     await prefs.setBool(_keyOnboarded, false);
@@ -163,6 +168,7 @@ class AuthService extends ChangeNotifier {
         await prefs.setString(_keyUserRole, role);
         _userRole = role;
         StaffRole.set(role);
+        await StaffRole.sync(prefs,user['feature_access'] as Map?);
       }
     } catch (e) {
       debugPrint('Branch refresh failed: $e');

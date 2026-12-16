@@ -365,8 +365,12 @@ class BranchChange {
 
 /// A product in the shared catalog that every branch's cashier phones use.
 class LiveProduct {
+  final String taxMode;
+  final bool benefitEligible;
   LiveProduct(Map<String, dynamic> j)
-      : id = _str(j['id']),
+      : taxMode = _str(j['tax_mode'], 'standard'),
+        benefitEligible = j['benefit_eligible'] == true,
+        id = _str(j['id']),
         name = _str(j['name'], 'Product'),
         category = _str(j['category'], 'General'),
         barcode = _str(j['barcode']),
@@ -409,6 +413,8 @@ class LiveProduct {
 
 /// What the owner typed in the product form.
 class ProductDraft {
+  final String? taxMode;
+  final bool? benefitEligible;
   const ProductDraft({
     required this.name,
     required this.category,
@@ -417,6 +423,7 @@ class ProductDraft {
     required this.costPrice,
     required this.sellingPrice,
     this.startingStock = const {},
+    this.taxMode, this.benefitEligible,
   });
 
   final String name;
@@ -436,6 +443,8 @@ class ProductDraft {
         'description': description.isEmpty ? null : description,
         'costPrice': costPrice,
         'sellingPrice': sellingPrice,
+        if(taxMode!=null) 'taxMode':taxMode,
+        if(benefitEligible!=null) 'benefitEligible':benefitEligible,
       };
 }
 

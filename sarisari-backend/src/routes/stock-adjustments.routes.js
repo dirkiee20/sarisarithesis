@@ -1,11 +1,12 @@
+const { permit, auditRequests } = require('../services/staff-access');
 const express = require('express');
 const { body, validationResult } = require('express-validator');
 const pool = require('../config/database');
-const { authenticate, requireRole } = require('../middleware/auth.middleware');
+const { authenticate } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 
 const router = express.Router();
-router.use(authenticate);
+router.use(authenticate, auditRequests);
 
 // ── GET /api/stock-adjustments ─────────────────────────────────────────────
 router.get(
@@ -39,7 +40,7 @@ router.get(
 // ── POST /api/stock-adjustments ────────────────────────────────────────────
 router.post(
   '/',
-  requireRole('owner', 'manager'),
+  permit('stock'),
   [
     body('productId').notEmpty().withMessage('Product ID is required'),
     body('adjustment').isInt().not().equals(0).withMessage('Adjustment must be non-zero'),

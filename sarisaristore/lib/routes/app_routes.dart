@@ -68,7 +68,10 @@ class AppRoutes {
     register: (context) => const RegisterScreen(),
     onboarding: (context) => const OnboardingScreen(),
     productsTab: (context) => const ProductsTab(),
-    addProduct: (context) => const AddProductScreen(),
+    addProduct: (context) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      return AddProductScreen(scannedBarcode: args is Map ? args['barcode'] as String? : null);
+    },
     stockManagementTab: (context) => const StockManagementTab(),
     analyticsTab: (context) => const AnalyticsTab(),
     cashierAssistant: (context) => const CashierAssistantScreen(),
@@ -124,9 +127,24 @@ class AppRoutes {
   /// A cashier who opens a manager page sees a notice instead.
   static Map<String, WidgetBuilder> _guarded(Map<String, WidgetBuilder> builders) {
     return builders.map((name, builder) {
-      final what = managerOnly[name];
+      if ({productsTab, stockManagementTab, analyticsTab, account, sales, cashierAssistant}.contains(name)) {
+        return MapEntry(name, (context) => ListenableBuilder(
+          listenable: Listenable.merge([StaffRole.current, StaffRole.revision]),
+          builder: (context, _) {
+            // Rebuild controls without losing the current cart. Discard sensitive
+            // report data immediately when the access level changes.
+            if (name == productsTab) return ProductsTab();
+            if (name == stockManagementTab) return StockManagementTab();
+            return KeyedSubtree(
+              key: ValueKey((StaffRole.role, StaffRole.revision.value)),
+              child: builder(context),
+            );
+          },
+        ));
+      }
+      final what = name==checkout?'Checkout':managerOnly[name];
       if (what == null) return MapEntry(name, builder);
-      return MapEntry(name, (context) => ManagerOnly(what: what, child: builder(context)));
+      return MapEntry(name, (context) => ManagerOnly(what: what,feature:name==checkout?'checkout':name==expenses?'expenses':name==branchShifts?null:'products', child: builder(context)));
     });
   }
 
@@ -216,9 +234,8 @@ class AppRoutes {
       ? sideNav
       : sideNav.where((d) => !managerOnly.containsKey(d.route)).toList();
 
-  static List<ShellDestination> sideNavMoreFor(bool canManage) => canManage
-      ? sideNavMore
-      : sideNavMore.where((d) => !managerOnly.containsKey(d.route)).toList();
+  static List<ShellDestination> sideNavMoreFor(bool canManage) =>
+    sideNavMore.where((d)=>d.route==expenses?StaffRole.allows('expenses'):canManage||!managerOnly.containsKey(d.route)).toList();
 
   /// ... and the pages Account and Analytics open.
   static const List<ShellDestination> sideNavMore = [

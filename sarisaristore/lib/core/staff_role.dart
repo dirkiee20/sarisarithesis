@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'pos_rules.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,11 +48,33 @@ class StaffRole {
   /// reports and branch shifts.
   static bool get canManage => !isCashier;
 
-  static String get label => isCashier ? 'Cashier' : (isManager ? 'Manager' : 'Owner');
+  static String get label =>
+      isCashier ? 'Cashier' : (isManager ? 'Manager' : 'Owner');
+
+  static Map overrides = {};
+  static final revision = ValueNotifier(0);
+  static bool allows(String key) =>
+      isOwner || (overrides[key] ?? (key == 'checkout' || isManager));
+  static void require(String key) {
+    if (!allows(key)) throw StateError('Ask your owner for access to $key.');
+  }
+
+  static Future<void> sync(SharedPreferences prefs, Map? access) async {
+    final value = access ?? {};
+    if (!mapEquals(overrides, value)) {
+      overrides = Map.of(value);
+      revision.value++;
+    }
+    final encoded = jsonEncode(value);
+    if (prefs.getString('auth_access') != encoded)
+      await prefs.setString('auth_access', encoded);
+  }
 
   static Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     set(prefs.getString('auth_user_role'));
+    overrides = jsonDecode(prefs.getString('auth_access') ?? '{}') as Map;
+    PosRules.load(prefs);
   }
 
   static void set(String? role) => current.value = normalize(role);

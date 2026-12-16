@@ -3,6 +3,8 @@ class TransactionModel {
   final int? id;
   final String transactionNumber;
   final double totalAmount;
+  final String? offerName;
+  final double discount,vat,vatRelief;
   final double totalProfit;
   final DateTime transactionDate;
   final String? notes;
@@ -24,6 +26,7 @@ class TransactionModel {
     this.id,
     String? transactionNumber,
     required this.totalAmount,
+    this.offerName,this.discount=0,this.vat=0,this.vatRelief=0,
     required this.totalProfit,
     DateTime? transactionDate,
     this.notes,
@@ -50,6 +53,7 @@ class TransactionModel {
       'id': id,
       'transaction_number': transactionNumber,
       'total_amount': totalAmount,
+      'offer_name':offerName,'discount':discount,'vat':vat,'vat_relief':vatRelief,
       'total_profit': totalProfit,
       'transaction_date': transactionDate.toIso8601String(),
       'notes': notes,
@@ -72,6 +76,10 @@ class TransactionModel {
     return TransactionModel(
       id: map['id'] is int ? map['id'] as int : null,
       transactionNumber: map['transaction_number'] as String?,
+      offerName:map['offer_name'] as String?,
+      discount:(map['discount'] as num?)?.toDouble()??0,
+      vat:(map['vat'] as num?)?.toDouble()??0,
+      vatRelief:(map['vat_relief'] as num?)?.toDouble()??0,
       totalAmount: (map['total_amount'] as num?)?.toDouble() ?? 0,
       totalProfit: (map['total_profit'] as num?)?.toDouble() ?? 0,
       transactionDate: transactionDateValue != null

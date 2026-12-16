@@ -351,6 +351,7 @@ class OwnerDataService {
       return {
         'id': id,
         'active': isActive,
+        'access':user['access'],
         'branchId': _string(user['branch_id']),
         'branchName': _string(user['branch_name'], fallback: 'Main Branch'),
         'name': _string(user['full_name'], fallback: 'Staff member'),

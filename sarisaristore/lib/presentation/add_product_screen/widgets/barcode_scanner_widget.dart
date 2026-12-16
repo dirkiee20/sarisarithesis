@@ -125,7 +125,7 @@ class _BarcodeScannerWidgetState extends State<BarcodeScannerWidget> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Tap the scanner icon to scan product barcode',
+          'Scan a barcode or leave blank to generate one on save.',
           style: AppTheme.lightTheme.textTheme.bodySmall?.copyWith(
             color: AppTheme.lightTheme.colorScheme.outline,
           ),

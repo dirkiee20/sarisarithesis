@@ -252,7 +252,7 @@ void main() {
 
       expect(find.widgetWithText(TextFormField, 'Mega Sardines in Tomato Sauce 155g'), findsOneWidget);
       expect(find.textContaining('trained product model on this phone'), findsOneWidget);
-      expect(find.textContaining('Pick a category'), findsOneWidget);
+      expect(find.widgetWithText(TextFormField, 'Canned Goods'), findsOneWidget);
       expect(showsPicture(tester), isTrue);
       await finish(tester);
     });
