@@ -1,3 +1,4 @@
+import '../../core/terminal_printer.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -38,6 +39,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   ReportRange _range = ReportRange.thisWeek();
   OwnerReport? _report;
   bool _loading = true;
+  int _request = 0;
   String? _error;
 
   @override
@@ -47,19 +49,20 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   Future<void> _load() async {
+    final request = ++_request;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final report = await const ReportService().load(_range);
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _report = report;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _error = OwnerDataService.errorMessage(e, fallback: 'Unable to load the report.');
         _loading = false;
@@ -84,13 +87,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _pick(ReportRange('Custom', picked.start, picked.end));
   }
 
-  void _copy() {
-    final r = _report;
-    if (r == null) return;
+  List<String> _lines(OwnerReport r) {
     final t = r.totals;
     final lines = <String>[
       'Sales report · ${BranchScope.instance.selectedLabel}',
       _range.description,
+      if (r.limitedByPlan) 'Available history starts ${r.startDate}',
       '',
       'Sales: ${_pesoExact(t.revenue)} (${t.transactions} sales, ${t.itemsSold} items)',
       'Cost of goods: ${_pesoExact(t.cost)}',
@@ -112,6 +114,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ...r.expensesByCategory.map((e) => '  ${e['category']}: ${_pesoExact(e['amount'] as num)}'),
       ],
     ];
+    return lines;
+  }
+
+  void _copy() {
+    final lines = _lines(_report!);
     Clipboard.setData(ClipboardData(text: lines.join('\n')));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Report copied. Paste it in Messenger, Viber or Notes.')),
@@ -129,9 +136,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
         surfaceTintColor: Colors.transparent,
         actions: [
           IconButton(
+            tooltip: 'Print report',
+            icon: const Icon(Icons.print_outlined),
+            onPressed: report == null || _loading || _error != null ? null
+                : () => TerminalPrinter.show(context, report: _lines(report)),
+          ),
+          IconButton(
             tooltip: 'Copy report',
             icon: const Icon(Icons.copy_all_rounded),
-            onPressed: report == null ? null : _copy,
+            onPressed: report == null || _loading || _error != null ? null : _copy,
           ),
         ],
         bottom: PreferredSize(

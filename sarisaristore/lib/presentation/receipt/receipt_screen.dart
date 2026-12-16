@@ -1,4 +1,5 @@
 import 'printer_setup.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import '../../core/pos_rules.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -54,6 +55,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     setState(() => _busy = action);
     try {
       await work(data);
+    } on PlatformException catch (e) {
+      _snack(e.message ?? 'Unable to complete the receipt action.', error: true);
     } catch (e) {
       _snack('Could not ${action.toLowerCase()} the receipt: $e', error: true);
     } finally {

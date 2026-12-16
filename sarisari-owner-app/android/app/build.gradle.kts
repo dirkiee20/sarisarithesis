@@ -13,6 +13,7 @@ plugins {
 val releaseKeystore: String? = System.getenv("SARISARI_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 
 android {
+    sourceSets.getByName("main").java.srcDir("../../../android-terminal")
     namespace = "com.sarisaripro.sarisari_owner"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -63,4 +64,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+
+dependencies {
+    implementation("com.sunmi:printerlibrary:1.0.24")
 }

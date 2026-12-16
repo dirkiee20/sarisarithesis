@@ -1,3 +1,4 @@
+import '../receipt/printer_setup.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -75,7 +76,10 @@ class _SalesHistoryScreenState extends State<SalesHistoryScreen> {
     final total = _sales.fold<double>(0, (sum, s) => sum + s.totalAmount);
     return Scaffold(
       backgroundColor: AppTheme.backgroundLight,
-      appBar: AppBar(title: Text(!StaffRole.allows('reports') ? 'My sales' : 'Sales')),
+      appBar: AppBar(title: Text(!StaffRole.allows('reports') ? 'My sales' : 'Sales'), actions: [
+        IconButton(tooltip: 'Receipt printer', icon: const Icon(Icons.print_outlined),
+            onPressed: () => setupPrinter(context)),
+      ]),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(

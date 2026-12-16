@@ -33,11 +33,13 @@ on:
   push:
     branches: [main]
     paths:
+      - 'android-terminal/**'
       - 'sarisaristore/**'
       - 'sarisari-owner-app/**'
       - '.github/workflows/android-apps.yml'
   pull_request:
     paths:
+      - 'android-terminal/**'
       - 'sarisaristore/**'
       - 'sarisari-owner-app/**'
       - '.github/workflows/android-apps.yml'

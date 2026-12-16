@@ -1,3 +1,4 @@
+import '../../core/terminal_printer.dart';
 import 'package:flutter/material.dart';
 import '../../core/api_client.dart';
 import '../../core/owner_data_service.dart';
@@ -244,7 +245,11 @@ class _PosState extends State<PosSettingsScreen> {
                       value: auto,
                       onChanged: (v) => setState(() => auto = v)),
                   const Text(
-                      'Use Receipt → Printer settings on each checkout device for direct network printing or choose an installed printer in the system dialog. Match the paper width in the printer settings. Changes apply after sync.'),
+                      'In Cashier, open Sales → Receipt printer to select the built-in SUNMI printer, a network printer or the system dialog. Roll width and automatic printing apply after sync.'),
+                  OutlinedButton.icon(
+                      onPressed: () => TerminalPrinter.show(context, paper: paper),
+                      icon: const Icon(Icons.print_outlined),
+                      label: const Text('Test printer on this device')),
                   const SizedBox(height: 18),
                   FilledButton(
                       onPressed: save, child: const Text('Save settings')),

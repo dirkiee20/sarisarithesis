@@ -1,16 +1,34 @@
 import 'dart:io' show Socket;
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// A printer belongs to this terminal and store. Never distribute an IP
 /// address from the server to other terminals or across branches.
 class ThermalPrinter {
+  static const builtIn = 'sunmi';
+  static const channel = MethodChannel('retailpro/terminal');
+  static Future<bool> detected() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await channel.invokeMethod<bool>('available') == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   static String key(SharedPreferences p) =>
       'thermal_${p.getString("auth_tenant_id")}_${p.getString("auth_branch_id") ?? ""}';
   static Future<String> address() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(key(prefs)) ?? '';
+    // Preserve explicit system dialog and LAN choices on existing devices.
+    final saved = prefs.getString(key(prefs));
+    if (saved != null) return saved;
+    return await detected() ? builtIn : '';
   }
 
   static bool local(String input) {
@@ -27,7 +45,7 @@ class ThermalPrinter {
   }
 
   static Future<void> configure(String address) async {
-    if (address.isNotEmpty && !local(address))
+    if (address.isNotEmpty && address != builtIn && !local(address))
       throw ArgumentError('Enter a local printer IP address.');
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(key(prefs), address);
@@ -56,6 +74,10 @@ class ThermalPrinter {
   }
 
   static Future<void> send(String ip, Uint8List pdf, int paper) async {
+    if (ip == builtIn) {
+      await channel.invokeMethod<void>('print', pdf);
+      return;
+    }
     if (!local(ip)) throw ArgumentError('Invalid printer IP.');
     final dots = paper == 58 ? 384 : 576;
     final result = BytesBuilder()..add([27, 64]);
