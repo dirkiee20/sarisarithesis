@@ -37,7 +37,7 @@ class ProductCardWidget extends StatelessWidget {
     this.showMargin = true,
   });
 
-  /// Edit, stock and delete are for managers and the owner.
+  /// Only show actions enabled for the current account.
   bool get _hasMenu =>
       onEdit != null || onStockUpdate != null || onDelete != null || onRemoveFromBranch != null;
 
@@ -60,7 +60,7 @@ class ProductCardWidget extends StatelessWidget {
     // The card springs back, so nothing disappears from the list.
     return Dismissible(
       key: Key('product_${product["id"]}'),
-      direction: isInCart
+      direction: onAddToCart == null ? DismissDirection.none : isInCart
           ? DismissDirection.horizontal
           : DismissDirection.startToEnd,
       dismissThresholds: const {
@@ -225,7 +225,7 @@ class ProductCardWidget extends StatelessWidget {
                     // Quick add: its own outlined button, so it reads as a
                     // separate control from the card (a tap on the card only
                     // opens the details).
-                    Stack(
+                    if (onAddToCart != null) Stack(
                       clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: [

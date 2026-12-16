@@ -51,7 +51,7 @@ async function recordScan(req, metadata) {
 // confirms them and adds the stock locally.
 router.post(
   '/',
-  requireRole('owner', 'manager', 'cashier'),
+  require('../services/staff-access').permit('stock'),
   requireFeature(FEATURE),
   asyncHandler(async (req, res) => {
     const quota = await checkQuota(req, res);
@@ -80,7 +80,7 @@ router.post(
 // photo scan.
 router.post(
   '/product',
-  requireRole('owner', 'manager', 'cashier'),
+  require('../services/staff-access').permit('products'),
   requireFeature(FEATURE),
   asyncHandler(async (req, res) => {
     const quota = await checkQuota(req, res);

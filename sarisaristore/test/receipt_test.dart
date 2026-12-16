@@ -217,7 +217,8 @@ void main() {
       expect(find.text('Angel'), findsOneWidget);
       expect(find.text('Mang Tonyo'), findsOneWidget);
       expect(find.text('4 x ₱15.00'), findsOneWidget);
-      expect(find.text('₱60.00'), findsNWidgets(2)); // line and total
+      expect(find.text('Subtotal'), findsOneWidget);
+      expect(find.text('₱60.00'), findsNWidgets(3)); // line, subtotal and total
       expect(find.text('On utang'), findsOneWidget);
       expect(find.text('₱40.00'), findsOneWidget);
       expect(find.text('Change'), findsNothing);

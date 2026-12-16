@@ -136,7 +136,7 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
           IconButton(
             onPressed: widget.onBarcodePressed,
             icon: CustomIconWidget(
-              iconName: 'qr_code_scanner',
+              iconName: 'barcode_reader',
               color: AppTheme.primaryLight,
               size: 22,
             ),

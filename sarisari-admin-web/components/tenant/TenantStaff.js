@@ -149,6 +149,7 @@ function StaffModal({ tenantId, user, branches, onClose, onChanged }) {
         <label className="form-label" htmlFor="staff-role">Role</label>
         <select id="staff-role" className="form-select" value={role} onChange={(e) => setRole(e.target.value)} disabled={busy}>
           <option value="cashier">Cashier</option>
+          <option value="inventory">Inventory Staff</option>
           <option value="manager">Manager</option>
         </select>
       </div>

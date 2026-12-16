@@ -195,14 +195,14 @@ async function ensurePlatformSchema() {
     ON ai_usage_events(tenant_id, feature, created_at)
   `);
 
-  // Roles are owner, manager and cashier. The old "staff" role is folded
+  // Inventory work has its own role. The old "staff" role is folded
   // into cashier (the least access), then ruled out for good.
   await pool.query(`UPDATE users SET role = 'cashier' WHERE role = 'staff'`);
   await pool.query(`ALTER TABLE users ALTER COLUMN role SET DEFAULT 'cashier'`);
   await pool.query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`);
   await pool.query(`
     ALTER TABLE users ADD CONSTRAINT users_role_check
-    CHECK (role IN ('owner', 'manager', 'cashier'))
+    CHECK (role IN ('owner', 'manager', 'cashier', 'inventory'))
   `);
 
   await pool.query(`

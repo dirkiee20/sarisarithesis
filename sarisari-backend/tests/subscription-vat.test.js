@@ -3,7 +3,7 @@
 // and the admin gets sales and VAT by month. A Non-VAT platform charges none.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startServer, client, unique, registerStore, adminToken } = require('./helpers');
+const { startServer, client, unique, registerStore, adminToken, sql } = require('./helpers');
 
 let server, api, admin;
 test.before(async () => {
@@ -91,7 +91,8 @@ test('VAT is added on top of the plan price and shown on the invoice', async () 
   const detail = await api('GET', `/api/admin/tenants/${owner.tenantId}`, { token: admin });
   assert.equal(detail.data.pricing.plans.pro.total, 334.88, 'admin Record payment form gets the price with VAT');
 
-  const today = new Date().toISOString().slice(0, 10);
+  // Match the report's database calendar even when UTC is still yesterday.
+  const [{today}] = await sql('SELECT paid_at::date::text AS today FROM subscription_payments WHERE id=$1',[payment.id]);
   const report = await api('GET', `/api/admin/reports/subscription_vat?startDate=${today.slice(0, 8)}01&endDate=${today}&tenantId=${owner.tenantId}`, { token: admin });
   assert.equal(report.status, 200);
   assert.equal(report.data.rows.length, 1);

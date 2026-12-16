@@ -45,7 +45,8 @@ class _ProductsTabState extends State<ProductsTab>
   /// Who the cart is for, when it came from a customer's "Buy again".
   CheckoutCustomer? _cartCustomer;
 
-  List<Map<String, dynamic>> get _filteredProducts {
+  List<Map<String, dynamic>> get _filteredProducts => _filterProducts();
+  List<Map<String,dynamic>> _filterProducts({bool all = false}) {
     // Convert ProductModel to Map for compatibility with existing UI
     var filtered = _products
         .map((product) => {
@@ -66,6 +67,7 @@ class _ProductsTabState extends State<ProductsTab>
             })
         .toList();
 
+    if (all) return filtered;
     // Filter by category
     if (_selectedCategory != null) {
       filtered = filtered
@@ -216,6 +218,7 @@ class _ProductsTabState extends State<ProductsTab>
 
   /// Puts exactly [quantity] of the product in the cart (0 takes it out).
   void _setCartQuantity(Map<String, dynamic> product, int quantity) {
+    if (!StaffRole.allows('checkout')) return;
     final productId = product["id"] as int?;
     final matches = _products.where((p) => p.id == productId);
     if (matches.isEmpty) return;
@@ -242,6 +245,7 @@ class _ProductsTabState extends State<ProductsTab>
 
   /// Adds one unit to the cart (the + button, swipe right or a barcode scan).
   void _addToCart(Map<String, dynamic> product) {
+    if (!StaffRole.allows('checkout')) return;
     final productId = product["id"] as int?;
     if (productId == null) return;
     final matches = _products.where((p) => p.id == productId);
@@ -365,7 +369,7 @@ class _ProductsTabState extends State<ProductsTab>
                   // Quick actions
                   Row(
                     children: [
-                      IconButton(
+                      if (StaffRole.allows('checkout')) IconButton(
                         onPressed: _navigateToCart,
                         icon: Badge(
                           isLabelVisible: _cartCount > 0,
@@ -437,7 +441,7 @@ class _ProductsTabState extends State<ProductsTab>
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Tap a product to see it and pick how many. Press + or swipe right to add one; swipe left to take one out.',
+                        !StaffRole.allows('checkout') ? 'Tap a product or scan its code to see product details.' : 'Tap a product to see it and pick how many. Press + or swipe right to add one; swipe left to take one out.',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: AppTheme.textSecondaryLight,
                         ),
@@ -478,7 +482,7 @@ class _ProductsTabState extends State<ProductsTab>
                               return ProductCardWidget(
                                 product: product,
                                 onTap: () => _openDetails(product),
-                                // Changing products and stock is for managers and the owner.
+                                // Product maintenance and stock adjustments have separate permissions.
                                 onEdit: StaffRole.allows('products') ? () => _editProduct(product) : null,
                                 // With synced branches, a manager removes a product from
                                 // their own branch only; the owner chooses this branch or
@@ -487,8 +491,8 @@ class _ProductsTabState extends State<ProductsTab>
                                 onRemoveFromBranch: _canRemoveFromBranch ? () => _removeFromBranch(product) : null,
                                 onStockUpdate: StaffRole.allows('stock') ? () => _updateStock(product) : null,
                                 showMargin: StaffRole.allows('reports') || StaffRole.allows('products'),
-                                onAddToCart: () => _addToCart(product),
-                                onRemoveFromCart: () => _removeOneFromCart(product),
+                                onAddToCart: !StaffRole.allows('checkout') ? null : () => _addToCart(product),
+                                onRemoveFromCart: !StaffRole.allows('checkout') ? null : () => _removeOneFromCart(product),
                                 isInCart: _isInCart(productId),
                                 cartQuantity: _getCartQuantity(productId),
                               );
@@ -503,7 +507,7 @@ class _ProductsTabState extends State<ProductsTab>
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (_cartItems.isNotEmpty) _cartBar(),
+          if (StaffRole.allows('checkout') && _cartItems.isNotEmpty) _cartBar(),
           CustomBottomBar(
         currentIndex: 0,
         onTap: (index) {
@@ -548,7 +552,7 @@ class _ProductsTabState extends State<ProductsTab>
                 size: 24,
               ),
             ),
-            const CashierAssistantBubble(small: true),
+            if (!StaffRole.isInventory) const CashierAssistantBubble(small: true),
           ],
         ),
       ),
@@ -636,14 +640,18 @@ class _ProductsTabState extends State<ProductsTab>
         // Validate barcode
         if (barcodeScanner.isValidBarcode(scannedBarcode)) {
           // Search for product with this barcode
-          final matchingProduct = _filteredProducts.firstWhere(
+          final matchingProduct = _filterProducts(all:true).firstWhere(
             (product) => product["barcode"] == scannedBarcode,
             orElse: () => <String, dynamic>{},
           );
 
           if (matchingProduct.isNotEmpty) {
             // Scanning a product at the counter puts it in the cart.
-            _addToCart(matchingProduct);
+            if (StaffRole.allows('checkout')) {
+              _addToCart(matchingProduct);
+            } else {
+              await _openDetails(matchingProduct);
+            }
           } else {
             // Product not found - offer to add new product
             ScaffoldMessenger.of(context).showSnackBar(
@@ -782,6 +790,7 @@ class _ProductsTabState extends State<ProductsTab>
   }
 
   void _navigateToCart() {
+    if (!StaffRole.allows('checkout')) return;
     ScaffoldMessenger.of(context).clearSnackBars();
     Navigator.pushNamed(
       context,

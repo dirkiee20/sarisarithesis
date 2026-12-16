@@ -23,7 +23,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
   final _confirmPasswordCtrl = TextEditingController();
 
   String _role = 'cashier';
-  String _position = 'Staff';
+  String _position = 'Inventory Staff';
   String? _branchId;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
@@ -32,9 +32,9 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
 
   static const List<_StaffRoleOption> _roles = [
     _StaffRoleOption(
-      value: 'staff',
-      title: 'Staff · custom position',
-      description: 'Receives tasks in the Cashier app. Checkout starts off. Choose additional permissions in Feature access.',
+      value: 'inventory',
+      title: 'Inventory Staff',
+      description: 'Adds and edits products, adjusts stock and receives tasks. No checkout or sales reports.',
       icon: Icons.assignment_ind_outlined,
     ),
     _StaffRoleOption(
@@ -48,7 +48,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
     _StaffRoleOption(
       value: 'manager',
       title: 'Manager',
-      description: 'Cashier app: everything a cashier does, plus products, prices, stock changes, '
+      description: 'Cashier app: everything a cashier does, plus staff assignments, products, prices, stock changes, '
           'expenses, profit, analytics for any dates and all reports for their branch, and every shift in it. '
           'Can sell offline when working alone. With a cashier on shift, both can sell together while online.',
       icon: Icons.manage_accounts_outlined,
@@ -97,8 +97,8 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
         'fullName': _nameCtrl.text.trim(),
         'email': _emailCtrl.text.trim(),
         'password': _passwordCtrl.text,
-        'role': _role == 'staff' ? 'cashier' : _role,
-        if (_role == 'staff') 'position': _position.trim(),
+        'role': _role,
+        if (_role == 'inventory') 'position': _position.trim(),
         if (_branchId != null) 'branchId': _branchId,
       });
 
@@ -313,7 +313,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                 ),
               ),
             ),
-            if (_role == 'staff')
+            if (_role == 'inventory')
               TextFormField(
                 initialValue: _position,
                 maxLength: 60,

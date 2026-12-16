@@ -113,7 +113,7 @@ class _BarcodeScannerWidgetState extends State<BarcodeScannerWidget> {
                             ),
                           )
                         : CustomIconWidget(
-                            iconName: 'qr_code_scanner',
+                            iconName: 'barcode_reader',
                             color: Colors.white,
                             size: 18,
                           ),

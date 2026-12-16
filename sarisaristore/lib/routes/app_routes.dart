@@ -127,12 +127,16 @@ class AppRoutes {
   /// A cashier who opens a manager page sees a notice instead.
   static Map<String, WidgetBuilder> _guarded(Map<String, WidgetBuilder> builders) {
     return builders.map((name, builder) {
-      if ({productsTab, stockManagementTab, analyticsTab, account, sales, cashierAssistant}.contains(name)) {
+      if ({productsTab, stockManagementTab, analyticsTab, account, sales, cashierAssistant, shift, receipt, customers, utang}.contains(name)) {
         return MapEntry(name, (context) => ListenableBuilder(
           listenable: Listenable.merge([StaffRole.current, StaffRole.revision]),
           builder: (context, _) {
             // Rebuild controls without losing the current cart. Discard sensitive
             // report data immediately when the access level changes.
+            if ((name == stockManagementTab && StaffRole.isCashier) ||
+                (StaffRole.isInventory && !{productsTab,stockManagementTab,account}.contains(name))) {
+              return const Scaffold(body: Center(child: Text('Unavailable for this role.')));
+            }
             if (name == productsTab) return ProductsTab();
             if (name == stockManagementTab) return StockManagementTab();
             return KeyedSubtree(
@@ -232,10 +236,10 @@ class AppRoutes {
   /// Expenses or branch shifts.
   static List<ShellDestination> sideNavFor(bool canManage) => canManage
       ? sideNav
-      : sideNav.where((d) => !managerOnly.containsKey(d.route)).toList();
+      : sideNav.where((d) => d.route != (StaffRole.isInventory ? analyticsTab : stockManagementTab) && !managerOnly.containsKey(d.route)).toList();
 
   static List<ShellDestination> sideNavMoreFor(bool canManage) =>
-    sideNavMore.where((d)=>d.route==expenses?StaffRole.allows('expenses'):canManage||!managerOnly.containsKey(d.route)).toList();
+    StaffRole.isInventory ? [] : sideNavMore.where((d)=>d.route==expenses?StaffRole.allows('expenses'):canManage||!managerOnly.containsKey(d.route)).toList();
 
   /// ... and the pages Account and Analytics open.
   static const List<ShellDestination> sideNavMore = [

@@ -137,7 +137,7 @@ router.post(
        RETURNING *`,
       [
         req.tenantId, name, description || null, category,
-        barcode || null, costPrice, sellingPrice, stock, imageUrl || null,
+        barcode?.trim() || require('../services/internal-barcode')(), costPrice, sellingPrice, stock, imageUrl || null,
       ]
     );
 

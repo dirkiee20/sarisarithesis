@@ -79,6 +79,7 @@ class ProductFormScreen extends StatefulWidget {
 
 class _ProductFormScreenState extends State<ProductFormScreen> {
   final _formKey = GlobalKey<FormState>();
+  String? _recognizedDuplicate;
   bool _manualCategory = false;
   late final _fill = CategoryFill((value) {
     if (mounted && !_manualCategory) setState(() => _category.text = value);
@@ -461,11 +462,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   void _applyScan(ProductScan scan, LiveStockItem? existing) {
     final notes = <String>['Name: ${scan.name}'];
     _name.text = scan.name;
+    _recognizedDuplicate = existing != null || scan.existingName != null ? scan.name.trim().toLowerCase() : null;
     if (!_manualCategory && scan.category != null) {
+      _fill.cancel();
       _category.text = scan.category!;
       notes.add('Category: ${scan.category}');
     }
-    if (scan.barcode != null) {
+    if (scan.barcode != null && _barcode.text.trim().isEmpty) {
       _barcode.text = scan.barcode!;
       notes.add('Barcode: ${scan.barcode}');
     }
@@ -645,6 +648,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     final requested = _name.text;
+      if (_recognizedDuplicate == requested.trim().toLowerCase()) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Product already recognized. Restock the existing item or enter a distinct variant name.')));
+        return;
+      }
     setState(() => _saving = true);
     await _fill.finish();
     if (!mounted) return;

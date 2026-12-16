@@ -235,15 +235,16 @@ router.get(
 // Invite / create a new staff account under this tenant
 router.post(
   '/invite',
-  requireRole('owner'),
+  requireRole('owner', 'manager'),
+  resolveBranchScope,
   [
     body('email').isEmail().normalizeEmail(),
     body('fullName').trim().notEmpty(),
     body('position').optional().isString().trim().isLength({min:1,max:60}),
     body('password').isLength({ min: 6 }),
     body('role')
-      .isIn(['manager', 'cashier'])
-      .withMessage('Role must be manager or cashier'),
+      .isIn(['manager', 'cashier','inventory'])
+      .withMessage('Choose manager, cashier or inventory staff'),
   ],
   asyncHandler(async (req, res) => {
     const errors = validationResult(req);
@@ -252,7 +253,10 @@ router.post(
     }
 
     const { email, fullName, password, role, branchId, position } = req.body;
-    if (position && role !== 'cashier') return res.status(422).json({error:'Use a staff account for a custom position.'});
+    if (req.user.role === 'manager' && (role === 'manager' || (branchId && branchId !== req.branchScope))) {
+      return res.status(403).json({error:'Only create cashiers or inventory staff in your own branch.'});
+    }
+    if (position && !['cashier','inventory'].includes(role)) return res.status(422).json({error:'Use a staff account for a custom position.'});
 
     const tier = req.user.subscription_tier;
     if (!hasFeature(tier, 'staff_accounts')) {
@@ -284,7 +288,7 @@ router.post(
     }
 
     // Staff work in one branch; the main branch when none is given.
-    let staffBranchId = await getMainBranchId(req.tenantId);
+    let staffBranchId = req.branchScope || await getMainBranchId(req.tenantId);
     if (branchId) {
       const found = await activeBranchOrError(req.tenantId, branchId);
       if (found.error) return res.status(found.status).json({ error: found.error });
@@ -297,7 +301,7 @@ router.post(
       `INSERT INTO users (tenant_id, email, password_hash, full_name, role, branch_id, position, feature_access)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, email, full_name, role, position, is_active, created_at, branch_id`,
-      [req.tenantId, email, passwordHash, fullName, role, staffBranchId, position || null, position ? {checkout:false} : {}]
+      [req.tenantId, email, passwordHash, fullName, role, staffBranchId, position || null, position && role === 'cashier' ? {checkout:false} : {}]
     );
 
     res.status(201).json({ user: result.rows[0] });
@@ -318,10 +322,13 @@ router.put(
     if (role === 'owner') {
       return res.status(400).json({ error: 'Staff cannot be made owners.' });
     }
-    if (role !== undefined && role !== null && !['manager', 'cashier'].includes(role)) {
-      return res.status(400).json({ error: 'Role must be manager or cashier' });
+    if (role !== undefined && role !== null && !['manager', 'cashier','inventory'].includes(role)) {
+      return res.status(400).json({ error: 'Choose manager, cashier or inventory staff' });
     }
 
+    if (role && (await pool.query(
+      "SELECT 1 FROM shifts WHERE tenant_id=$1 AND user_id=$2 AND status='open'",[req.tenantId,req.params.id])).rowCount)
+      return res.status(409).json({error:'End the open shift before changing roles.'});
     // Move staff to another branch.
     let newBranchId = null;
     if (branchId) {
@@ -333,6 +340,8 @@ router.put(
     const result = await pool.query(
       `UPDATE users SET
          full_name = COALESCE($1, full_name),
+         position = CASE WHEN $2::text IS NOT NULL AND role <> $2 THEN NULL ELSE position END,
+         feature_access = CASE WHEN $2::text IS NOT NULL AND role <> $2 THEN '{}'::jsonb ELSE feature_access END,
          role = COALESCE($2, role),
          is_active = COALESCE($3, is_active),
          branch_id = COALESCE($6, branch_id),

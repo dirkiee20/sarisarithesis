@@ -106,8 +106,8 @@ class TransactionRepository {
       StaffRole.require('checkout');
       if(offer!=null){
         StaffRole.require('discounts');
-        if(!PosRules.offers.any((r)=>r.name==offer.name && r.value==offer.value && r.type==offer.type) ||
-          (offer.benefit && !prices.any((p)=>p.eligible))){
+        if(!PosRules.offers.any((r)=>r.name==offer.name && r.value==offer.value && r.type==offer.type && r.barcode==offer.barcode) ||
+          !prices.any(offer.applies)){
           throw StateError('Offer unavailable. Review your sale.');
         }
       }

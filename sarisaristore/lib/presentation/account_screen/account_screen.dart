@@ -1,3 +1,4 @@
+import '../../widgets/branch_staff.dart';
 import '../../widgets/staff_tasks.dart';
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
@@ -303,7 +304,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                 Row(
                                   children: [
                                     _Badge(
-                                      label: _position.isNotEmpty ? 'Staff' : _userRole.isNotEmpty
+                                      label: StaffRole.isInventory ? 'Inventory Staff' : _position.isNotEmpty ? 'Staff' : _userRole.isNotEmpty
                                           ? _userRole[0].toUpperCase() +
                                               _userRole.substring(1)
                                           : 'Owner',
@@ -395,7 +396,7 @@ class _AccountScreenState extends State<AccountScreen> {
                           final shift = ShiftService.instance.current;
                           final sync = LiveSyncService.instance;
                           return _SectionCard(
-                            title: 'Shift, Sales & Utang',
+                            title: StaffRole.isInventory ? 'Tasks and sync' : 'Shift, Sales & Utang',
                             children: [
                               if (!_isOwner)
                                 _ActionTile(
@@ -403,7 +404,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                   label: 'My tasks',
                                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffTasks())),
                                 ),
-                              _ActionTile(
+                              if (!StaffRole.isInventory) ...[ _ActionTile(
                                 icon: Icons.badge_outlined,
                                 label: shift == null ? 'Start my shift' : 'My shift',
                                 iconColor: shift == null ? const Color(0xFF4F46E5) : const Color(0xFF16A34A),
@@ -430,7 +431,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                 label: !StaffRole.allows('reports') ? 'My sales and receipts' : 'Sales and receipts',
                                 onTap: () => Navigator.pushNamed(context, AppRoutes.sales),
                               ),
-                              _InfoTile(
+                              ], _InfoTile(
                                 icon: sync.online ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
                                 label: 'Branch stock sync',
                                 value: !sync.running
@@ -460,6 +461,11 @@ class _AccountScreenState extends State<AccountScreen> {
                           key: const Key('manager-section'),
                           title: 'Staff tools',
                           children: [
+                            if (StaffRole.canManage) _ActionTile(
+                              icon: Icons.manage_accounts_outlined,
+                              label: 'Staff and assignments',
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BranchStaff())),
+                            ),
                             if(StaffRole.canManage) _ActionTile(
                               icon: Icons.groups_outlined,
                               label: 'Branch shifts',

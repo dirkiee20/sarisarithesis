@@ -59,6 +59,7 @@ class _PosState extends State<PosSettingsScreen> {
 
   Future<void> edit([Map<String, dynamic>? old]) async {
     final key = GlobalKey<FormState>();
+    String barcode = old?['barcode'] ?? '';
     String name = old?['name'] ?? '',
         type = old?['type'] ?? 'percent',
         value = old?['value']?.toString() ?? '';
@@ -98,36 +99,58 @@ class _PosState extends State<PosSettingsScreen> {
                                       value: 'fixed',
                                       child: Text('Pesos off the sale')),
                                   DropdownMenuItem(
+                                      value: 'bogo',
+                                      child: Text('Buy 1 Take 1')),
+                                  DropdownMenuItem(
                                       value: 'senior',
                                       child: Text('Senior citizen')),
                                   DropdownMenuItem(
                                       value: 'pwd', child: Text('PWD')),
                                 ],
                                 onChanged: (v) => update(() => type = v!)),
-                            TextFormField(
-                                initialValue: value,
-                                decoration: InputDecoration(
-                                    labelText: type == 'fixed'
-                                        ? 'Amount (₱)'
-                                        : 'Percent (%)'),
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                        decimal: true),
-                                onChanged: (s) => value = s,
-                                validator: (_) {
-                                  final n = double.tryParse(value);
-                                  return n == null ||
-                                          !n.isFinite ||
-                                          n < 0.01 ||
-                                          n >
-                                              (type == 'fixed'
-                                                  ? 999999
-                                                  : 100) ||
-                                          !RegExp(r'^\d+(\.\d{1,2})?$')
-                                              .hasMatch(value)
-                                      ? 'Check amount (up to 2 decimals)'
-                                      : null;
-                                }),
+                            if (type == 'senior' || type == 'pwd')
+                              const Text(
+                                  '20% off eligible items after VAT removal. Verify customer ID at checkout.')
+                            else ...[
+                              TextFormField(
+                                  key: const ValueKey('target'),
+                                  initialValue: barcode,
+                                  maxLength: 64,
+                                  decoration: const InputDecoration(
+                                      labelText: 'Product barcode (optional)',
+                                      helperText:
+                                          'Leave blank for all products.'),
+                                  onChanged: (v) => barcode = v.trim()),
+                              if (type == 'bogo')
+                                const Text(
+                                    'One free unit for every two of the same product.')
+                              else
+                                TextFormField(
+                                    key: const ValueKey('amount'),
+                                    initialValue: value,
+                                    decoration: InputDecoration(
+                                        labelText: type == 'fixed'
+                                            ? 'Amount (₱)'
+                                            : 'Percent (%)'),
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                            decimal: true),
+                                    onChanged: (s) => value = s,
+                                    validator: (_) {
+                                      final n = double.tryParse(value);
+                                      return n == null ||
+                                              !n.isFinite ||
+                                              n < 0.01 ||
+                                              n >
+                                                  (type == 'fixed'
+                                                      ? 999999
+                                                      : 100) ||
+                                              !RegExp(r'^\d+(\.\d{1,2})?$')
+                                                  .hasMatch(value)
+                                          ? 'Check amount (up to 2 decimals)'
+                                          : null;
+                                    }),
+                            ],
                           ]))),
                   actions: [
                     TextButton(
@@ -144,7 +167,18 @@ class _PosState extends State<PosSettingsScreen> {
     if (ok != true || !mounted) return;
     setState(() {
       final r = old ?? <String, dynamic>{'enabled': true};
-      r.addAll({'name': name, 'type': type, 'value': double.parse(value)});
+      final benefit = type == 'senior' || type == 'pwd';
+      r.remove('barcode');
+      r.addAll({
+        'name': name,
+        'type': type,
+        'value': benefit
+            ? 20
+            : type == 'bogo'
+                ? 1
+                : double.parse(value),
+        if (!benefit && barcode.isNotEmpty) 'barcode': barcode
+      });
       if (old == null) rules.add(r);
     });
   }
@@ -167,9 +201,15 @@ class _PosState extends State<PosSettingsScreen> {
                     Card(
                         child: ListTile(
                             title: Text(r['name']),
-                            subtitle: Text(r['type'] == 'fixed'
-                                ? '₱${r['value']} off'
-                                : '${r['value']}% off'),
+                            subtitle: Text([
+                              if (r['type'] == 'bogo')
+                                'Buy 1 Take 1'
+                              else
+                                r['type'] == 'fixed'
+                                    ? '₱${r['value']} off'
+                                    : '${r['value']}% off',
+                              if (r['barcode'] != null) r['barcode']
+                            ].join(' · ')),
                             onTap: () => edit(r),
                             leading: Switch(
                                 value: r['enabled'],

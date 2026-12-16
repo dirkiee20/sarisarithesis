@@ -1,0 +1,21 @@
+digraph retailpro {
+ graph [bgcolor="white",fontname="DejaVu Sans Bold",fontcolor="#132d46",pad=0.35,nodesep=0.42,ranksep=0.52,labelloc=t,fontsize=21,label="RetailPro Cloud   /   System architecture\n "]
+ node [shape=box,style="rounded,filled",fontname="DejaVu Sans",fontcolor="#10324b",color="#a6c7df",fillcolor="#eef6fc",margin="0.22,0.16",fontsize=12]
+ edge [arrowsize=0.65,dir=both,color="#53748a",fontname="DejaVu Sans",fontsize=10,fontcolor="#335569"]
+ {rank=same
+ pos [label=<<B>Staff / Cashier POS</B><BR/>Flutter · branch register<BR/>Local sales, stock and sync queue>]
+ owner [label=<<B>Business Owner Dashboard</B><BR/>Flutter · store and branches<BR/>Catalog, prices, staff and analytics>]
+ admin [label=<<B>Software Owner Admin Panel</B><BR/>Next.js · platform operations<BR/>Accounts, subscriptions and support>]}
+ storeAuth [label=<<B>Store authentication</B><BR/>JWT · active user · tenant · branch · permissions>]
+ adminAuth [label=<<B>Administrator authentication</B><BR/>Admin token · platform privileges>]
+ core [fillcolor="#153852",color="#153852",fontcolor="white",label=<<B>Node.js / Express API</B><BR/>Live inventory and shifts · summaries and reports<BR/>Staff tasks and activity · subscription management>]
+ db [shape=cylinder,style=filled,fillcolor="#def4ea",color="#63ab96",label=<<B>PostgreSQL</B><BR/>Shared store catalog by tenant<BR/>Stock and movements by branch<BR/>Roles, summaries and audit records>]
+ ai [fillcolor="#fff5df",color="#e9bc6e",label=<<B>AI services</B><BR/>OpenAI category classification<BR/>Configured cloud vision provider>]
+ pos -> storeAuth [label="  Sales, scans and stock  "]
+ owner -> storeAuth [label="  Settings and reports  "]
+ admin -> adminAuth [label="  Platform requests  "]
+ storeAuth -> core [label="  Scoped store APIs  "]
+ adminAuth -> core [label="  Admin APIs  "]
+ core -> db [label="  Reads and writes  "]
+ core -> ai [label="  Classification and photo results  "]
+}

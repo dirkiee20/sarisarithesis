@@ -207,6 +207,7 @@ export function AddStaffModal({ tenantId, branches = [], onClose, onSaved }) {
       <Field id="staff-new-role" label="Role">
         <select id="staff-new-role" className="form-select" value={form.role} onChange={set('role')}>
           <option value="cashier">Cashier</option>
+          <option value="inventory">Inventory Staff</option>
           <option value="manager">Manager</option>
         </select>
       </Field>

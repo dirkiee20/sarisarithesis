@@ -67,7 +67,7 @@ Future<void> showRoleComparison(BuildContext context) {
               style: GoogleFonts.inter(
                   fontSize: 18, fontWeight: FontWeight.w800, color: OwnerTheme.textPrimary)),
           const SizedBox(height: 4),
-          Text('These are the default permissions. To customize them, tap a staff member and choose Feature access. Both roles can sell together online. '
+          Text('Inventory Staff manage products and stock without checkout or reports. Managers can create branch staff accounts and assign tasks. To customize them, tap a staff member and choose Feature access. Cashiers and managers can sell together online. '
               'If a cashier joins an offline manager, checkout waits for the manager to sync. After that, only the cashier can sell offline.',
               style: GoogleFonts.inter(fontSize: 13, color: OwnerTheme.textSecondary)),
           const SizedBox(height: 14),

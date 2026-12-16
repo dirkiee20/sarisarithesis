@@ -6,7 +6,7 @@ const { authenticate } = require('../middleware/auth.middleware');
 const { asyncHandler } = require('../middleware/error.middleware');
 
 const router = express.Router();
-router.use(authenticate, auditRequests);
+router.use(authenticate, require('../middleware/auth.middleware').requireRole('owner','manager','cashier'), auditRequests);
 
 // ── POST /api/transactions ──────────────────────────────────────────────────
 // Create a new transaction (checkout)

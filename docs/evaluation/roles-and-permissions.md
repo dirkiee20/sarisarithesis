@@ -1,36 +1,28 @@
 # Roles and permissions
 
-A store has exactly three kinds of accounts. The database only accepts these
-three values (`users_role_check`), and the server checks the role on every
-request, so hiding a button in an app is never the only protection.
+The server checks four store roles. Staff accounts count toward the store plan and belong to one branch. The owner can manage all branches. See the [system architecture](../system-architecture.md) for data flow and tenant boundaries.
 
-| | Owner | Manager | Cashier |
-| --- | --- | --- | --- |
-| How the account is made | Registers the store | Added by the owner | Added by the owner |
-| App they sign in to | Owner app | Cashier app | Cashier app |
-| Accounts per store | 1 | Counts toward the plan's user limit | Counts toward the plan's user limit |
-| Works in | Every branch (picks one) | One assigned branch | One assigned branch |
+| Default access | Owner | Manager | Cashier | Inventory Staff |
+| --- | --- | --- | --- | --- |
+| Application | Owner and POS | POS | POS | POS |
+| Start a shift, sell, release products and issue receipts | Yes | Yes | Yes | No |
+| Apply configured offers | Yes | Yes | By permission | No |
+| Add or edit products and prices | Yes | Yes | No | Yes |
+| Adjust stock and restock by photo where enabled | Yes | Yes | No | Yes |
+| Reports and analytics | All branches | Own branch | Own sales today | No |
+| Create cashiers and inventory staff, assign tasks | All branches | Own branch | No | No |
+| Assign product and stock permissions to inventory staff | All branches | Own branch | No | No |
+| Create managers, move staff and change roles | Yes | No | No | No |
+| Set tax rules, promotions and receipt settings | Yes | No | No | No |
+| Manage branches, billing and the activity log | Yes | No | No | No |
 
-## What each role can do
+**Owner app** — Open Staff, select a person and choose Feature access. To convert an older cashier account with a custom stock position, sync pending work, end any shift and choose Change role. A position title alone does not grant access.
 
-| Action | Owner | Manager | Cashier |
-| --- | :---: | :---: | :---: |
-| Record sales, also offline | ✓ | ✓ | ✓ |
-| Start and end own shift | ✓ | ✓ | ✓ |
-| Record utang (credit) and payments | ✓ | ✓ | ✓ |
-| Restock by photo (Pro and Enterprise) | ✓ | ✓ | ✓ |
-| Scan product on Add product (Pro and Enterprise) | ✓ | ✓ | ✓ |
-| Send daily sales summary | ✓ | ✓ | ✓ |
-| Add a product or restock in the cashier app | ✓ | ✓ | ✓ |
-| Edit products and adjust stock with a reason (owner tools) | ✓ | ✓ | |
-| See stock history and receivables | ✓ | ✓ | |
-| Branch reports, analytics, expenses | ✓ | ✓ | |
-| See the staff list, force-close a shift | ✓ | ✓ | |
-| Delete a product | ✓ | | |
-| Add, edit or deactivate staff | ✓ | | |
-| Open and edit branches | ✓ | | |
-| Edit store details | ✓ | | |
-| Buy or renew a plan, see payments and receipts | ✓ | | |
+**Manager** — Open Account → Staff and assignments in the POS to add branch staff, assign tasks and adjust inventory permissions.
+
+**Cashier** — Product availability remains visible for checkout. Product editing and stock adjustments stay disabled even when older account settings previously granted those permissions.
+
+**Inventory Staff** — Use Products and Stock for maintenance, and Account → My tasks for assignments. To sell, the account must first be assigned a selling role.
 
 ## Platform administrator
 

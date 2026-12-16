@@ -1,3 +1,4 @@
+import '../../core/staff_role.dart';
 import '../../core/category_fill.dart';
 import '../../core/product_defaults.dart';
 import 'package:camera/camera.dart';
@@ -87,6 +88,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
   final _quantityController = TextEditingController();
 
   // Form state
+  String? _recognizedDuplicate;
   bool _manualCategory = false;
   late final _fill = CategoryFill((value) {
     if (mounted && !_manualCategory) setState(() => _selectedCategory = value);
@@ -348,15 +350,17 @@ class _AddProductScreenState extends State<AddProductScreen> {
   void _fillFromScan(ScannedProduct product, XFile photo, ProductScanResult result) {
     final notes = <String>['Name: ${product.name}'];
     _nameController.text = product.name;
+    _recognizedDuplicate = result.existing != null ? product.name.trim().toLowerCase() : null;
 
     if (product.description != null && product.description!.isNotEmpty) {
       _descriptionController.text = product.description!;
     }
     if (!_manualCategory && product.category != null) {
+      _fill.cancel();
       _selectedCategory = product.category;
       notes.add('Category: ${product.category}');
     }
-    if (product.barcode != null) {
+    if (product.barcode != null && _barcodeController.text.trim().isEmpty) {
       _barcodeController.text = product.barcode!;
       notes.add('Barcode: ${product.barcode}');
     }
@@ -470,9 +474,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, 'new'),
-            child: const Text('Add as new product'),
+            child: const Text('Review a different variant'),
           ),
-          if (units > 0 && existing.id != null)
+          if (StaffRole.allows('stock') && units > 0 && existing.id != null)
             ElevatedButton(
               onPressed: () => Navigator.pop(context, 'stock'),
               child: Text('Add $units to stock'),
@@ -486,7 +490,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       await _productService.addStockBatch(
         {existing.id!: units},
         reason: 'Restock (photo scan)',
-        notes: 'Counted from a photo on Add product; confirmed by cashier.',
+        notes: 'Counted from a photo on Add product; confirmed by staff.',
       );
       if (!mounted) return true;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -528,6 +532,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   Future<void> _saveProduct() async {
     setState(() => _triedSave = true);
+    if (_recognizedDuplicate == _nameController.text.trim().toLowerCase()) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Product already recognized. Restock the existing item or enter a distinct variant name.')));
+      return;
+    }
     if (!_formKey.currentState!.validate() || _validateCategory(_selectedCategory) != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Fill in the fields marked in red.')),

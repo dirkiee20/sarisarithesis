@@ -37,7 +37,7 @@ export default function RoleComparison({ collapsible = false }) {
       <div className="card-header" style={{ paddingBottom: 14 }}>
         <div>
           <div className="card-title">Cashier and manager</div>
-          <div className="card-subtitle">What each can do in the cashier app, for their branch. Owners can do everything. Both can sell together online. If a cashier joins an offline manager, checkout waits for the manager to sync. After that, only the cashier can sell offline.</div>
+          <div className="card-subtitle">Inventory Staff manage products and stock without checkout or reports. Managers can create branch staff accounts and assign tasks. Owners can do everything. Both can sell together online. If a cashier joins an offline manager, checkout waits for the manager to sync. After that, only the cashier can sell offline.</div>
         </div>
         {collapsible && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(!open)}>

@@ -1,3 +1,4 @@
+import '../core/product_defaults.dart';
 import '../core/staff_role.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -64,7 +65,8 @@ class ProductService {
     if (code != null && code.isNotEmpty && await getProductByBarcode(code) != null) {
       throw Exception('Another product already uses this barcode.');
     }
-    final result = await _productRepository.createProduct(product);
+    final result = await _productRepository.createProduct(product.copyWith(
+        barcode: code == null || code.isEmpty ? internalBarcode() : code));
     await _shareProduct(result, initialStock: product.stock);
     await _shareImage(result, product.imagePath);
     unawaited(_summarySyncService.syncToday());

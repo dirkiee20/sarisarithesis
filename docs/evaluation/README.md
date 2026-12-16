@@ -6,7 +6,8 @@ enforced by the server and checked by the automated tests.
 
 | File | Use it for |
 | --- | --- |
-| [roles-and-permissions.md](roles-and-permissions.md) | What the owner, manager and cashier can each do, and which app they use |
+| [System architecture](../system-architecture.md) | Applications, APIs, AI, database and tenant boundaries |
+| [roles-and-permissions.md](roles-and-permissions.md) | Access for the owner, manager, cashier and inventory staff |
 | [plans-and-billing-rules.md](plans-and-billing-rules.md) | Plan limits, late-payment rules, and why payments are verified by hand |
 | [task-tests.md](task-tests.md) | Task-based usability test: script, tasks, and recording sheet |
 | [sus-questionnaire.md](sus-questionnaire.md) | System Usability Scale form (English and Filipino) and scoring |

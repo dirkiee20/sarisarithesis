@@ -128,7 +128,7 @@ function setAudit(res, summary, action) {
 
 // ── Staff ───────────────────────────────────────────────────────────────────
 
-const ROLES = { manager: 'manager', cashier: 'cashier' };
+const ROLES = { manager: 'manager', cashier: 'cashier', inventory: 'inventory staff' };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SETUP_LINK_HOURS = 72;
 
@@ -147,7 +147,7 @@ router.post(
     const role = req.body?.role;
     if (!fullName) throw httpError(400, 'Enter the staff member\'s name.');
     if (!EMAIL_RE.test(email) || email.length > 160) throw httpError(400, 'Enter a valid email address.');
-    if (!ROLES[role]) throw httpError(400, 'Role must be manager or cashier.');
+    if (!ROLES[role]) throw httpError(400, 'Choose manager, cashier or inventory staff.');
 
     const tier = req.store.subscription_tier;
     if (!hasFeature(tier, 'staff_accounts')) throw planLimitError(req, 'does not include staff accounts');

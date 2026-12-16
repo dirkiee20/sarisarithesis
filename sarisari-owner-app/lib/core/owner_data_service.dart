@@ -356,6 +356,7 @@ class OwnerDataService {
         'branchName': _string(user['branch_name'], fallback: 'Main Branch'),
         'name': _string(user['full_name'], fallback: 'Staff member'),
         'email': _string(user['email']),
+        'roleCode': role,
         'role': user['position'] ?? _roleLabel(role),
         'paused': user['over_plan_limit'] == true,
         'status': !isActive
@@ -584,6 +585,7 @@ class OwnerDataService {
   }
 
   static String _roleLabel(String role) {
+    if (role == 'inventory') return 'Inventory Staff';
     switch (role) {
       case 'owner':
         return 'Owner';

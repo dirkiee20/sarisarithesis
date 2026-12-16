@@ -61,6 +61,8 @@ router.post('/classify', permit('products'),
     res.json({category});
   }));
 router.use(auditRequests);
+router.use(['/shifts','/customers','/receivables'], (req,res,next) =>
+  req.user.role === 'inventory' ? res.status(403).json({error:'Sales access required.'}) : next());
 router.use('/products', (req,res,next) => {
   if (req.method !== 'GET' && req.user.role !== 'owner' &&
       (req.body?.taxMode !== undefined || req.body?.benefitEligible !== undefined))
@@ -118,7 +120,7 @@ const CASHIER_STOCK_REASONS = ['sale'];
 
 async function applyProduct(db, req, item) {
   if (!canManage(req.user)) {
-    throw httpError(403, 'Only a manager or the owner can add or change products and prices.');
+    throw httpError(403, 'Product maintenance access required.');
   }
   const tenantId = req.tenantId;
   const branchId = req.liveBranch.id;
@@ -177,7 +179,7 @@ async function applyProduct(db, req, item) {
     // A queued edit from an offline phone must not undo a catalog deletion.
     const updated = await db.query(
       `UPDATE live_products SET
-         name = $3, category = $4, barcode = $5, description = $6,
+         name = $3, category = $4, barcode = COALESCE($5, barcode), description = $6,
          cost_price = $7, selling_price = $8, is_deleted = $9, updated_by = $10,
          updated_at = NOW(), seq = nextval('live_change_seq')
        WHERE id = $1 AND tenant_id = $2 AND NOT is_deleted`,
@@ -228,6 +230,7 @@ async function applyProduct(db, req, item) {
   }
 
   if (item.isDeleted) return { id: item.id, productId: null };
+  fields[2] ||= require('../services/internal-barcode')();
   await db.query(
     `INSERT INTO live_products
        (id, tenant_id, name, category, barcode, description, cost_price, selling_price, is_deleted, updated_by)
@@ -303,7 +306,7 @@ async function applyMovement(db, req, item) {
   const reason = STOCK_REASONS.includes(item.reason) ? item.reason : 'adjustment';
   if (reason === 'sale' && (delta >= 0 || !allowed(req.user,'checkout'))) throw httpError(403,'Checkout is not allowed.');
   if (!allowed(req.user, 'stock') && !CASHIER_STOCK_REASONS.includes(reason)) {
-    throw httpError(403, 'Only a manager or the owner can restock or adjust stock.');
+    throw httpError(403, 'Stock maintenance access required.');
   }
 
   const inserted = await db.query(
@@ -428,6 +431,8 @@ router.post(
         }
         try {
           await client.query('BEGIN');
+          if (req.user.role === 'inventory' && ['customer','creditEntry'].includes(item.kind))
+            throw httpError(403,'Sales access required.');
           const result = await apply(client, req, item);
           if (!result.duplicate) {
             const action = item.kind === 'movement' ? item.reason || 'adjustment'
@@ -562,18 +567,23 @@ router.get(
       branch: { id: branchId, name: req.liveBranch.name, stockInitialized: initialized.rows[0].yes },
       feature_access: req.user.feature_access,
       userId: req.user.id, role: req.user.role,
-      pos: { ...req.user.pos_settings, taxType: req.user.tax_type,
+      pos: { ...req.user.pos_settings,
+        // Older registers interpret an unknown promotion as a storewide percentage.
+        discounts: (req.user.pos_settings?.discounts || []).filter(r =>
+          (req.query.pricingVersion === '2' || (!r.barcode && r.type !== 'bogo')) &&
+          (!['senior','pwd'].includes(r.type) || r.value === 20)),
+        taxType: req.user.tax_type,
         vatRate: (await require('../services/tax.service').getTaxSettings()).vatRate },
       cursor: maxSeq,
       products: products.rows,
       aliases: aliases.rows,
-      customers,
-      creditEntries: entries.rows,
+      customers: req.user.role==='inventory' ? [] : customers,
+      creditEntries: req.user.role==='inventory' ? [] : entries.rows,
       // The user's own open shift, else the one holding their drawer.
-      shift: open.find((x) => x.user_id === req.user.id)
+      shift: req.user.role==='inventory' ? null : open.find((x) => x.user_id === req.user.id)
         || open.find((x) => x.shift_kind === shiftKindFor(req.user))
         || null,
-      openShifts: open,
+      openShifts: req.user.role==='inventory' ? [] : open,
       serverTime: new Date().toISOString(),
     });
   })

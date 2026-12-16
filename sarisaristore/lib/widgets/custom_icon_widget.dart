@@ -1507,6 +1507,7 @@ class CustomIconWidget extends StatelessWidget {
 
       // Q
       'qr_code_2': Icons.qr_code_2,
+      'barcode_reader': Icons.barcode_reader,
       'qr_code_scanner': Icons.qr_code_scanner,
       'query_builder': Icons.query_builder,
       'query_stats': Icons.query_stats,

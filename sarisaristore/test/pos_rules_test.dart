@@ -13,6 +13,37 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('offers match barcode and complete pairs only', () {
+    const lines = [
+      PriceLine(56000, quantity: 5, barcode: 'A'),
+      PriceLine(11200, barcode: 'B')
+    ];
+    final pair =
+        Ticket(lines, const Offer('Pair', 'bogo', 1, barcode: 'A'), 12);
+    expect(pair.amounts, [33600, 11200]);
+    expect(pair.vat, 4800);
+    expect(
+        Ticket(lines, const Offer('Half', 'percent', 50, barcode: 'B'), 12)
+            .amounts,
+        [56000, 5600]);
+    expect(
+        Ticket(lines, const Offer('Less', 'fixed', 999, barcode: 'B'), 0)
+            .amounts,
+        [56000, 0]);
+    expect(
+        Ticket(lines, const Offer('Pair', 'bogo', 1, barcode: 'B'), 0).discount,
+        0);
+    expect(Ticket(const [PriceLine(4), PriceLine(4)], null, 12).vat, 1);
+  });
+  test('inventory cannot sell even with stale permissions', () {
+    StaffRole.set('inventory');
+    StaffRole.overrides = {'checkout': true, 'reports': true};
+    expect(StaffRole.allows('checkout'), isFalse);
+    expect(StaffRole.allows('reports'), isFalse);
+    expect(StaffRole.allows('stock'), isTrue);
+    StaffRole.overrides = {};
+    StaffRole.set('owner');
+  });
   test('mixed basket removes VAT only from eligible products, then takes 20%',
       () {
     for (final type in ['senior', 'pwd']) {
@@ -113,9 +144,14 @@ void main() {
     expect(payload['sales']['discountTotal'], 20);
     expect(payload['sales']['netRevenue'], 80);
     expect(payload['metadata']['vatExcluded'], 80);
-    await prefs.setString('auth_user_id','b');
+    await prefs.setString('auth_user_id', 'b');
     expect(await repo.getTransactionById(result.id!), isNull);
-    await StaffRole.sync(prefs, {'reports': true});
+    await StaffRole.sync(
+        prefs, {'reports': true, 'products': true, 'stock': true});
+    expect(StaffRole.allows('products'), isFalse);
+    expect(StaffRole.allows('stock'), isFalse);
+    expect(await repo.getTransactionById(result.id!), isNull);
+    StaffRole.set('manager');
     expect((await repo.getTransactionById(result.id!))!.totalAmount, 80);
   });
 }

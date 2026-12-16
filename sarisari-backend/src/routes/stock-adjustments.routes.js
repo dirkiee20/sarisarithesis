@@ -10,7 +10,7 @@ router.use(authenticate, auditRequests);
 
 // ── GET /api/stock-adjustments ─────────────────────────────────────────────
 router.get(
-  '/',
+  '/', permit('stock'),
   asyncHandler(async (req, res) => {
     const { productId, page = 1, limit = 20 } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);

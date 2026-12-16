@@ -1,4 +1,4 @@
-// Roles (owner, manager, cashier) and the plan's user limit (rule B4).
+// Roles (owner, manager, cashier, inventory) and the plan's user limit (rule B4).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startServer, client, sql, unique, registerStore, adminToken, setPlan, login } = require('./helpers');
@@ -20,7 +20,7 @@ async function invite(owner, role, extra = {}) {
   return { ...res, email };
 }
 
-test('the database only accepts owner, manager and cashier roles', async () => {
+test('the database rejects the retired staff role', async () => {
   const owner = await registerStore(api, 'Roles');
   await assert.rejects(
     sql(`UPDATE users SET role = 'staff' WHERE id = $1`, [owner.userId]),
@@ -35,11 +35,12 @@ test('Free plan cannot add staff', async () => {
   assert.equal(res.data.upgradeRequired, true);
 });
 
-test('Pro plan can add a manager and a cashier, but not other roles', async () => {
+test('Pro plan supports all three staff roles and rejects owner invitations', async () => {
   const owner = await registerStore(api, 'ProStaff');
   await setPlan(api, admin, owner.tenantId, 'pro');
   assert.equal((await invite(owner, 'manager')).status, 201);
   assert.equal((await invite(owner, 'cashier')).status, 201);
+  assert.equal((await invite(owner, 'inventory')).status, 201);
   assert.equal((await invite(owner, 'staff')).status, 422);
   assert.equal((await invite(owner, 'owner')).status, 422);
 });

@@ -44,13 +44,13 @@ router.get(
     let paramIndex = 2;
 
     if (startDate) {
-      whereClause += ` AND e.expense_date >= $${paramIndex}`;
-      params.push(new Date(startDate));
+      whereClause += ` AND e.expense_date >= ($${paramIndex}::date::timestamp AT TIME ZONE 'Asia/Manila')`;
+      params.push(startDate);
       paramIndex++;
     }
     if (endDate) {
-      whereClause += ` AND e.expense_date <= $${paramIndex}`;
-      params.push(new Date(endDate + 'T23:59:59'));
+      whereClause += ` AND e.expense_date < (($${paramIndex}::date + 1)::timestamp AT TIME ZONE 'Asia/Manila')`;
+      params.push(endDate);
       paramIndex++;
     }
     if (category) {

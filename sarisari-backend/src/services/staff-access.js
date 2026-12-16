@@ -4,7 +4,16 @@ const pool = require('../config/database');
 const features = ['checkout', 'products', 'stock', 'expenses', 'reports', 'discounts'];
 function allowed(user, key) {
   if (user.role === 'owner') return true;
-  return user.feature_access?.[key] ?? (user.role === 'manager' || key === 'checkout');
+  if (user.role === 'manager' && key === 'reports') return true;
+  if (!editable(user.role).includes(key)) return false;
+  return user.feature_access?.[key] ?? !(user.role === 'cashier' && key === 'discounts');
+}
+
+function editable(role) {
+  if (role === 'inventory') return ['products', 'stock'];
+  if (role === 'cashier') return ['checkout','discounts'];
+  if (role === 'manager') return features.filter(k => k !== 'reports');
+  return [];
 }
 function access(user) {
   return Object.fromEntries(features.map(k => [k, allowed(user, k)]));
@@ -40,4 +49,4 @@ function auditRequests(req, res, next) {
   };
   next();
 }
-module.exports = { features, access, allowed, permit, record, auditRequests };
+module.exports = { editable, features, access, allowed, permit, record, auditRequests };

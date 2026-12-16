@@ -207,7 +207,7 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
                   ),
                 ],
                 const SizedBox(width: 8),
-                _fact(
+                if (StaffRole.allows('checkout')) _fact(
                   label: 'In cart',
                   value: '${widget.inCart}',
                   color: _isInCart ? AppTheme.successLight : null,
@@ -215,7 +215,7 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
               ],
             ),
             const SizedBox(height: 18),
-            if (!outOfStock) ...[
+            if (StaffRole.allows('checkout') && !outOfStock) ...[
               Row(
                 children: [
                   Text(
@@ -266,7 +266,7 @@ class _ProductDetailsContentState extends State<ProductDetailsContent> {
                 ),
               const SizedBox(height: 16),
             ],
-            SizedBox(
+            if (StaffRole.allows('checkout')) SizedBox(
               width: double.infinity,
               child: _mainButton(outOfStock),
             ),

@@ -143,7 +143,7 @@ class _StockSearchBarState extends State<StockSearchBar> {
                   ),
                   child: Center(
                     child: CustomIconWidget(
-                      iconName: 'qr_code_scanner',
+                      iconName: 'barcode_reader',
                       color: Colors.white,
                       size: 21,
                     ),

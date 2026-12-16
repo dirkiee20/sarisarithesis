@@ -237,12 +237,12 @@ async function expenseList(tenantId, filters = {}, adminLabel = null) {
   // has tenant_id, so unqualified names are ambiguous.
   let where = 'WHERE e.tenant_id = $1';
   if (filters.startDate) {
-    params.push(new Date(filters.startDate));
-    where += ` AND e.expense_date >= $${params.length}`;
+    params.push(dateKey(filters.startDate));
+    where += ` AND e.expense_date >= ($${params.length}::date::timestamp AT TIME ZONE 'Asia/Manila')`;
   }
   if (filters.endDate) {
-    params.push(new Date(`${String(filters.endDate).slice(0, 10)}T23:59:59`));
-    where += ` AND e.expense_date <= $${params.length}`;
+    params.push(dateKey(filters.endDate));
+    where += ` AND e.expense_date < (($${params.length}::date + 1)::timestamp AT TIME ZONE 'Asia/Manila')`;
   }
   if (filters.category) {
     params.push(filters.category);

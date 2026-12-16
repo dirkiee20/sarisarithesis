@@ -83,14 +83,10 @@ class CustomBottomBar extends StatelessWidget {
     ),
   ];
 
-  /// Tabs only managers and the owner see. A cashier now sees every tab:
-  /// Stock is view only and Analytics shows today's sales only.
-  static const Set<String> managerRoutes = <String>{};
-
-  /// The tabs this person may open.
   static List<BottomNavItem> itemsFor(bool canManage) => canManage
       ? _navigationItems
-      : _navigationItems.where((item) => !managerRoutes.contains(item.route)).toList();
+      : _navigationItems.where((item) => item.route !=
+         (StaffRole.isInventory ? '/analytics-tab' : '/stock-management-tab')).toList();
 
   /// [currentIndex] counts the full bar (Products, Analytics, Stock, Account);
   /// find that tab among the ones shown.

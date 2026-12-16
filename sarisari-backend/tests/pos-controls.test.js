@@ -41,6 +41,9 @@ test('product tax rules and sale settings sync, only owner edits them',async()=>
   assert.equal(create.status,201,JSON.stringify(create.data));
   const p=create.data.product;
   assert.equal(p.tax_mode,'exempt');
+  assert.match(p.barcode,/^2[0-9]{12}$/);
+  assert.equal([...p.barcode].reduce((s,d,i)=>s+Number(d)*(i%2?3:1),0)%10,0);
+  assert.equal((await request(owner,'POST','/live/products',{...body,name:'Other',barcode:p.barcode})).status,409);
   assert.equal(p.benefit_eligible,true);
   const url='/live/products/'+p.id;
   assert.equal((await request(manager.token,'PUT',url,{taxMode:'zero'})).status,403);
@@ -53,39 +56,31 @@ test('product tax rules and sale settings sync, only owner edits them',async()=>
   assert.equal(changes.products.find(x=>x.id===p.id).tax_mode,'zero');
   assert.deepEqual(changes.pos.discounts,settings.discounts);
   assert.equal(changes.pos.paper,58);
+  const pair={type:'bogo',name:'Pair',value:1,barcode:p.barcode,enabled:true};
+  const half={type:'percent',name:'Half',value:50,barcode:p.barcode,enabled:true};
+  const update=rule=>request(owner,'PUT','/users/pos-settings',{...settings,discounts:rule});
+  assert.equal((await update([pair,half])).status,200);
+  assert.deepEqual((await request(staff.token,'GET','/live/changes')).data.pos.discounts,[]);
+  assert.deepEqual((await request(staff.token,'GET','/live/changes?pricingVersion=2')).data.pos.discounts,[pair,half]);
+  for(const type of ['pwd','senior']){
+    assert.equal((await update([{name:type,type,value:50,enabled:true}])).status,422);
+    assert.equal((await update([{name:type,type,value:20,enabled:true}])).status,200);
+  }
   assert.equal((await request(owner,'PUT','/users/pos-settings',{...settings,paper:10})).status,422);
 });
-test('individual staff grants, revocation and tenant-scoped actor history',async()=>{
+test('cashiers cannot be granted maintenance or management and managers retain reporting',async()=>{
   const url='/users/'+staff.id+'/access';
-  const access={products:true,stock:false,expenses:true,reports:true,discounts:true,checkout:false};
-  for(const token of [staff.token,manager.token,other]){
-    assert.ok([403,404].includes((await request(token,'PUT',url,{access})).status));
+  for (const key of ['products','stock','reports','expenses']) {
+    assert.equal((await request(owner,'PUT',url,{access:{[key]:true}})).status,422);
   }
-  const change=await request(owner,'PUT',url,{access});
-  assert.deepEqual(change.data.access,access);
-  const push=item=>request(staff.token,'POST','/live/push',{items:[item]});
-  const id=crypto.randomUUID();
-  const item={kind:'product',id,name:'Test keyboard',sellingPrice:12,costPrice:10};
-  item.barcode='2012345678903';
-  assert.equal((await push(item)).data.results[0].ok,true);
-  const duplicate=await push({...item,id:crypto.randomUUID(),name:'Mouse'});
-  assert.equal(duplicate.data.results[0].ok,false);
-  assert.equal((await request(staff.token,'GET','/live/products/'+id)).status,403);
-  assert.equal((await push({id:crypto.randomUUID(),kind:'movement',productId:id,reason:'restock',delta:2})).data.results[0].ok,false);
-  assert.equal((await request(staff.token,'POST','/live/shifts/start',{deviceId:crypto.randomUUID()})).status,403);
-  assert.equal((await request(staff.token,'GET','/summaries/report')).status,200);
-  assert.equal((await request(staff.token,'GET','/expenses')).status,200);
-  assert.equal((await request(staff.token,'GET','/users/activity')).status,403);
-  const log='/users/activity?userId='+staff.id;
-  const events=(await request(owner,'GET',log)).data.activity;
-  assert.ok(events.some(e=>e.actor_id===staff.id && e.detail===item.name && e.branch));
-  assert.deepEqual((await request(other,'GET',log)).data.activity,[]);
-  assert.equal((await request(owner,'PUT',url,{access:{},reset:true})).status,200);
-  assert.equal((await push(item)).data.results[0].ok,false);
+  const item={kind:'product',id:crypto.randomUUID(),name:'Keyboard',sellingPrice:50,costPrice:10};
+  assert.equal((await request(staff.token,'POST','/live/push',{items:[item]})).data.results[0].ok,false);
   assert.equal((await request(staff.token,'GET','/summaries/report')).status,403);
-  await request(owner,'PUT','/users/'+manager.id+'/access',{access:{reports:false,products:false}});
-  assert.equal((await request(manager.token,'GET','/analytics/overview')).status,403);
-  assert.equal((await request(manager.token,'POST','/live/products',item)).status,403);
+  assert.equal((await request(staff.token,'GET','/expenses')).status,403);
+  assert.equal((await request(staff.token,'GET','/users/activity')).status,403);
+  assert.equal((await request(owner,'PUT','/users/'+manager.id+'/access',{access:{reports:false}})).status,422);
+  assert.equal((await request(manager.token,'GET','/summaries/report')).status,200);
+  assert.equal((await request(manager.token,'POST','/users/invite',{role:'manager',fullName:'Test',email:unique()+'@test.local',password:'secret123'})).status,403);
 });
 test('VAT excludes only non-taxable sales and retains gross receipts',async()=>{
   const {estimateTax}=require('../src/services/tax.service');
@@ -95,24 +90,24 @@ test('VAT excludes only non-taxable sales and retains gross receipts',async()=>{
   assert.equal(result.estimatedTax,12);
 });
 
-test('custom staff starts without checkout and can only finish assigned tasks',async()=>{
+test('inventory staff starts without checkout and can only finish assigned tasks',async()=>{
   const email = unique()+'@test.local';
-  const invited=await request(owner,'POST','/users/invite',{email,fullName:'Alex Stock',role:'cashier',position:'Stock clerk',password:'secret123'});
+  const invited=await request(manager.token,'POST','/users/invite',{email,fullName:'Alex Stock',role:'inventory',position:'Stock clerk',password:'secret123'});
   assert.equal(invited.status,201);
   const userId=invited.data.user.id;
   const token=(await login(api,email,'secret123')).data.accessToken;
   assert.equal((await request(token,'GET','/auth/me')).data.user.feature_access.checkout,false);
   const body={userId,title:'Count USB cables'};
-  for(const t of [token,manager.token,staff.token,other]){
+  for(const t of [token,staff.token,other]){
     assert.ok([403,404].includes((await request(t,'POST','/users/tasks',body)).status));
   }
-  const created=await request(owner,'POST','/users/tasks',body);
+  const created=await request(manager.token,'POST','/users/tasks',body);
   assert.equal(created.status,201);
   const url='/users/tasks/'+created.data.task.id;
   const list='/users/tasks?userId='+userId;
   assert.deepEqual((await request(staff.token,'GET',list)).data.tasks,[]);
   assert.equal((await request(token,'GET','/users/tasks')).data.position,'Stock clerk');
-  for(const t of [other,staff.token,manager.token]){
+  for(const t of [other,staff.token]){
     assert.equal((await request(t,'PUT',url,{status:'done'})).status,404);
   }
   assert.equal((await request(token,'PUT',url,{status:'cancelled'})).status,403);
@@ -122,6 +117,17 @@ test('custom staff starts without checkout and can only finish assigned tasks',a
   assert.equal((await request(owner,'PUT',url,{status:'cancelled'})).status,200);
   assert.equal((await request(token,'PUT',url,{status:'done'})).status,404);
   assert.ok((await request(owner,'GET','/users/activity?userId='+userId)).data.activity.some(e=>e.action==='Completed task'));
+  const path='/users/'+userId+'/access';
+  assert.equal((await request(owner,'PUT',path,{access:{checkout:true}})).status,422);
+  assert.equal((await request(token,'POST','/live/shifts/start',{})).status,403);
+  const push=item=>request(token,'POST','/live/push',{items:[item]});
+  const item={kind:'product',id:crypto.randomUUID(),name:'Keyboard',barcode:'2012345678903',sellingPrice:50,costPrice:10};
+  assert.equal((await push(item)).data.results[0].ok,true);
+  assert.equal((await push({...item,id:crypto.randomUUID(),name:'Mouse'})).data.results[0].ok,false);
+  const move={kind:'movement',productId:item.id,delta:3,reason:'restock',id:crypto.randomUUID()};
+  assert.equal((await push(move)).data.results[0].ok,true);
+  assert.equal((await push({...move,id:crypto.randomUUID(),reason:'sale',delta:-1})).data.results[0].ok,false);
+  assert.equal((await request(manager.token,'PUT',path,{access:{products:false}})).status,200);
   assert.equal((await request(token,'POST','/live/classify',{name:'A',categories:['Others']})).status,403);
   assert.equal((await request(owner,'POST','/live/classify',{})).status,422);
   const input={ name:'Coke', categories:['Drinks','Others'], costPrice:25 };
@@ -129,11 +135,26 @@ test('custom staff starts without checkout and can only finish assigned tasks',a
   assert.equal(classification.path,'/v1/chat/completions');
   assert.deepEqual(JSON.parse(classification.body.messages[1].content),{name:'Coke'});
   const accessUrl='/users/'+userId+'/access';
-  await request(owner,'PUT',accessUrl,{access:{products:true,checkout:true}});
+  await request(owner,'PUT',accessUrl,{access:{products:true}});
   assert.equal((await request(token,'POST','/live/classify',input)).data.category,'Drinks');
   const reset=await request(owner,'PUT',accessUrl,{access:{},reset:true});
   assert.equal(reset.data.access.checkout,false);
-  assert.equal(reset.data.access.products,false);
+  assert.equal(reset.data.access.products,true);
+});
+
+test('managers cannot assign work across branches or create managers',async()=>{
+  const result=await request(owner,'POST','/branches',{name:'Remote'});
+  assert.equal(result.status,201);
+  const branchId=result.data.branch.id;
+  const person={fullName:'Remote Clerk',email:unique()+'@test.local',password:'secret123',role:'inventory',branchId};
+  assert.equal((await request(manager.token,'POST','/users/invite',person)).status,403);
+  assert.equal((await request(manager.token,'POST','/users/invite',{...person,role:'manager',branchId:null})).status,403);
+  const created=await request(owner,'POST','/users/invite',person);
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  const id=created.data.user.id;
+  assert.equal((await request(manager.token,'POST','/users/tasks',{userId:id,title:'Count stock'})).status,404);
+  assert.equal((await request(manager.token,'PUT','/users/'+id+'/access',{access:{stock:false}})).status,403);
+  assert.equal((await request(owner,'PUT','/users/'+id,{role:'cashier'})).status,200);
 });
 
 test('OpenAI category is restricted to supplied labels',async t=>{

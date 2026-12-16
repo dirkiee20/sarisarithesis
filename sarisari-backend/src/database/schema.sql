@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   full_name     TEXT NOT NULL,
   role          TEXT NOT NULL DEFAULT 'cashier'
-                CHECK (role IN ('owner','manager','cashier')),
+                CHECK (role IN ('owner','manager','cashier','inventory')),
   is_active     BOOLEAN NOT NULL DEFAULT TRUE,
   last_login_at TIMESTAMPTZ,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),

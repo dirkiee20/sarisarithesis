@@ -50,6 +50,8 @@ class SummarySyncService {
       }
 
       final prefs = await SharedPreferences.getInstance();
+      // Inventory changes travel through live sync, never the sales summary endpoint.
+      if (prefs.getString('auth_user_role') == 'inventory') return true;
       final actor = prefs.getString('auth_user_id');
       final payload = await buildSummaryPayload(start, end);
       if (actor != prefs.getString('auth_user_id') || actor != _cashierId) return false;

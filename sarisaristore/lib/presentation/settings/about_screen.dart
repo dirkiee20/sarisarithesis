@@ -37,7 +37,7 @@ class _AboutScreenState extends State<AboutScreen> {
   /// What the cashier app does, as the release notes describe it.
   static const List<(IconData, String)> _features = [
     (Icons.point_of_sale_outlined, 'Checkout with cash, GCash or utang, even without internet'),
-    (Icons.qr_code_scanner_rounded, 'Barcode scanning and your own product list'),
+    (Icons.barcode_reader, 'Barcode scanning and your own product list'),
     (Icons.inventory_2_outlined, 'Stock counts, low-stock alerts and restock by photo'),
     (Icons.badge_outlined, 'Shifts, expenses and printed or shared receipts'),
     (Icons.smart_toy_outlined, 'A cashier assistant you can type to'),

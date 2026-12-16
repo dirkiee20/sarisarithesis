@@ -9,11 +9,15 @@ class ProductDao {
   /// Insert a new product
   Future<int> insertProduct(ProductModel product) async {
     final db = await _dbHelper.database;
-    return await db.insert(
-      'products',
-      product.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    return db.transaction((txn) async {
+      final matches = await txn.query('products',columns:['id'],
+        where: '(lower(trim(name)) = lower(?) AND lower(trim(category)) = lower(?)) OR (barcode = ? AND barcode <> ?)',
+        whereArgs: [product.name.trim(),product.category.trim(),product.barcode,''],limit:1);
+      if (matches.isNotEmpty) {
+        throw StateError('This product already exists. Open it to update stock.');
+      }
+      return txn.insert('products', product.toMap(), conflictAlgorithm: ConflictAlgorithm.abort);
+    });
   }
 
   /// Get all products

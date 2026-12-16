@@ -243,7 +243,7 @@ class _StockManagementTabState extends State<StockManagementTab>
                 _sortBy = sortBy;
               });
             },
-            // A cashier can look at stock but not change it.
+            // Stock adjustments can be disabled separately.
             onBulkUpdate: viewOnly ? null : _showBulkUpdateDialog,
             onExportReport: viewOnly ? null : _exportStockReport,
             onLowStockSettings: viewOnly ? null : _showLowStockSettings,
@@ -327,7 +327,7 @@ class _StockManagementTabState extends State<StockManagementTab>
                           onStockAdjustment: viewOnly
                               ? null
                               : () => _showStockAdjustmentModal(product),
-                          onReorder: viewOnly ? null : () => _quickCheckout(product),
+                          onReorder: viewOnly || !StaffRole.allows('checkout') ? null : () => _quickCheckout(product),
                         );
                       },
                     ),
@@ -379,7 +379,7 @@ class _StockManagementTabState extends State<StockManagementTab>
               ),
               const SizedBox(width: 10),
             ],
-            const CashierAssistantBubble(small: true),
+            if (!StaffRole.isInventory) const CashierAssistantBubble(small: true),
           ],
         ),
       ),
@@ -960,30 +960,19 @@ class _StockManagementTabState extends State<StockManagementTab>
           );
 
           if (matchingProduct.id != -1) {
-            // Product found - show product details
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Found product: ${matchingProduct.name}'),
-                backgroundColor: AppTheme.successLight,
-                action: SnackBarAction(
-                  label: 'View',
-                  textColor: Colors.white,
-                  onPressed: () {
-                    // Could navigate to product details or highlight the product
-                    setState(() {
-                      _searchQuery = scannedBarcode;
-                    });
-                  },
-                ),
-              ),
-            );
+            if (!mounted) return;
+            setState(() {
+              _selectedFilter = 'All';
+              _searchQuery = scannedBarcode;
+            });
+            if (!viewOnly) _showStockAdjustmentModal(matchingProduct);
           } else {
             // Product not found - offer to add new product
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Product not found for barcode: $scannedBarcode'),
                 backgroundColor: AppTheme.warningLight,
-                action: viewOnly ? null : SnackBarAction(
+                action: !StaffRole.allows('products') ? null : SnackBarAction(
                   label: 'Add Product',
                   textColor: Colors.white,
                   onPressed: () {
@@ -1176,7 +1165,7 @@ class _StockManagementTabState extends State<StockManagementTab>
 
 }
 
-/// Tells a cashier that the Stock tab is for looking only.
+/// Explains why stock adjustment controls are unavailable.
 class _ViewOnlyNote extends StatelessWidget {
   const _ViewOnlyNote();
 

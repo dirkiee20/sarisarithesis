@@ -47,12 +47,12 @@ test('a cashier cannot add or change products, but their sales are kept', async 
   const added = await push(cashier, [{ kind: 'product', id: crypto.randomUUID(), name: `Bread ${unique()}`,
     category: 'Bakery', costPrice: 5, sellingPrice: 7, initialStock: 3 }]);
   assert.equal(added.data.results[0].ok, false);
-  assert.match(added.data.results[0].error, /manager or the owner/);
+  assert.match(added.data.results[0].error, /maintenance access required/);
   assert.equal(added.data.results[0].retry, false);
 
   const restock = await push(cashier, [movement(5, 'restock')]);
   assert.equal(restock.data.results[0].ok, false);
-  assert.match(restock.data.results[0].error, /manager or the owner/);
+  assert.match(restock.data.results[0].error, /maintenance access required/);
 
   const seller = await require('./helpers').startSelling(api, cashier);
   const sale = await push(cashier, [{ ...movement(-1, 'sale'), ...seller }]);

@@ -150,13 +150,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Future<void> _loadPricing()async{
     try{
       final db=await DatabaseHelper.instance.database;
-      final rows=await db.query('products',columns:['id','tax_mode','benefit_eligible']);
+      final rows=await db.query('products',columns:['id','barcode','tax_mode','benefit_eligible']);
       if(mounted)setState(()=>_taxes={for(final r in rows)r['id'] as int:r});
     }catch(e){debugPrint('Product tax lookup failed: $e');}
   }
   PriceLine _line(int? id,double price,int count){
     final tax=_taxes[id];
-    return PriceLine((price*100).round()*count,eligible:tax?['benefit_eligible']==1,
+    return PriceLine((price*100).round()*count,quantity:count,barcode:tax?['barcode'],eligible:tax?['benefit_eligible']==1,
       standard:(tax?['tax_mode']??'standard')=='standard');
   }
   List<PriceLine> get _cartLines=>_cartItems.map((item){
@@ -173,7 +173,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         value:_offer?.name??'',
         items:[const DropdownMenuItem(value:'',child:Text('No discount')),
           for(final r in PosRules.offers) DropdownMenuItem(value:r.name,
-            enabled:!r.benefit||lines.any((l)=>l.eligible),
+            enabled:lines.any(r.applies),
             child:Text(r.label,overflow:TextOverflow.ellipsis))],
         onChanged:_isProcessing?null:(name)async{
           final offer=PosRules.offers.where((r)=>r.name==name).firstOrNull;
@@ -187,6 +187,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           }
           setState((){_offer=offer;_paymentController.clear();_paymentAmount=null;});
         },key:ValueKey(_offer?.name??'no-offer')),
+      if (_offer!=null && !lines.any(_offer!.applies)) const Text('This offer no longer applies. Choose another offer or No discount.'),
       if(_offer!=null)Text('Discount ₱${(ticket.discount/100).toStringAsFixed(2)} · VAT removed ₱${(ticket.relief/100).toStringAsFixed(2)}'),
     ]));
   }

@@ -99,6 +99,7 @@ class DioLiveApi implements LiveApi {
     final response = await apiClient.get('/live/changes', options: Options(
       headers: {if (device != null) 'X-Checkout-Device': device},
     ), queryParameters: {
+      'pricingVersion': 2,
       'since': since,
       if (branchId != null) 'branchId': branchId,
     });
@@ -187,7 +188,7 @@ class LiveSyncService extends ChangeNotifier {
 
   LiveApi api = const DioLiveApi();
 
-  /// Uploads a product's picture (owners and managers only on the server).
+  /// Uploads a product's picture with product maintenance access.
   Future<void> Function(String productId, String dataUrl) uploadImage = (productId, dataUrl) async {
     await apiClient.put('/live/products/$productId/image', data: {'image': dataUrl});
   };

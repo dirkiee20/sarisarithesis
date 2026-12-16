@@ -5,10 +5,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 class Offer {
   final String name, type;
   final double value;
-  const Offer(this.name, this.type, this.value);
+  final String barcode;
+  const Offer(this.name, this.type, this.value, {this.barcode = ''});
+  bool applies(PriceLine line) =>
+      (barcode.isEmpty || barcode == line.barcode) &&
+      (!benefit || line.eligible) &&
+      (type != 'bogo' || line.quantity >= 2);
+  String get description => type == 'bogo'
+      ? 'Buy 1 Take 1'
+      : type == 'fixed'
+          ? '₱${value.toStringAsFixed(2)}'
+          : '$value%';
   bool get benefit => type == 'senior' || type == 'pwd';
   String get label =>
-      '$name · ${type == 'fixed' ? '₱${value.toStringAsFixed(2)}' : '$value%'}';
+      '$name · $description${barcode.isEmpty ? "" : " · $barcode"}';
 }
 
 class PosRules {
@@ -39,17 +49,26 @@ class PosRules {
       : 0;
   static List<Offer> get offers => [
         for (final r in settings['discounts'] ?? [])
-          if (r['enabled'] == true)
-            Offer(r['name'], r['type'], (r['value'] as num).toDouble())
+          if (r['enabled'] == true &&
+              (!['senior', 'pwd'].contains(r['type']) || r['value'] == 20))
+            Offer(r['name'], r['type'], (r['value'] as num).toDouble(),
+                barcode: r['barcode'] ?? '')
       ];
 }
 
 class PriceLine {
-  final int cents;
+  final int cents, quantity;
+  final String? barcode;
   final bool eligible, standard;
-  const PriceLine(this.cents, {this.eligible = false, this.standard = true});
+  const PriceLine(this.cents,
+      {this.quantity = 1,
+      this.barcode,
+      this.eligible = false,
+      this.standard = true});
   factory PriceLine.fromRow(Map row, int quantity) =>
       PriceLine(((row['selling_price'] as num) * 100).round() * quantity,
+          quantity: quantity,
+          barcode: row['barcode'],
           eligible: row['benefit_eligible'] == 1,
           standard: (row['tax_mode'] ?? 'standard') == 'standard');
 }
@@ -59,16 +78,21 @@ class Ticket {
   final List<int> amounts = [];
   int discount = 0, relief = 0, vat = 0, excluded = 0, total = 0;
   Ticket(List<PriceLine> lines, Offer? offer, double rate) {
-    final base = lines.fold<int>(0, (s, l) => s + l.cents);
-    int seen = 0;
+    final base = lines
+        .where((line) => offer?.applies(line) == true)
+        .fold<int>(0, (s, l) => s + l.cents);
+    int seen = 0, taxableDue = 0, exemptGross = 0;
     for (final line in lines) {
       final taxable = line.standard && rate > 0;
-      final special = offer?.benefit == true && line.eligible;
-      final removed =
-          special && taxable ? (line.cents * rate / (100 + rate)).round() : 0;
+      final special = offer?.benefit == true && offer!.applies(line);
+      if (special && taxable) exemptGross += line.cents;
+      final removed = (exemptGross * rate / (100 + rate)).round() - relief;
       final net = line.cents - removed;
       var off = 0;
-      if (offer != null && (!offer.benefit || special)) {
+      if (offer?.type == 'bogo' && offer!.applies(line)) {
+        // Cart rows represent one SKU, so different products cannot form a pair.
+        off = (line.cents ~/ line.quantity) * (line.quantity ~/ 2);
+      } else if (offer != null && offer.applies(line)) {
         seen += net;
         final target = offer.type == 'fixed'
             ? (offer.value * 100).round().clamp(0, base)
@@ -81,7 +105,8 @@ class Ticket {
       if (!taxable || special) {
         excluded += due;
       } else {
-        vat += (due * rate / (100 + rate)).round();
+        taxableDue += due;
+        vat = (taxableDue * rate / (100 + rate)).round();
       }
       relief += removed;
       discount += off;

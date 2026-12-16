@@ -296,7 +296,7 @@ async function createProduct(actor, input, lines) {
       `INSERT INTO live_products
          (id, tenant_id, name, category, barcode, description, cost_price, selling_price, is_deleted, updated_by, tax_mode, benefit_eligible)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, $9, $10, $11)`,
-      [id, actor.tenantId, input.name, input.category, input.barcode, input.description,
+      [id, actor.tenantId, input.name, input.category, input.barcode || require('./internal-barcode')(), input.description,
         input.costPrice, input.sellingPrice, actor.userId || null, input.taxMode ?? 'standard', input.benefitEligible ?? false]
     );
     for (const { branchId, quantity } of lines) {
@@ -431,7 +431,7 @@ async function updateProduct(tenantId, productId, body, { userId = null, adminId
   const merged = {
     name: input.name ?? current.name,
     category: input.category ?? current.category,
-    barcode: input.barcode !== undefined ? input.barcode : current.barcode,
+    barcode: input.barcode || current.barcode || require('./internal-barcode')(),
     description: input.description !== undefined ? input.description : current.description,
     costPrice: input.costPrice ?? current.cost_price,
     sellingPrice: input.sellingPrice ?? current.selling_price,

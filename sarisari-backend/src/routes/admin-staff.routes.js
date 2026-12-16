@@ -19,7 +19,7 @@ const router = express.Router();
 // Per route (not router.use): this router sits in front of the other admin routes.
 const guard = [authenticateAdmin, limitSupportRole];
 
-const ROLE_LABEL = { manager: 'manager', cashier: 'cashier' };
+const ROLE_LABEL = { manager: 'manager', cashier: 'cashier', inventory: 'inventory staff' };
 
 async function staffOf(req) {
   if (!isUuid(req.params.tenantId) || !isUuid(req.params.userId)) throw httpError(404, 'Staff account not found');
@@ -48,7 +48,7 @@ router.patch(
     const user = await staffOf(req);
     const { isActive, role, branchId } = req.body || {};
     if (isActive !== undefined && typeof isActive !== 'boolean') throw httpError(400, 'isActive must be true or false.');
-    if (role !== undefined && !ROLE_LABEL[role]) throw httpError(400, 'Role must be manager or cashier.');
+    if (role !== undefined && !ROLE_LABEL[role]) throw httpError(400, 'Choose manager, cashier or inventory staff.');
     let branch = null;
     if (branchId !== undefined && branchId !== user.branch_id) {
       branch = isUuid(branchId) ? await findBranch(req.params.tenantId, branchId) : null;
@@ -62,6 +62,9 @@ router.patch(
       lines.push(isActive ? `${name} can sign in again.` : `${name} can no longer sign in.`);
     }
     if (role !== undefined && role !== user.role) {
+      if ((await pool.query("SELECT 1 FROM shifts WHERE tenant_id=$1 AND user_id=$2 AND status='open'",
+        [req.params.tenantId,user.id])).rowCount)
+        throw httpError(409, 'End the open shift before changing roles.');
       lines.push(`${name} is now a ${ROLE_LABEL[role]} (was ${ROLE_LABEL[user.role] || user.role}).`);
     }
     if (branch) lines.push(`${name} now works at ${branch.name} (was ${user.branch_name || 'no branch'}).`);
@@ -74,6 +77,8 @@ router.patch(
       updated = await client.query(
         `UPDATE users SET
            is_active = COALESCE($3, is_active),
+           position = CASE WHEN $4::text IS NOT NULL AND role <> $4 THEN NULL ELSE position END,
+           feature_access = CASE WHEN $4::text IS NOT NULL AND role <> $4 THEN '{}'::jsonb ELSE feature_access END,
            role = COALESCE($4, role),
            branch_id = COALESCE($5, branch_id),
            updated_at = NOW()

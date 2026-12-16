@@ -366,7 +366,7 @@ void main() {
       await _pumpScreen(tester, scanner: scanner);
       await tester.tap(find.text('Gallery'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Add as new product'));
+      await tester.tap(find.text('Review a different variant'));
       await tester.pumpAndSettle();
 
       final fields = await _priceFields(tester);

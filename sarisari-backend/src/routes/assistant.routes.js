@@ -23,6 +23,7 @@ const tools = require('../services/assistant-tools');
 const { allowed } = require('../services/staff-access');
 const router = express.Router();
 router.use(authenticate);
+router.use(require('../middleware/auth.middleware').requireRole('owner','manager','cashier'));
 router.use(requireFeature('ai_insights'));
 
 async function assistantScope(req, _res, next) {

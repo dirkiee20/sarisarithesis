@@ -95,6 +95,7 @@ const buildAuthenticate = ({ allowSuspendedOwner = false, allowInactiveOwner = f
     const seat = await seatProblem(user);
     if (seat) return res.status(403).json(seat);
 
+    user.feature_access = require('../services/staff-access').access(user);
     req.user = user;
     req.tenantId = user.tenant_id;
     next();

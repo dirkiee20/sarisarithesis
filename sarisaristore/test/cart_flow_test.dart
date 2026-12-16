@@ -1,4 +1,6 @@
 import 'package:dio/dio.dart';
+import 'package:sarisari_pro/core/staff_role.dart';
+import 'package:sarisari_pro/widgets/custom_bottom_bar.dart';
 import 'package:sarisari_pro/core/api_client.dart';
 // Selling from the Products tab: swipe right or press + to add one, tap a
 // product to pick how many (a tap alone adds nothing), swipe left to take one out, then pay at checkout and see the stock go down.
@@ -36,11 +38,13 @@ Future<int> stockOf(WidgetTester tester, String name) async {
   return stock;
 }
 
-Future<void> openProducts(WidgetTester tester) async {
+Future<void> openProducts(WidgetTester tester, {String role='cashier'}) async {
+  StaffRole.set(role);
+  addTearDown(()=> StaffRole.set('owner'));
   SharedPreferences.setMockInitialValues({
     'auth_user_id': 'u1', 'auth_token':'test-only',
     'auth_user_name': 'Angel',
-    'auth_user_role': 'cashier',
+    'auth_user_role': role,
     // Selling needs an open shift.
     'current_shift': jsonEncode({
       'id': 's1',
@@ -108,10 +112,26 @@ void main() {
         const MethodChannel('plugins.flutter.io/path_provider'), (call) async => '/tmp');
   });
 
+  testWidgets('inventory sees stock and editing but no sale actions', (tester) async {
+    await openProducts(tester,role:'inventory');
+    expect(CustomBottomBar.itemsFor(false).map((i)=>i.route),
+      [AppRoutes.productsTab,AppRoutes.stockManagementTab,AppRoutes.account]);
+    expect(find.byKey(const Key('quick-add-1')),findsNothing);
+    expect(find.byTooltip('Cart'),findsNothing);
+    await tester.tap(find.text('Nescafe Classic Sachet'));
+    await settle(tester,4);
+    expect(find.text('Edit product'),findsOneWidget);
+    expect(find.text('Update stock'),findsOneWidget);
+    expect(find.byKey(const Key('details-quantity')),findsNothing);
+    await finish(tester);
+  });
+
   testWidgets('swipe right and + add to the cart; swipe left takes one out; stock limits hold', (tester) async {
     await openProducts(tester);
     expect(find.byKey(const Key('cart-bar')), findsNothing);
     expect(find.textContaining('swipe right to add one'), findsOneWidget);
+    expect(CustomBottomBar.itemsFor(false).map((i)=>i.route),isNot(contains(AppRoutes.stockManagementTab)));
+    expect(find.byTooltip('Add Product'),findsNothing);
 
     await swipe(tester, 'Coca-Cola Mismo 290ml');
     expect(find.text('1 item in cart'), findsOneWidget);

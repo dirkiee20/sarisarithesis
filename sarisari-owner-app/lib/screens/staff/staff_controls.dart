@@ -31,13 +31,47 @@ class StaffAccessScreen extends StatefulWidget {
 }
 
 class _AccessState extends State<StaffAccessScreen> {
-  late final values = Map<String, bool>.from(widget.staff['access'] as Map);
+  late final role =
+      widget.staff['roleCode'] ?? widget.staff['role'].toString().toLowerCase();
+  late final keys = role == 'manager'
+      ? ['checkout', 'products', 'stock', 'expenses', 'discounts']
+      : role == 'inventory'
+          ? ['products', 'stock']
+          : ['checkout', 'discounts'];
+  late final values = <String, bool>{
+    for (final key in keys) key: widget.staff['access'][key] == true
+  };
+  Future<void> changeRole() async {
+    final next = role == 'inventory' ? 'cashier' : 'inventory';
+    final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: Text(
+                    'Change to ${next == "inventory" ? "Inventory Staff" : "Cashier"}?'),
+                content: const Text(
+                    'This replaces the position and custom permissions with the new role defaults. Sync pending work first.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancel')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Change role'))
+                ]));
+    if (confirm != true || !mounted) return;
+    await save(false, next);
+  }
+
   bool saving = false;
-  Future<void> save(bool reset) async {
+  Future<void> save(bool reset, [String? next]) async {
     setState(() => saving = true);
     try {
-      await apiClient.put('/users/${widget.staff['id']}/access',
-          data: {'access': values, 'reset': reset});
+      if (next != null) {
+        await apiClient
+            .put('/users/${widget.staff['id']}', data: {'role': next});
+      } else
+        await apiClient.put('/users/${widget.staff['id']}/access',
+            data: {'access': values, 'reset': reset});
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -58,7 +92,13 @@ class _AccessState extends State<StaffAccessScreen> {
         const Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text('Offline devices receive changes on their next sync.')),
-        for (final e in _features.entries)
+        if (role == 'manager')
+          const Text('Managers always have branch analytics and reports.')
+        else
+          TextButton(
+              onPressed: saving ? null : changeRole,
+              child: const Text('Change role')),
+        for (final e in _features.entries.where((e) => keys.contains(e.key)))
           SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(e.value.$1),

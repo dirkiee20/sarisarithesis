@@ -278,7 +278,7 @@ router.post(
         fullName: user.full_name,
         role: user.role,
         position: user.position,
-        feature_access: user.feature_access,
+        feature_access: require('../services/staff-access').access(user),
         branchId: user.branch_id,
         branchName: user.branch_name,
       },
