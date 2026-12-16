@@ -9,6 +9,7 @@ void main() {
     await tester
         .pumpWidget(MaterialApp(home: Scaffold(body: ProductBarcode(code))));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('product-qr')), findsOneWidget);
     expect(find.byType(SelectableText), findsOneWidget);
     expect(
         tester.widget<SelectableText>(find.byType(SelectableText)).data, code);

@@ -215,7 +215,7 @@ router.get(
       branchFilter = `AND u.branch_id = $${params.length}`;
     }
     const result = await pool.query(
-      `SELECT u.id, u.email, u.full_name, u.role, u.feature_access, u.is_active, u.last_login_at, u.created_at,
+      `SELECT u.id, u.email, u.full_name, u.role, u.position, u.feature_access, u.is_active, u.last_login_at, u.created_at,
               u.branch_id, b.name AS branch_name
        FROM users u
        LEFT JOIN branches b ON b.id = u.branch_id
@@ -239,6 +239,7 @@ router.post(
   [
     body('email').isEmail().normalizeEmail(),
     body('fullName').trim().notEmpty(),
+    body('position').optional().isString().trim().isLength({min:1,max:60}),
     body('password').isLength({ min: 6 }),
     body('role')
       .isIn(['manager', 'cashier'])
@@ -250,7 +251,8 @@ router.post(
       return res.status(422).json({ errors: errors.array() });
     }
 
-    const { email, fullName, password, role, branchId } = req.body;
+    const { email, fullName, password, role, branchId, position } = req.body;
+    if (position && role !== 'cashier') return res.status(422).json({error:'Use a staff account for a custom position.'});
 
     const tier = req.user.subscription_tier;
     if (!hasFeature(tier, 'staff_accounts')) {
@@ -292,10 +294,10 @@ router.post(
     const passwordHash = await bcrypt.hash(password, 12);
 
     const result = await pool.query(
-      `INSERT INTO users (tenant_id, email, password_hash, full_name, role, branch_id)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, email, full_name, role, is_active, created_at, branch_id`,
-      [req.tenantId, email, passwordHash, fullName, role, staffBranchId]
+      `INSERT INTO users (tenant_id, email, password_hash, full_name, role, branch_id, position, feature_access)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, email, full_name, role, position, is_active, created_at, branch_id`,
+      [req.tenantId, email, passwordHash, fullName, role, staffBranchId, position || null, position ? {checkout:false} : {}]
     );
 
     res.status(201).json({ user: result.rows[0] });

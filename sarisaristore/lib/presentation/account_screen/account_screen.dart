@@ -1,3 +1,4 @@
+import '../../widgets/staff_tasks.dart';
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +25,7 @@ class _AccountScreenState extends State<AccountScreen> {
   String _userName = '';
   String _userEmail = '';
   String _userRole = '';
+  String _position = '';
   String _tenantName = '';
   String _subscriptionTier = 'free';
   bool _isLoading = true;
@@ -59,6 +61,7 @@ class _AccountScreenState extends State<AccountScreen> {
       _deviceBranch = deviceBranch?.name;
       _userName = prefs.getString('auth_user_name') ?? 'Store Owner';
       _userEmail = prefs.getString('auth_user_email') ?? '';
+      _position = prefs.getString('auth_position') ?? '';
       _userRole = prefs.getString('auth_user_role') ?? 'owner';
       _tenantName = prefs.getString('auth_tenant_name') ?? 'My Store';
       _subscriptionTier = prefs.getString('auth_subscription_tier') ?? 'free';
@@ -300,7 +303,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                 Row(
                                   children: [
                                     _Badge(
-                                      label: _userRole.isNotEmpty
+                                      label: _position.isNotEmpty ? 'Staff' : _userRole.isNotEmpty
                                           ? _userRole[0].toUpperCase() +
                                               _userRole.substring(1)
                                           : 'Owner',
@@ -345,7 +348,7 @@ class _AccountScreenState extends State<AccountScreen> {
                           _InfoTile(
                             icon: Icons.admin_panel_settings_outlined,
                             label: 'Your Role',
-                            value: _userRole.isNotEmpty
+                            value: _position.isNotEmpty ? _position : _userRole.isNotEmpty
                                 ? _userRole[0].toUpperCase() +
                                     _userRole.substring(1)
                                 : 'Owner',
@@ -394,6 +397,12 @@ class _AccountScreenState extends State<AccountScreen> {
                           return _SectionCard(
                             title: 'Shift, Sales & Utang',
                             children: [
+                              if (!_isOwner)
+                                _ActionTile(
+                                  icon: Icons.assignment_outlined,
+                                  label: 'My tasks',
+                                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StaffTasks())),
+                                ),
                               _ActionTile(
                                 icon: Icons.badge_outlined,
                                 label: shift == null ? 'Start my shift' : 'My shift',

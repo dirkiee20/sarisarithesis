@@ -83,6 +83,7 @@ class _LoginScreenState extends State<LoginScreen>
           refreshToken: data['refreshToken'],
           userName: data['user']['fullName'] ?? 'Store Owner',
           userEmail: data['user']['email'],
+          position: data['user']['position'],
           featureAccess:data['user']['feature_access'] as Map?,
           userRole: data['user']['role'] ?? 'owner',
           tenantId: data['tenant']['id'],

@@ -18,6 +18,7 @@ async function transaction(work) {
   } finally { db.release(); }
 }
 module.exports = router => {
+  require('./staff-tasks')(router, transaction);
   router.get('/activity', owner, asyncHandler(async (req, res) => {
     const { rows } = await pool.query(
       `SELECT a.*, b.name AS branch FROM staff_activity a
@@ -35,7 +36,9 @@ module.exports = router => {
     }
     const result = await transaction(async db => {
       const { rows: [staff] } = await db.query(
-        `UPDATE users SET feature_access = CASE WHEN $4 THEN '{}'::jsonb ELSE feature_access || $1::jsonb END
+        `UPDATE users SET feature_access = CASE WHEN $4 THEN
+          CASE WHEN position IS NOT NULL AND role='cashier' THEN '{"checkout":false}'::jsonb ELSE '{}'::jsonb END
+          ELSE feature_access || $1::jsonb END
          WHERE tenant_id=$2 AND id=$3 AND role IN ('cashier','manager') RETURNING *`,
         [patch, req.tenantId, req.params.id, req.body.reset === true]);
       if (!staff) throw httpError(404, 'Staff member not found.');

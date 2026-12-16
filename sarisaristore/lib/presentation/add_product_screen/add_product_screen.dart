@@ -1,3 +1,4 @@
+import '../../core/category_fill.dart';
 import '../../core/product_defaults.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -87,11 +88,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   // Form state
   bool _manualCategory = false;
+  late final _fill = CategoryFill((value) {
+    if (mounted && !_manualCategory) setState(() => _selectedCategory = value);
+  });
   String? _selectedCategory;
   String _lastName = '';
   void _suggest() {
     if (_manualCategory || _lastName == _nameController.text) return;
     _lastName = _nameController.text;
+    _fill.change(_lastName, () async =>
+        (await _productService.getAllProducts()).map((p) => p.category));
     final next = suggestCategory(_lastName, defaultCategories);
     _selectedCategory = next.isEmpty ? null : next;
   }
@@ -150,6 +156,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   @override
   void dispose() {
+    _fill.dispose();
     _removeFormListeners();
     _nameController.dispose();
     _descriptionController.dispose();
@@ -533,6 +540,9 @@ class _AddProductScreenState extends State<AddProductScreen> {
     });
 
     try {
+      final requested = _nameController.text;
+      await _fill.finish();
+      if (!mounted || requested != _nameController.text || !_formKey.currentState!.validate()) return;
       if (_barcodeController.text.trim().isEmpty) {
         _barcodeController.text = internalBarcode();
       }
@@ -790,6 +800,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       selectedCategory: _selectedCategory,
                       onCategorySelected: (category) {
                         setState(() {
+                          _fill.cancel();
                           _manualCategory = category != null;
                           _selectedCategory = category;
                         });
@@ -797,6 +808,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       },
                       validator: _triedSave ? _validateCategory : null,
                     ),
+                    _fill.hint,
                   ],
                 ),
               ),

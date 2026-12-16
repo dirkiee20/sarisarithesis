@@ -24,6 +24,18 @@ class ProductBarcode extends StatelessWidget {
               width: 240,
               height: 54,
             ),
+          if (Barcode.qrCode().isValid(code))
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: SvgPicture.string(
+                Barcode.qrCode()
+                    .toSvg(code, width: 128, height: 128, drawText: false),
+                width: 128,
+                height: 128,
+                semanticsLabel: 'Product QR code',
+                key: const Key('product-qr'),
+              ),
+            ),
           SelectableText(code,
               style: const TextStyle(
                   color: Colors.black, letterSpacing: 1.5, fontSize: 13)),

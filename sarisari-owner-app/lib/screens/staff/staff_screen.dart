@@ -1,3 +1,4 @@
+import '../../widgets/staff_tasks.dart';
 import 'staff_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:sizer/sizer.dart';
@@ -149,6 +150,10 @@ class _StaffScreenState extends State<StaffScreen> {
       builder: (context) => _StaffActionsSheet(staff: staff, branches: branches),
     );
     if (action == null || !mounted) return;
+    if (action.tasks) {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => StaffTasks(staff: staff)));
+      return;
+    }
     if(action.access){
       final saved=await Navigator.push<bool>(context,MaterialPageRoute(builder:(_)=>StaffAccessScreen(staff)));
       if(saved==true && mounted)await _loadStaff();
@@ -344,8 +349,8 @@ class _StaffScreenState extends State<StaffScreen> {
 }
 
 class _StaffAction {
-  final bool access,activity;
-  const _StaffAction({this.access=false,this.activity=false,this.branch, this.setActive, this.resetPassword = false});
+  final bool access,activity,tasks;
+  const _StaffAction({this.tasks=false,this.access=false,this.activity=false,this.branch, this.setActive, this.resetPassword = false});
   final OwnerBranch? branch;
   final bool? setActive;
   final bool resetPassword;
@@ -370,6 +375,11 @@ class _StaffActionsSheet extends StatelessWidget {
           Text('${staff['role']} · ${staff['branchName']}',
               style: GoogleFonts.inter(fontSize: 12.5, color: OwnerTheme.textSecondary)),
           const SizedBox(height: 14),
+          ListTile(
+            leading: const Icon(Icons.assignment_outlined),
+            title: const Text('Assign and track tasks'),
+            onTap: () => Navigator.pop(context, const _StaffAction(tasks: true)),
+          ),
           if(staff['access'] is Map) ListTile(leading:const Icon(Icons.tune),title:const Text('Feature access'),
             onTap:()=>Navigator.pop(context,const _StaffAction(access:true))),
           ListTile(leading:const Icon(Icons.history),title:const Text('Activity log'),

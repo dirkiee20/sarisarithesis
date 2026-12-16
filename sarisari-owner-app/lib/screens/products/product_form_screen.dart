@@ -1,3 +1,4 @@
+import '../../core/category_fill.dart';
 import '../../core/product_defaults.dart';
 import 'product_tax.dart';
 import 'package:flutter/material.dart';
@@ -79,8 +80,14 @@ class ProductFormScreen extends StatefulWidget {
 class _ProductFormScreenState extends State<ProductFormScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _manualCategory = false;
+  late final _fill = CategoryFill((value) {
+    if (mounted && !_manualCategory) setState(() => _category.text = value);
+  });
+  String _previousName = '';
   void _suggest() {
-    if (!_manualCategory) {
+    if (!_manualCategory && _previousName != _name.text) {
+      _previousName = _name.text;
+      _fill.change(_name.text, () => widget.categories);
       final next = suggestCategory(_name.text, [...widget.categories, ...defaultCategories]);
       if (_category.text != next) _category.text = next;
     }
@@ -186,6 +193,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   @override
   void dispose() {
+    _fill.dispose();
     for (final c in [_name, _category, _barcode, _description, _cost, _price, ..._stock.values]) {
       c.dispose();
     }
@@ -636,6 +644,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
+    final requested = _name.text;
+    setState(() => _saving = true);
+    await _fill.finish();
+    if (!mounted) return;
+    if (_name.text != requested || !_formKey.currentState!.validate()) {
+      setState(() => _saving = false);
+      return;
+    }
     if (!_editing && _barcode.text.trim().isEmpty) _barcode.text = internalBarcode();
     final draft = ProductDraft(
       taxMode:_taxMode, benefitEligible:_eligible,
@@ -735,12 +751,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   children: [
                     TextFormField(
                       controller: _category,
-                      onChanged: (value) => _manualCategory = value.trim().isNotEmpty,
+                      onChanged: (value) {
+                        _fill.cancel();
+                        _manualCategory = value.trim().isNotEmpty;
+                        _previousName = '';
+                      },
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       decoration: _input('e.g. Canned Goods'),
                       validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a category' : null,
                     ),
+                    _fill.hint,
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 6,
@@ -748,7 +769,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       children: _categoryOptions.map((c) {
                         final selected = _category.text.trim().toLowerCase() == c.toLowerCase();
                         return GestureDetector(
-                          onTap: () => setState(() { _manualCategory = true; _category.text = c; }),
+                          onTap: () => setState(() { _fill.cancel(); _manualCategory = true; _category.text = c; }),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(

@@ -12,6 +12,15 @@ async function ensureLiveSchema() {
   await pool.query('CREATE SEQUENCE IF NOT EXISTS live_change_seq');
 
   await pool.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS position TEXT;
+    CREATE TABLE IF NOT EXISTS staff_tasks (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+      assignee_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','done','cancelled')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS tasks_by_assignee ON staff_tasks(tenant_id,assignee_id,updated_at DESC);
     ALTER TABLE users ADD COLUMN IF NOT EXISTS feature_access JSONB NOT NULL DEFAULT '{}';
     ALTER TABLE tenants ADD COLUMN IF NOT EXISTS pos_settings JSONB NOT NULL DEFAULT '{}';
     CREATE TABLE IF NOT EXISTS staff_activity (

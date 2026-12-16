@@ -23,6 +23,7 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
   final _confirmPasswordCtrl = TextEditingController();
 
   String _role = 'cashier';
+  String _position = 'Staff';
   String? _branchId;
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
@@ -30,6 +31,12 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
   String? _error;
 
   static const List<_StaffRoleOption> _roles = [
+    _StaffRoleOption(
+      value: 'staff',
+      title: 'Staff · custom position',
+      description: 'Receives tasks in the Cashier app. Checkout starts off. Choose additional permissions in Feature access.',
+      icon: Icons.assignment_ind_outlined,
+    ),
     _StaffRoleOption(
       value: 'cashier',
       title: 'Cashier',
@@ -90,7 +97,8 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
         'fullName': _nameCtrl.text.trim(),
         'email': _emailCtrl.text.trim(),
         'password': _passwordCtrl.text,
-        'role': _role,
+        'role': _role == 'staff' ? 'cashier' : _role,
+        if (_role == 'staff') 'position': _position.trim(),
         if (_branchId != null) 'branchId': _branchId,
       });
 
@@ -305,6 +313,14 @@ class _AddStaffScreenState extends State<AddStaffScreen> {
                 ),
               ),
             ),
+            if (_role == 'staff')
+              TextFormField(
+                initialValue: _position,
+                maxLength: 60,
+                decoration: const InputDecoration(labelText: 'Position', hintText: 'Stock clerk'),
+                onChanged: (v) => _position = v,
+                validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a position' : null,
+              ),
             if (_error != null) ...[
               SizedBox(height: 1.h),
               _ErrorBanner(message: _error!),

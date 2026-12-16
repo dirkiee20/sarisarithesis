@@ -77,6 +77,7 @@ class AuthService extends ChangeNotifier {
     String? branchId,
     String? branchName,
     String? userId,
+    String? position,
     Map? featureAccess,
   }) async {
     _token = token;
@@ -94,6 +95,7 @@ class AuthService extends ChangeNotifier {
     await prefs.setString(_keyUserName, userName);
     await prefs.setString(_keyUserEmail, userEmail);
     await prefs.setString(_keyUserRole, userRole);
+    await prefs.setString('auth_position',position ?? '');
     StaffRole.set(userRole);
     await StaffRole.sync(prefs,featureAccess);
     await prefs.setString(_keyTenantId, tenantId);
@@ -125,6 +127,7 @@ class AuthService extends ChangeNotifier {
     await prefs.remove(_keyUserName);
     await prefs.remove(_keyUserEmail);
     await prefs.remove(_keyUserRole);
+    await prefs.remove('auth_position');
     StaffRole.set(null);
     await StaffRole.sync(prefs,null);
     await prefs.remove(_keyTenantId);
@@ -166,6 +169,7 @@ class AuthService extends ChangeNotifier {
       final role = user['role']?.toString();
       if (role != null && role.isNotEmpty) {
         await prefs.setString(_keyUserRole, role);
+        await prefs.setString('auth_position',user['position'] ?? '');
         _userRole = role;
         StaffRole.set(role);
         await StaffRole.sync(prefs,user['feature_access'] as Map?);

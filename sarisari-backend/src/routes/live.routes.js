@@ -53,7 +53,14 @@ const {
  */
 const router = express.Router();
 const { permit, allowed, record, auditRequests } = require('../services/staff-access');
-router.use(authenticate, auditRequests);
+router.use(authenticate);
+router.post('/classify', permit('products'),
+  require('express-rate-limit')({windowMs:60000, limit:30, keyGenerator:req=>req.user.id}),
+  asyncHandler(async (req,res) => {
+    const category = await require('../services/product-category').classifyProduct(req.body);
+    res.json({category});
+  }));
+router.use(auditRequests);
 router.use('/products', (req,res,next) => {
   if (req.method !== 'GET' && req.user.role !== 'owner' &&
       (req.body?.taxMode !== undefined || req.body?.benefitEligible !== undefined))

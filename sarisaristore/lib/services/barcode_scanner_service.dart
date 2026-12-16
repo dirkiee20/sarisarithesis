@@ -81,12 +81,8 @@ class BarcodeScannerService {
 
   /// Validate barcode format
   bool isValidBarcode(String barcode) {
-    // Basic validation - barcode should not be empty and contain only valid characters
-    if (barcode.isEmpty) return false;
-
-    // Check for common barcode formats (EAN-13, UPC-A, etc.)
-    final RegExp barcodeRegex = RegExp(r'^[0-9]{8,18}$');
-    return barcodeRegex.hasMatch(barcode);
+    // QR and linear labels carry a product code, never a URL or command.
+    return RegExp(r'^[A-Za-z0-9._-]{1,64}$').hasMatch(barcode);
   }
 
   /// Get barcode type from raw value
@@ -119,6 +115,8 @@ class _BarcodeScannerDialog extends StatefulWidget {
 class _BarcodeScannerDialogState extends State<_BarcodeScannerDialog> {
   final MobileScannerController controller = MobileScannerController(
     formats: [
+      BarcodeFormat.qrCode,
+      BarcodeFormat.code128,
       BarcodeFormat.ean8,
       BarcodeFormat.ean13,
       BarcodeFormat.upcA,
@@ -150,7 +148,7 @@ class _BarcodeScannerDialogState extends State<_BarcodeScannerDialog> {
               children: [
                 const Expanded(
                   child: Text(
-                    'Scan Barcode',
+                    'Scan barcode or QR',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -179,7 +177,7 @@ class _BarcodeScannerDialogState extends State<_BarcodeScannerDialog> {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Position the barcode within the frame to scan',
+                      'Center the barcode or QR code in the frame',
                       style: TextStyle(color: Colors.blue),
                     ),
                   ),
