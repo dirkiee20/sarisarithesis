@@ -6,7 +6,7 @@ const { PATHS } = require('./env');
 // The Android version on offer. Keep it in step with the version in both
 // apps' pubspec.yaml and the GitHub release tag (v + version).
 const ANDROID_RELEASE = {
-  version: '1.0.6',
+  version: '1.0.7',
   releaseDate: '2026-12-17',
 };
 

@@ -292,10 +292,22 @@ function renderChangelogPage() {
       <article class="card" data-reveal>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
           <div>
-            <h2>Version 1.0.6</h2>
+            <h2>Version 1.0.7</h2>
             <p class="form-hint">Released December 17, 2026 &bull; Stable Channel</p>
           </div>
           <span class="pill pill-success">Latest</span>
+        </div>
+        <p class="form-hint">Install over 1.0.6 to keep your local data. Run a test print before the first sale.</p>
+        <ul class="split-list" style="margin-top:10px;">
+          <li>${checkSvg()}<span>Cashier detects compatible built-in SUNMI printers and prints receipts without Wi-Fi. Open Sales and tap the printer icon to test or change printers.</span></li>
+          <li>${checkSvg()}<span>Owner can print sales reports by branch and date on 58 mm or 80 mm paper. Test the printer under Products → Discounts &amp; receipts.</span></li>
+          <li>${checkSvg()}<span>Both apps support the Android print dialog. Cashier also supports network receipt printers.</span></li>
+        </ul>
+      </article>
+      <article class="card" data-reveal style="margin-top:24px;">
+        <div style="margin-bottom:16px;">
+          <h2>Version 1.0.6</h2>
+          <p class="form-hint">Released December 17, 2026 &bull; Stable Channel</p>
         </div>
         <p class="form-hint">Install over 1.0.5 without uninstalling. Sync pending work before changing staff roles.</p>
         <ul class="split-list" style="margin-top:10px;">
